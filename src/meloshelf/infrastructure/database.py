@@ -144,7 +144,27 @@ def _create_human_labels(connection: sqlite3.Connection) -> None:
         )''')
 
 
-MIGRATIONS = (_create_tables, _create_job_tables, _add_decision_state, _create_artwork, _create_human_labels)
+def _create_metadata_decisions(connection: sqlite3.Connection) -> None:
+    # Human decisions about metadata proposals. Scoped to one folder; never written by an analysis run.
+    connection.execute('''
+        CREATE TABLE metadata_decisions (
+            key TEXT PRIMARY KEY,
+            folder TEXT NOT NULL,
+            field TEXT NOT NULL,
+            original TEXT NOT NULL,
+            proposed TEXT NOT NULL DEFAULT '',
+            current_proposed TEXT NOT NULL DEFAULT '',
+            classification TEXT NOT NULL,
+            paths TEXT NOT NULL DEFAULT '[]',
+            status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected')),
+            history TEXT NOT NULL DEFAULT '[]',
+            decided_at REAL NOT NULL DEFAULT 0
+        )''')
+    connection.execute('CREATE INDEX ix_metadata_decisions_folder ON metadata_decisions(folder)')
+
+
+MIGRATIONS = (_create_tables, _create_job_tables, _add_decision_state, _create_artwork, _create_human_labels,
+              _create_metadata_decisions)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 
