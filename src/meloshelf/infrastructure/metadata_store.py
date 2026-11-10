@@ -42,6 +42,14 @@ class MetadataStore:
                           paths=excluded.paths, status=excluded.status, history=excluded.history, decided_at=excluded.decided_at''',
                        (key, folder.replace('\\', '/'), field, original, proposed, proposed, classification,
                         json.dumps(list(paths), ensure_ascii=False), status, json.dumps(history), time.time()))
+        # Every human decision is also an event in the correction log, so the full history survives later changes.
+        from meloshelf.infrastructure.correction_memory import CorrectionMemory
+        memory = CorrectionMemory(self.database)
+        if action == 'approve':
+            memory.append(key, 'confirm', source='human', folder=folder, field=field, original=original, corrected=proposed)
+        else:
+            memory.append(key, 'revert', source='human', folder=folder, field=field, original=original,
+                          reason='reverted to pending' if action == 'revert' else 'rejected')
 
     def get(self, key: str) -> dict | None:
         with self.database.read() as db:

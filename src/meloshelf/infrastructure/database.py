@@ -163,8 +163,27 @@ def _create_metadata_decisions(connection: sqlite3.Connection) -> None:
     connection.execute('CREATE INDEX ix_metadata_decisions_folder ON metadata_decisions(folder)')
 
 
+def _create_correction_events(connection: sqlite3.Connection) -> None:
+    # Append-only log of corrections: human confirmations and reversals, and analysis-raised conflicts.
+    connection.execute("""
+        CREATE TABLE correction_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            group_key TEXT NOT NULL,
+            folder TEXT NOT NULL,
+            field TEXT NOT NULL,
+            original TEXT NOT NULL,
+            corrected TEXT NOT NULL DEFAULT '',
+            event TEXT NOT NULL CHECK (event IN ('confirm','revert','conflict')),
+            source TEXT NOT NULL CHECK (source IN ('human','analysis')),
+            reason TEXT NOT NULL DEFAULT '',
+            at REAL NOT NULL
+        )""")
+    connection.execute('CREATE INDEX ix_correction_events_group ON correction_events(group_key, id)')
+    connection.execute('CREATE INDEX ix_correction_events_scope ON correction_events(folder, field, original)')
+
+
 MIGRATIONS = (_create_tables, _create_job_tables, _add_decision_state, _create_artwork, _create_human_labels,
-              _create_metadata_decisions)
+              _create_metadata_decisions, _create_correction_events)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 
