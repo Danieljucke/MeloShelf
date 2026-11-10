@@ -59,7 +59,7 @@ class MatchStore:
             data=json.loads(r['data'])
             # Results stored before the status column existed are evaluated now, without being written.
             stored=r['recording_status'] or status_for(
-                [Evidence(**c['evidence']) for c in data.get('candidates',[]) if c.get('evidence')],
+                [Evidence.from_stored(c['evidence']) for c in data.get('candidates',[]) if c.get('evidence')],
                 user_decision=r['decision'],**policy)
             records.append(dict(path=r['path'],status=r['status'],decision=r['decision'],selected_recording_id=r['selected_recording_id'],
                                 recording_status=stored,created_at=r['created_at'],**data))
@@ -81,7 +81,7 @@ class MatchStore:
                     raise ValueError('Select an available recording candidate explicitly')
             else:recording_id=''
             # The displayed status follows the user's decision; 'pending' returns to the automatic policy.
-            evidence=[Evidence(**c['evidence']) for c in existing['data'].get('candidates',[]) if c.get('evidence')]
+            evidence=[Evidence.from_stored(c['evidence']) for c in existing['data'].get('candidates',[]) if c.get('evidence')]
             status=status_for(evidence,user_decision=decision,**self.automation_policy())
             row=db.execute('UPDATE match_results SET decision=?,selected_recording_id=?,selected_release_id=?,recording_status=? WHERE path=?',
                            (decision,recording_id,'',status,str(path)))
@@ -146,7 +146,7 @@ class MatchStore:
             rows=db.execute('SELECT path,decision,data FROM match_results').fetchall()
             for row in rows:
                 candidates=json.loads(row['data']).get('candidates',[])
-                evidence=[Evidence(**c['evidence']) for c in candidates if c.get('evidence')]
+                evidence=[Evidence.from_stored(c['evidence']) for c in candidates if c.get('evidence')]
                 status=status_for(evidence,user_decision=row['decision'],**policy)
                 db.execute('UPDATE match_results SET recording_status=? WHERE path=?',(status,row['path']))
         return len(rows)

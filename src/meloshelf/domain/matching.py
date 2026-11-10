@@ -35,6 +35,18 @@ class Evidence:
     duration: str   # match | close | mismatch | unknown
     duration_delta: float | None
     notes: tuple[str, ...] = ()
+    # The tag and the candidate name different versions (live, remix, standard). Not a mere detail: it blocks automatic approval.
+    version_conflict: bool = False
+
+    @classmethod
+    def from_stored(cls, data: dict) -> 'Evidence':
+        """Rebuild evidence saved by an earlier version. Results saved before the flag existed still
+        carry the 'Version differs' note, which is enough to recognise the conflict."""
+        notes = tuple(data.get('notes') or ())
+        flag = bool(data.get('version_conflict')) or any(str(n).startswith('Version differs') for n in notes)
+        return cls(provider_score=data['provider_score'], score=data['score'], title=data['title'],
+                   artist=data['artist'], duration=data['duration'], duration_delta=data.get('duration_delta'),
+                   notes=notes, version_conflict=flag)
 
 
 @dataclass(frozen=True)
@@ -95,6 +107,7 @@ def assess_candidate(*, provider_score: float, title: str, artist: str, duration
         notes.append(f'Duration differs by {abs(delta):.0f} s')
 
     title_state = 'unknown'
+    version_conflict = False
     if title and not is_generic_title(local_title):
         title_state = _compare_text(title, local_title)
         points += {'match': 15, 'partial': 0, 'conflict': -15}[title_state]
@@ -103,6 +116,7 @@ def assess_candidate(*, provider_score: float, title: str, artist: str, duration
         local_versions, candidate_versions = _versions(local_title), _versions(title)
         if local_versions != candidate_versions:
             points -= 10
+            version_conflict = True
             notes.append('Version differs: ' + (', '.join(sorted(local_versions)) or 'standard') + ' in the tag, '
                          + (', '.join(sorted(candidate_versions)) or 'standard') + ' in the candidate')
         elif candidate_versions:
@@ -117,7 +131,7 @@ def assess_candidate(*, provider_score: float, title: str, artist: str, duration
 
     return Evidence(provider_score=provider_score, score=max(0, min(100, round(points))),
                     title=title_state, artist=artist_state, duration=duration_state,
-                    duration_delta=delta, notes=tuple(notes))
+                    duration_delta=delta, notes=tuple(notes), version_conflict=version_conflict)
 
 
 def assess_match(ranked: list[Evidence]) -> Assessment:

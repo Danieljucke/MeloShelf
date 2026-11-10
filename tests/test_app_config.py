@@ -124,3 +124,17 @@ def test_startup_diagnostics_name_each_requirement_and_hide_values(tmp_path):
     assert 'Chromaprint' in text and 'AcoustID' in text and 'MusicBrainz' in text
     assert 'missing' in text.lower(), 'an unset requirement must be named'
     assert KEY not in text
+
+
+@pytest.mark.parametrize('good', ['https://github.com/Danieljucke/MeloShelf', 'http://example.org/contact'])
+def test_a_project_url_is_an_accepted_musicbrainz_contact(tmp_path, good):
+    # MusicBrainz accepts a contact URL or an email address; a project page is a valid, non-personal contact.
+    settings = config(tmp_path)
+    settings.set_musicbrainz_contact(good)
+    assert settings.musicbrainz_user_agent() == (f'MeloShelf/0.2.0 ({good})', 'settings')
+
+
+@pytest.mark.parametrize('bad', ['ftp://example.org', 'https://', 'javascript:alert(1)', 'https://exa mple.org'])
+def test_a_non_web_contact_is_still_rejected(tmp_path, bad):
+    with pytest.raises(ConfigError):
+        config(tmp_path).set_musicbrainz_contact(bad)

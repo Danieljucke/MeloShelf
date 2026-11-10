@@ -27,6 +27,15 @@ _CONTACT_PATTERN = re.compile(r'^[^@\s]{1,64}@[^@\s]+\.[^@\s]+$')
 APP_VERSION = '0.2.0'
 
 
+def _is_web_url(value: str) -> bool:
+    """A project page is an accepted MusicBrainz contact: http(s) with a real host and no spaces."""
+    from urllib.parse import urlparse
+    if re.search(r'\s', value):
+        return False
+    parts = urlparse(value)
+    return parts.scheme in ('http', 'https') and '.' in parts.hostname if parts.hostname else False
+
+
 class ConfigError(ValueError):
     """A value was rejected; the message is safe to show to the user."""
 
@@ -83,7 +92,7 @@ class AppConfig:
 
     def set_musicbrainz_contact(self, contact: str) -> None:
         cleaned = (contact or '').strip()
-        if not _CONTACT_PATTERN.fullmatch(cleaned) or len(cleaned) > 120:
+        if len(cleaned) > 120 or not (_CONTACT_PATTERN.fullmatch(cleaned) or _is_web_url(cleaned)):
             raise ConfigError('The MusicBrainz contact must be an email address such as name@example.org.')
         self.store.set_setting(CONTACT_SETTING, cleaned)
 

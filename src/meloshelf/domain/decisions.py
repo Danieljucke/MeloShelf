@@ -51,7 +51,9 @@ def decide(top: Evidence | None, verdict: str, *, threshold: int = DEFAULT_THRES
         return UNIDENTIFIED
     if verdict in ('ambiguous', 'conflict'):
         return NEEDS_REVIEW
-    contradicted = top.title == 'conflict' or top.artist == 'conflict' or top.duration == 'mismatch'
+    # A partial title disagreement and a different version are conflicting evidence: they stay in review.
+    contradicted = (top.title in ('conflict', 'partial') or top.artist == 'conflict' or top.duration == 'mismatch'
+                    or top.version_conflict)
     if contradicted or not auto_enabled or top.provider_score < STRONG_FINGERPRINT:
         return NEEDS_REVIEW
     if top.score >= threshold and (not strict or _corroborated(top)):

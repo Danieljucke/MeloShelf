@@ -184,3 +184,34 @@ def test_an_artist_and_length_match_with_an_unknown_title_still_needs_a_second_r
     so the identity is not confirmed by a title and the decision stays with the user."""
     assert status_for([ev_provider(86, 0.85, title='unknown')]) == AUTO_APPROVED
     assert status_for([ev_provider(86, 0.84, title='unknown')]) == NEEDS_REVIEW
+
+
+# ── found in the first real recognition run (qualification sample) ──────────────
+
+def test_a_partial_title_against_the_file_tag_is_conflicting_evidence_not_approval():
+    # Real case: tag "Better Because Of It", candidate "Because of You". Artist and length agree, title does not.
+    evidence = [Evidence(provider_score=0.956, score=82, title='partial', artist='match', duration='match',
+                         duration_delta=-1.0)]
+    assert auto(evidence) == NEEDS_REVIEW
+
+
+def test_a_different_version_of_the_same_song_is_not_approved_automatically():
+    # Real case: tag "Reckless Love (Spontaneous) [Live]", candidate "Reckless Love" (standard version).
+    evidence = [Evidence(provider_score=0.998, score=90, title='match', artist='match', duration='match',
+                         duration_delta=-1.0, notes=('Version differs: live in the tag, standard in the candidate',),
+                         version_conflict=True)]
+    assert auto(evidence) == NEEDS_REVIEW
+
+
+def test_a_title_that_agrees_with_no_version_difference_is_still_approved():
+    evidence = [ev(90)]
+    assert auto(evidence) == AUTO_APPROVED
+
+
+def test_evidence_stored_before_the_version_flag_still_blocks_a_version_conflict():
+    # Results recorded before the flag existed carry only the note; reevaluation must still see the conflict.
+    from meloshelf.domain.matching import Evidence as Stored
+    stored = {'provider_score': 0.998, 'score': 90, 'title': 'match', 'artist': 'match', 'duration': 'match',
+              'duration_delta': -1.0, 'notes': ['Version differs: live in the tag, standard in the candidate']}
+    assert Stored.from_stored(stored).version_conflict is True
+    assert auto([Stored.from_stored(stored)]) == NEEDS_REVIEW
