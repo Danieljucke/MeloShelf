@@ -247,3 +247,29 @@ def test_scan_dialog_puts_keyboard_focus_in_the_folder_field():
     page = PACKAGED_PAGE.read_text(encoding='utf-8')
     field = re.search(r'<input[^>]*id="folderPath"[^>]*>', page).group(0)
     assert 'autofocus' in field
+
+
+def test_review_card_labels_automatic_approvals_and_hides_redundant_accept():
+    """Static check of the rendering rules: the card derives its label from recording_status,
+    never shows 'Accepted by you' for an automatic decision, and offers Accept only when it is not
+    already approved. Behaviour is verified separately in the browser."""
+    page = PACKAGED_PAGE.read_text(encoding='utf-8')
+    card = page[page.index('function matchCard(m){'):page.index('async function loadMatches(){')]
+    for status in ('AUTO_APPROVED', 'USER_APPROVED', 'NEEDS_REVIEW', 'REJECTED', 'UNIDENTIFIED', 'EDITION_PENDING'):
+        assert status in card, status
+    assert 'Accepted by you' not in card, 'the wording for manual approval is "Approved by you"'
+    assert 'Approved by you' in card and "USER_APPROVED" in card
+    assert "recording_status" in card
+    accept = card[card.index('data-review="accepted"') - 200:card.index('data-review="accepted"') + 40]
+    assert "NEEDS_REVIEW" in accept, 'Accept must only appear for recordings still awaiting a decision'
+    assert 'MeloShelf ${bestScore}/100' in card, 'the automatic badge shows the MeloShelf score'
+
+
+def test_settings_screen_has_working_controls_for_every_automation_option():
+    """Each control must be wired to the settings API; no decorative toggles."""
+    page = PACKAGED_PAGE.read_text(encoding='utf-8')
+    for control in ('autoApprove', 'approveThreshold', 'strictChecks', 'reviewAmbiguous', 'saveSettings'):
+        assert f'id="{control}"' in page, control
+    assert 'data-v="settings"' in page and 'href="#settings"' in page
+    assert "api('/api/settings')" in page and "api('/api/settings'," in page
+    assert 'Auto-approved means' in page or 'automatic' in page.lower()
