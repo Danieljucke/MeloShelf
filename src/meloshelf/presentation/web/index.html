@@ -168,7 +168,7 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
 <div class="tb"><input type="search" id="qArtists" placeholder="Search artists" aria-label="Search artists"></div>
 <p class="cnt" id="cA"></p><div class="ar" id="lA"></div>
 <div class="pager"><span class="cnt" id="pgArtists"></span><div><button type="button" class="mini-btn" data-page="artists" data-step="-1">← Previous</button><button type="button" class="mini-btn" data-page="artists" data-step="1">Next →</button></div></div>
-<div class="sec"><div><h2>Artist cleanup</h2><span class="m" id="cleanupCount"></span></div><p class="m" style="margin-bottom:14px">Spellings and collaborations that MeloShelf grouped under one artist. Your original tags are never rewritten.</p><div id="cleanupList" class="match-list"></div></div></section>
+<div class="sec"><div><h2>Artist cleanup</h2><span class="m" id="cleanupCount"></span></div><p class="m" style="margin-bottom:14px">Spellings and collaborations that MeloShelf grouped under one artist. Your original tags are never rewritten.</p><div id="artistConfirm" aria-live="polite"></div><div id="cleanupList" class="match-list"></div></div><div class="sec"><div><h2>Saved decisions</h2></div><p class="m" style="margin-bottom:14px">Merges and keep-separate decisions. Each can be undone; undoing leaves the record in place.</p><div id="corrList" class="match-list"></div></div></section>
 
 <section data-v="albums"><div class="eyebrow">YOUR COLLECTION</div><h1>Albums</h1><p class="intro m">Every album named in your tags. Editions are not verified yet.</p>
 <div class="tb"><input type="search" id="qAlbums" placeholder="Search albums or artists" aria-label="Search albums"><select id="sAlbums" aria-label="Sort albums"><option value="tracks">Most tracks</option><option value="title">Title A to Z</option><option value="artist">Artist</option><option value="year">Year, newest</option></select></div>
@@ -308,17 +308,75 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
   }
 
   // ── artist cleanup: shows how identities were grouped; corrections are not saved yet ──
+  // A variant is offered for merge only when its credit is a single name; collaborations are never merged by name.
+  const singleName=credit=>!/\s(?:feat\.?|ft\.?|featuring|with|vs)\s|&|,|\band\b|\//i.test(credit);
+  // Same rule as the server's canonical_key: case, accents, punctuation and spacing only. "The" is not dropped.
+  const canonicalName=s=>String(s).normalize('NFKD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^\w\s]/g,' ').split(/\s+/).filter(Boolean).join(' ');
+  const sameArtist=(a,b)=>canonicalName(a)===canonicalName(b);
   async function loadCleanup(){
     try{
       const data=await api('/api/artist-identities?limit=300');
-      const items=data.artists.filter(a=>(a.variants&&a.variants.length>1)||a.featured_tracks>0).slice(0,60);
+      // Siblings: identities whose names differ only by a leading "The". They are suggested, never merged automatically.
+      const loose=s=>canonicalName(s).replace(/^the /,'');
+      const groups=new Map();
+      data.artists.forEach(a=>{const k=loose(a.name);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(a)});
+      const siblingsOf=new Map();
+      groups.forEach(members=>{if(members.length>1)members.forEach(a=>siblingsOf.set(a.name,members.filter(b=>b!==a&&!sameArtist(a.name,b.name)&&singleName(b.name)&&singleName(a.name))))});
+      const items=data.artists.filter(a=>(a.variants&&a.variants.length>1)||a.featured_tracks>0||(siblingsOf.get(a.name)||[]).length>0).slice(0,60);
       $('cleanupCount').textContent=items.length?`${num(items.length)} to check`:'';
-      $('cleanupList').innerHTML=items.map(a=>`<article class="match"><div class="match-top"><div><strong>${esc(a.name)}</strong><small>${num(a.tracks)} track${a.tracks===1?'':'s'} · ${num(a.featured_tracks)} as featured artist</small></div></div>
+      $('cleanupList').innerHTML=items.map(a=>{
+        const options=(siblingsOf.get(a.name)||[]).map(b=>
+          `<span style="display:flex;gap:6px;flex-wrap:wrap"><button class="mini-btn" type="button" data-cleanup="merge" data-source="${esc(b.name)}" data-target="${esc(a.name)}">Merge “${esc(b.name)}” into “${esc(a.name)}”</button><button class="mini-btn" type="button" data-cleanup="keep" data-a="${esc(b.name)}" data-b="${esc(a.name)}">Keep separate</button></span>`).join('');
+        return `<article class="match"><div class="match-top"><div><strong>${esc(a.name)}</strong><small>${num(a.tracks)} track${a.tracks===1?'':'s'} · ${num(a.featured_tracks)} as featured artist</small></div></div>
         <ul class="setup">${(a.variants||[]).map(v=>`<li><span class="tag">${num(v.tracks)}</span><span>${esc(v.credit)}</span></li>`).join('')}</ul>
-        <div class="match-foot"><span>Credits as tagged.</span><span style="display:flex;gap:6px"><button class="mini-btn" type="button" disabled title="Manual merge is not available yet: corrections need a saved correction store">Merge</button><button class="mini-btn" type="button" disabled title="Manual split is not available yet">Split</button></span></div></article>`).join('')
+        <div class="match-foot"><span>Credits as tagged. Merges change only how MeloShelf groups them.</span><span style="display:flex;gap:6px;flex-wrap:wrap">${options}</span></div></article>`;
+      }).join('')
         ||empty('♪','Nothing to check','Each artist appears under one spelling and has no featured credits.');
     }catch(err){report(err)}
   }
+  // Every merge, keep-separate or undo is previewed first: the server lists the affected recordings.
+  const CORRECTION_PATHS={merge:'/api/artist-corrections/merge','keep-separate':'/api/artist-corrections/keep-separate',undo:'/api/artist-corrections/undo'};
+  async function startCorrection(action,params){
+    const box=$('artistConfirm');
+    try{
+      const p=await api(`/api/artist-corrections/preview?${new URLSearchParams({action,...params})}`);
+      if(!p.allowed){box.innerHTML=`<div class="card" role="alert"><strong>Not applied:</strong> ${esc(p.reason)}</div>`;return}
+      const shown=p.recordings.map(r=>`<li><span>${esc(r.artist)}</span> — ${esc(r.title)} <small class="m">${esc(r.album)}</small></li>`).join('');
+      box.innerHTML=`<div class="card" id="confirmCard"><strong>${esc(action==='merge'?'Confirm merge':action==='undo'?'Confirm undo':'Confirm keep separate')}</strong>
+        <p class="m">${num(p.total)} recording${p.total===1?'':'s'} affected${p.total>p.shown?` (showing ${num(p.shown)})`:''}. Your audio and tags are not changed; you can undo this decision later.</p>
+        <ul class="list" style="font-size:14px">${shown||'<li class="m">No recordings currently carry this name.</li>'}</ul>
+        <div style="display:flex;gap:8px;margin-top:10px"><button class="mini-btn" type="button" id="confirmCorrection">Confirm</button><button class="mini-btn" type="button" id="cancelCorrection">Cancel</button></div></div>`;
+      $('confirmCorrection').onclick=async()=>{
+        try{
+          await api(CORRECTION_PATHS[action],{...params,confirm:true});
+          box.innerHTML='';toast('Saved. The Artists view has been updated.');
+          await Promise.all([loadArtists(),loadCorrections()]);
+        }catch(err){report(err)}
+      };
+      $('cancelCorrection').onclick=()=>{box.innerHTML=''};
+      $('confirmCorrection').focus();
+    }catch(err){report(err)}
+  }
+  $('cleanupList').addEventListener('click',e=>{
+    const b=e.target.closest('[data-cleanup]');if(!b)return;
+    if(b.dataset.cleanup==='merge')startCorrection('merge',{source:b.dataset.source,target:b.dataset.target});
+    else startCorrection('keep-separate',{a:b.dataset.a,b:b.dataset.b});
+  });
+  async function loadCorrections(){
+    try{
+      const data=await api('/api/artist-corrections');
+      const undone=new Set(data.events.filter(e=>e.action==='undo').map(e=>e.ref));
+      const rows=data.events.filter(e=>e.action!=='undo').map(e=>{
+        const text=e.action==='merge'?`Merged “${esc(e.source_key)}” into “${esc(e.target_name)}”`:`Kept “${esc(e.source_key)}” and “${esc(e.target_key)}” separate`;
+        const state=undone.has(e.id)?'<span class="tag">Undone</span>':`<button class="mini-btn" type="button" data-undo="${e.id}">Undo</button>`;
+        return `<article class="match"><div class="match-top"><div><strong>${text}</strong><small>Decision ${num(e.id)}</small></div></div><div class="match-foot"><span></span>${state}</div></article>`;
+      });
+      $('corrList').innerHTML=rows.join('')||empty('♪','No saved decisions','Merges and keep-separate decisions appear here, with undo.');
+    }catch(err){report(err)}
+  }
+  $('corrList').addEventListener('click',e=>{
+    const b=e.target.closest('[data-undo]');if(b)startCorrection('undo',{event_id:Number(b.dataset.undo)});
+  });
 
   // ── library views ──
   async function loadHome(){
@@ -333,7 +391,7 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
     try{
       const data=await api(`/api/artist-identities?limit=${v.limit}&offset=${v.offset}&q=${encodeURIComponent(v.q)}`);
       $('lA').innerHTML=data.artists.map(artistCard).join('')||empty('♪',v.q?'No artist matches':'No artists yet',v.q?'Try another search.':'Scan a folder to see the artists named in your files.');
-      $('cA').textContent=`${num(data.total)} artist${data.total===1?'':'s'}`;pager('artists',data.total,data.artists.length);loadCleanup();
+      $('cA').textContent=`${num(data.total)} artist${data.total===1?'':'s'}`;pager('artists',data.total,data.artists.length);loadCleanup();loadCorrections();
     }catch(err){report(err)}
   }
   async function loadAlbums(){
