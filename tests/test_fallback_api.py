@@ -11,6 +11,12 @@ from test_metadata_store import seed_track
 from test_qa_api import request
 
 
+@pytest.fixture(autouse=True)
+def fixed_length(monkeypatch):
+    import meloshelf.application.fallback_runner as runner_module
+    monkeypatch.setattr(runner_module, 'read_duration', lambda path: 188.0)
+
+
 @pytest.fixture
 def server(tmp_path):
     html = tmp_path / 'index.html'

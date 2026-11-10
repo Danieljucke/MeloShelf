@@ -7,16 +7,29 @@ so a later run can try again. Cancellation stops between files and keeps what is
 import dataclasses
 import os
 import re
+from pathlib import Path
 
 from meloshelf.domain.fallback import evaluate_fallback, parse_filename
 from meloshelf.infrastructure.fallback_store import FallbackStore
 
 
+def read_duration(path) -> float | None:
+    """The length in seconds, read without writing anything. None when the file cannot be read."""
+    try:
+        from mutagen import File
+        audio = File(Path(path))
+        length = getattr(getattr(audio, 'info', None), 'length', None)
+        return float(length) if length and length > 0 else None
+    except Exception:  # an unreadable file is a finding, not a crash
+        return None
+
+
 class FallbackRunner:
-    def __init__(self, database, service, *, should_cancel=None):
+    def __init__(self, database, service, *, should_cancel=None, duration_of=None):
         self.database = database
         self.service = service
         self.should_cancel = should_cancel or (lambda: False)
+        self.duration_of = duration_of or read_duration
         self.store = FallbackStore(database)
 
     def _pending(self, limit: int) -> list[dict]:
@@ -51,7 +64,7 @@ class FallbackRunner:
                 else:
                     summary['provider_failed'] += 1
                 continue
-            outcome = evaluate_fallback(parsed, None, candidates)
+            outcome = evaluate_fallback(parsed, self.duration_of(row['path']), candidates)
             self.store.put(row['path'], outcome.level, {
                 'query': {'title': parsed.title, 'artist': parsed.artist, 'featured': list(parsed.featured),
                           'version_terms': list(parsed.version_terms), 'removed': list(parsed.removed)},

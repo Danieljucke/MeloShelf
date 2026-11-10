@@ -77,6 +77,8 @@ def _compare(parsed, local_duration, candidate) -> dict:
     version = assess_version(parsed.title, candidate.get('title', ''), duration_state=duration,
                              release_titles=tuple(candidate.get('releases') or ()))
     failures = []
+    if duration == 'unknown':
+        failures.append('the length could not be checked, so text alone is not enough to suggest a recording')
     if title != 'match':
         failures.append('the title does not agree')
     if artist == 'unknown':

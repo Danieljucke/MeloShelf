@@ -8,7 +8,15 @@ from meloshelf.application.fallback_runner import FallbackRunner
 from meloshelf.infrastructure.database import Database
 from meloshelf.infrastructure.fallback_store import FallbackStore
 from meloshelf.infrastructure.match_store import MatchStore
+from meloshelf.application.fallback_runner import read_duration as REAL_READ_DURATION  # captured before any patching
 from test_metadata_store import seed_track
+
+
+@pytest.fixture(autouse=True)
+def fixed_length(monkeypatch):
+    """The fixture files are not on disk; the runner's length reader is given the length a real file would have."""
+    import meloshelf.application.fallback_runner as runner_module
+    monkeypatch.setattr(runner_module, 'read_duration', lambda path: 188.0)
 
 
 class FakeClient:
@@ -118,3 +126,12 @@ def test_the_search_uses_the_base_title_so_a_bracketed_descriptor_does_not_hide_
 def test_a_bare_audio_marker_in_brackets_is_removed_from_the_title():
     from meloshelf.domain.fallback import parse_filename
     assert parse_filename('Aaron_Cole_&_CASS_-_1994_(audio).mp3').title == '1994'
+
+
+def test_the_runner_reads_the_length_from_the_file_read_only_and_says_when_it_cannot(tmp_path):
+    read_duration = REAL_READ_DURATION
+    assert read_duration(tmp_path / 'missing.mp3') is None
+    garbage = tmp_path / 'garbage.mp3'
+    garbage.write_bytes(b'not audio at all')
+    assert read_duration(garbage) is None
+    assert garbage.read_bytes() == b'not audio at all'  # reading never modifies the file

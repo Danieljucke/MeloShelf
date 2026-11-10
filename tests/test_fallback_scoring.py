@@ -79,3 +79,10 @@ def test_the_result_explains_its_evidence_in_words():
     parsed = parse_filename('Aaron_Cole_-_Making_History.mp3')
     result = evaluate_fallback(parsed, 188.0, [cand('rec-1', 'Making History', 'Aaron Cole', 188.0)])
     assert result.evidence and all(isinstance(line, str) for line in result.evidence)
+
+
+def test_a_suggestion_needs_a_length_that_agrees_because_text_alone_is_weak():
+    # Real case: an unreadable file was suggested from text alone; its length was never checked.
+    parsed = parse_filename('Chris_Tomlin_-_The_Name_of_Jesus.mp3')
+    result = evaluate_fallback(parsed, None, [cand('a', 'The Name of Jesus', 'Chris Tomlin', 240.0)])
+    assert result.level == UNIDENTIFIED and 'length could not be checked' in result.reason
