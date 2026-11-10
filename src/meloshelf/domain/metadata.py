@@ -29,6 +29,7 @@ CLASSIFICATIONS = (RELIABLE, PARTIALLY_SUPPORTED, CONFLICTING, MISSING, SUSPECTE
 SHARED_MIN = 3            # a tag on fewer files is not treated as a folder pattern
 CONTRADICTION_SHARE = 0.6  # share of acoustically matched recordings that must contradict a shared tag
 ACOUSTIC = 'ACOUSTICALLY_MATCHED'
+_LEADING_NUMBER = re.compile(r'^\s*(\d{1,3})(?=[\s._-])')
 _GENERIC_TITLE = re.compile(r'^(track\s*\d*|\d+|untitled|unknown|audio|title)$')
 _SPLIT = re.compile(r',|&|/|\b(?:feat|ft|with|and|x|vs)\b\.?', re.I)
 
@@ -167,6 +168,7 @@ def analyse_folder(records) -> FolderReport:
                                                   confidence, tuple(reasons), sources, needs_review=weak))
         report.assessments.append(_classify_title(r))
         report.assessments.append(_classify_album(r, records))
+        report.assessments.append(_classify_track(r, records))
 
     report.groups = _group(report.assessments)
     return report
@@ -185,6 +187,26 @@ def _classify_title(r) -> FieldAssessment:
     if not title or _GENERIC_TITLE.match(canonical_text(title)):
         return FieldAssessment(r.path, 'title', r.title, '', MISSING, 0.9, ('the title is missing or generic',), ('tags',))
     return FieldAssessment(r.path, 'title', r.title, '', RELIABLE, 0.7, (), ('tags',))
+
+
+def _classify_track(r, records) -> FieldAssessment:
+    """Numbering from the filename only: tag track numbers are not indexed yet. A duplicate is a finding to review,
+    never proof of anything else, so the most it can say is partially supported."""
+    name = r.filename or r.path.replace('\\', '/').rsplit('/', 1)[-1]
+    match = _LEADING_NUMBER.match(name)
+    if not match:
+        return FieldAssessment(r.path, 'track', '', '', UNKNOWN, 0.0, ('no track number in the filename',), ('filename',))
+    number = match.group(1)
+    same = sum(1 for x in records if _track_number(x) == number)
+    if same > 1:
+        return FieldAssessment(r.path, 'track', number, '', PARTIALLY_SUPPORTED, 0.5,
+                               (f'track number {number} appears on {same} files in this folder',), ('filename',))
+    return FieldAssessment(r.path, 'track', number, '', RELIABLE, 0.6, ('the filename number is unique in this folder',), ('filename',))
+
+
+def _track_number(record):
+    match = _LEADING_NUMBER.match(record.filename or record.path.replace('\\', '/').rsplit('/', 1)[-1])
+    return match.group(1) if match else None
 
 
 def _classify_album(r, records) -> FieldAssessment:

@@ -154,3 +154,29 @@ def test_one_acoustic_match_against_a_shared_folder_tag_needs_individual_review_
     records += [rec(f'Other_{i}.mp3', 'Tedashii/Steven Malcom', status='') for i in range(5)]
     groups = [g for g in analyse_folder(records).groups if g.field == 'artist']
     assert groups and all(g.individual_review for g in groups)
+
+
+# ── track numbering (filename evidence only: tag track numbers are not indexed yet) ──
+
+def test_duplicate_track_numbers_in_a_folder_are_a_partially_supported_finding_not_a_contamination():
+    from meloshelf.domain.metadata import PARTIALLY_SUPPORTED
+    records = [rec('03 Whom Shall I Fear.mp3', 'Chris Tomlin', cand_artist='Chris Tomlin', album='Burning Lights'),
+               rec('03 Our God.mp3', 'Chris Tomlin', cand_artist='Chris Tomlin', album='Burning Lights'),
+               rec('05 Thank You.mp3', 'Chris Tomlin', cand_artist='Chris Tomlin', album='Burning Lights')]
+    report = analyse_folder(records)
+    numbering = [a for a in report.assessments if a.field == 'track']
+    duplicates = [a for a in numbering if a.original == '03']
+    assert len(duplicates) == 2 and all(a.classification == PARTIALLY_SUPPORTED for a in duplicates)
+    assert [a.classification for a in numbering if a.original == '05'] == ['RELIABLE']
+    assert any('03' in reason for a in numbering for reason in a.reasons)
+    assert all(a.classification != SUSPECTED_CONTAMINATED for a in report.assessments)
+    assert not [g for g in report.groups if g.field == 'track']
+
+
+def test_sequential_numbering_with_no_duplicates_is_reliable_and_unnumbered_files_are_unknown():
+    from meloshelf.domain.metadata import RELIABLE
+    records = [rec('01 A.mp3', 'X', cand_artist='X'), rec('02 B.mp3', 'X', cand_artist='X'),
+               rec('Plain name.mp3', 'X', cand_artist='X')]
+    by_path = {a.path.rsplit('/', 1)[-1]: a.classification for a in analyse_folder(records).assessments if a.field == 'track'}
+    assert by_path['01 A.mp3'] == RELIABLE and by_path['02 B.mp3'] == RELIABLE
+    assert by_path['Plain name.mp3'] == UNKNOWN
