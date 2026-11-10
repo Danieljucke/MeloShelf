@@ -199,7 +199,7 @@ def test_a_different_version_of_the_same_song_is_not_approved_automatically():
     # Real case: tag "Reckless Love (Spontaneous) [Live]", candidate "Reckless Love" (standard version).
     evidence = [Evidence(provider_score=0.998, score=90, title='match', artist='match', duration='match',
                          duration_delta=-1.0, notes=('Version differs: live in the tag, standard in the candidate',),
-                         version_conflict=True)]
+                         version_verdict='confirmed_conflict', version_conflict=True)]
     assert auto(evidence) == NEEDS_REVIEW
 
 
@@ -214,4 +214,44 @@ def test_evidence_stored_before_the_version_flag_still_blocks_a_version_conflict
     stored = {'provider_score': 0.998, 'score': 90, 'title': 'match', 'artist': 'match', 'duration': 'match',
               'duration_delta': -1.0, 'notes': ['Version differs: live in the tag, standard in the candidate']}
     assert Stored.from_stored(stored).version_conflict is True
-    assert auto([Stored.from_stored(stored)]) == NEEDS_REVIEW
+    # Round 2 rule: a possible difference keeps the recording approval and leaves the version pending.
+    assert auto([Stored.from_stored(stored)]) == AUTO_APPROVED
+    assert Stored.from_stored(stored).version_pending is True
+
+
+# ── Round 2: version verdicts gate the version, not the recording identity ───────
+
+def ev_version(verdict, score=90, provider=0.998):
+    from meloshelf.domain.matching import Evidence as E
+    return E(provider_score=provider, score=score, title='match', artist='match', duration='match',
+             duration_delta=0.0, version_verdict=verdict)
+
+
+def test_a_possible_version_conflict_keeps_a_confident_recording_approval_with_the_version_pending():
+    from meloshelf.domain.versions import POSSIBLE_CONFLICT
+    from meloshelf.domain.decisions import status_for
+    evidence = [ev_version(POSSIBLE_CONFLICT)]
+    assert status_for(evidence) == AUTO_APPROVED
+    assert evidence[0].version_pending is True
+
+
+def test_a_confirmed_version_conflict_blocks_the_recording_approval():
+    from meloshelf.domain.versions import CONFIRMED_CONFLICT
+    from meloshelf.domain.decisions import status_for
+    assert status_for([ev_version(CONFIRMED_CONFLICT)]) == NEEDS_REVIEW
+
+
+def test_verified_or_probable_agreement_leaves_nothing_pending():
+    from meloshelf.domain.versions import PROBABLE_AGREEMENT, VERIFIED_AGREEMENT
+    assert ev_version(VERIFIED_AGREEMENT).version_pending is False
+    assert ev_version(PROBABLE_AGREEMENT).version_pending is False
+
+
+def test_assessing_a_real_case_populates_the_version_verdict_from_titles_and_releases():
+    from meloshelf.domain.matching import assess_candidate
+    from meloshelf.domain.versions import POSSIBLE_CONFLICT
+    evidence = assess_candidate(provider_score=0.998, title='Reckless Love', artist='Bethel Music', duration=599,
+                                local_title='Reckless Love (Spontaneous) [Live]', local_artist='Bethel Music & Steffany Gretzinger',
+                                local_duration=599, releases=('Moments: Mighty Sound',))
+    assert evidence.version_verdict == POSSIBLE_CONFLICT
+    assert evidence.version_pending is True

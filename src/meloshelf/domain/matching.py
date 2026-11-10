@@ -17,6 +17,11 @@ from dataclasses import dataclass
 from difflib import SequenceMatcher
 
 from meloshelf.domain.models import is_generic_title, is_unknown_name
+from meloshelf.domain.versions import assess_version
+
+# Points per version verdict: agreement helps, a possible difference costs a little, a confirmed one costs more.
+VERSION_POINTS = {'verified_agreement': 5, 'probable_agreement': 3, 'possible_conflict': -5,
+                  'confirmed_conflict': -10, 'insufficient': 0}
 
 STRONG_SCORE = 80
 MINIMUM_SCORE = 35
@@ -35,18 +40,28 @@ class Evidence:
     duration: str   # match | close | mismatch | unknown
     duration_delta: float | None
     notes: tuple[str, ...] = ()
-    # The tag and the candidate name different versions (live, remix, standard). Not a mere detail: it blocks automatic approval.
+    # Version relation between the tag and the candidate (domain/versions.py). Only a confirmed conflict blocks
+    # the recording; a possible conflict leaves the recording decision intact and keeps the version pending.
+    version_verdict: str = 'insufficient'
     version_conflict: bool = False
+
+    @property
+    def version_pending(self) -> bool:
+        return self.version_verdict not in ('verified_agreement', 'probable_agreement')
 
     @classmethod
     def from_stored(cls, data: dict) -> 'Evidence':
         """Rebuild evidence saved by an earlier version. Results saved before the flag existed still
         carry the 'Version differs' note, which is enough to recognise the conflict."""
         notes = tuple(data.get('notes') or ())
-        flag = bool(data.get('version_conflict')) or any(str(n).startswith('Version differs') for n in notes)
+        verdict = data.get('version_verdict')
+        if not verdict:  # results stored before verdicts existed: a recorded difference is at least a possible conflict
+            legacy = bool(data.get('version_conflict')) or any(str(n).startswith('Version differs') for n in notes)
+            verdict = 'possible_conflict' if legacy else 'insufficient'
         return cls(provider_score=data['provider_score'], score=data['score'], title=data['title'],
                    artist=data['artist'], duration=data['duration'], duration_delta=data.get('duration_delta'),
-                   notes=notes, version_conflict=flag)
+                   notes=notes, version_verdict=verdict,
+                   version_conflict=verdict in ('possible_conflict', 'confirmed_conflict'))
 
 
 @dataclass(frozen=True)
@@ -97,7 +112,7 @@ def _compare_duration(candidate: float | None, local: float | None) -> tuple[str
 
 def assess_candidate(*, provider_score: float, title: str, artist: str, duration: float | None,
                      local_title: str = '', local_artist: str = '',
-                     local_duration: float | None = None) -> Evidence:
+                     local_duration: float | None = None, releases=()) -> Evidence:
     points = provider_score * 60
     notes = []
 
@@ -107,20 +122,18 @@ def assess_candidate(*, provider_score: float, title: str, artist: str, duration
         notes.append(f'Duration differs by {abs(delta):.0f} s')
 
     title_state = 'unknown'
-    version_conflict = False
+    version_verdict, version_conflict = 'insufficient', False
     if title and not is_generic_title(local_title):
         title_state = _compare_text(title, local_title)
         points += {'match': 15, 'partial': 0, 'conflict': -15}[title_state]
         if title_state == 'conflict':
             notes.append(f'Title tag "{local_title}" disagrees with "{title}"')
-        local_versions, candidate_versions = _versions(local_title), _versions(title)
-        if local_versions != candidate_versions:
-            points -= 10
-            version_conflict = True
-            notes.append('Version differs: ' + (', '.join(sorted(local_versions)) or 'standard') + ' in the tag, '
-                         + (', '.join(sorted(candidate_versions)) or 'standard') + ' in the candidate')
-        elif candidate_versions:
-            points += 5
+        version = assess_version(local_title, title, duration_state=duration_state, release_titles=tuple(releases))
+        version_verdict = version.verdict
+        points += VERSION_POINTS[version_verdict]
+        version_conflict = version_verdict in ('possible_conflict', 'confirmed_conflict')
+        if version_conflict or version_verdict == 'insufficient':
+            notes.append('Version: ' + '; '.join(version.reasons))
 
     artist_state = 'unknown'
     if artist and not is_unknown_name(local_artist):
@@ -131,7 +144,8 @@ def assess_candidate(*, provider_score: float, title: str, artist: str, duration
 
     return Evidence(provider_score=provider_score, score=max(0, min(100, round(points))),
                     title=title_state, artist=artist_state, duration=duration_state,
-                    duration_delta=delta, notes=tuple(notes), version_conflict=version_conflict)
+                    duration_delta=delta, notes=tuple(notes), version_verdict=version_verdict,
+                    version_conflict=version_conflict)
 
 
 def assess_match(ranked: list[Evidence]) -> Assessment:

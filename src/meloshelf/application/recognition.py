@@ -171,9 +171,12 @@ class RecognitionService:
             return failed('file_changed','Source changed during remote lookup',RecognitionStatus.CHANGED)
 
         local={'title':str(tags.get('title') or ''),'artist':str(tags.get('artist') or ''),'album':str(tags.get('album') or '')}
-        scored=sorted(((c,assess_candidate(provider_score=c.acoustid_score,title=c.title,artist=c.artist,
-                                           duration=c.duration,local_title=local['title'],local_artist=local['artist'],
-                                           local_duration=fingerprint.duration)) for c in candidates),
+        def _score(c):
+            release_titles=tuple(r.get('title','') for r in (c.release_details or ()))
+            return assess_candidate(provider_score=c.acoustid_score,title=c.title,artist=c.artist,
+                                    duration=c.duration,local_title=local['title'],local_artist=local['artist'],
+                                    local_duration=fingerprint.duration,releases=release_titles)
+        scored=sorted(((c,_score(c)) for c in candidates),
                       key=lambda pair:(pair[1].score,pair[1].provider_score),reverse=True)
         verdict=assess_match([e for _,e in scored])
         recording_status=status_for([e for _,e in scored],**self.store.automation_policy())
