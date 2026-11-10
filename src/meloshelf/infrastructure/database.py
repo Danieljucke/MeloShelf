@@ -244,9 +244,34 @@ def _widen_artist_link_statuses(connection: sqlite3.Connection) -> None:
     connection.execute('DROP TABLE artist_links_before_11')
 
 
+def _create_artist_enrichment(connection: sqlite3.Connection) -> None:
+    # Durable enrichment jobs. Each planned name is an item, so progress and resumption are exact.
+    connection.execute("""
+        CREATE TABLE artist_enrichment_jobs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            status TEXT NOT NULL CHECK (status IN ('queued','running','paused','interrupted','cancelled','done')),
+            max_names INTEGER NOT NULL,
+            planned INTEGER NOT NULL,
+            last_error TEXT NOT NULL DEFAULT '',
+            created_at REAL NOT NULL,
+            updated_at REAL NOT NULL
+        )""")
+    connection.execute("""
+        CREATE TABLE artist_enrichment_items (
+            job_id INTEGER NOT NULL REFERENCES artist_enrichment_jobs(id) ON DELETE CASCADE,
+            position INTEGER NOT NULL,
+            name TEXT NOT NULL,
+            state TEXT NOT NULL CHECK (state IN ('pending','done','failed')),
+            result TEXT NOT NULL DEFAULT '',
+            attempts INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (job_id, position)
+        )""")
+
+
 MIGRATIONS = (_create_tables, _create_job_tables, _add_decision_state, _create_artwork, _create_human_labels,
               _create_metadata_decisions, _create_correction_events, _create_fallback_results,
-              _create_artist_corrections, _create_artist_links_and_names, _widen_artist_link_statuses)
+              _create_artist_corrections, _create_artist_links_and_names, _widen_artist_link_statuses,
+              _create_artist_enrichment)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 

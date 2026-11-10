@@ -85,6 +85,9 @@ class MeloShelfServer(ThreadingHTTPServer):
         self.artwork=ArtworkCache(self.database,self.db_path.parent/'artwork',fetch=artwork_fetch)
         self.fallback_client=fallback_client
         self.artist_client=artist_client
+        self.enrichment_thread=None
+        from meloshelf.application.artist_enrichment import EnrichmentService
+        EnrichmentService(self.database,None).recover()  # a job left running by a crash becomes interrupted
         factory,check=default_recognition(self.database,self.fingerprinter,self.config)
         self.jobs=JobService(self.database,recognition_factory=recognition_factory or factory,
                              preflight=preflight or check)
@@ -255,6 +258,9 @@ class ApiHandler(BaseHTTPRequestHandler):
             memory=CorrectionMemory(server.database)
             memory.reconcile(groups)  # a confirmed correction whose proposal changed is recorded as a conflict
             return handler_json(self,200,{'groups':memory.annotate(groups)})
+        if route=='/api/artist-enrichment/status':
+            from meloshelf.application import enrichment_api
+            return handler_json(self,*enrichment_api.status(server,_text(q,'id')))
         if route=='/api/artist-corrections':
             from meloshelf.application import artist_corrections_api as artist_api
             return handler_json(self,200,artist_api.list_events(server.database))
@@ -363,6 +369,12 @@ class ApiHandler(BaseHTTPRequestHandler):
             target=payload.get('target')
             if target not in ('acoustid','musicbrainz','fpcalc'):return handler_json(self,400,{'error':'target must be acoustid, musicbrainz or fpcalc'})
             return handler_json(self,200,self.server.connection_tester(target,self.server.config))
+        if path=='/api/artist-enrichment/start':
+            from meloshelf.application import enrichment_api
+            return handler_json(self,*enrichment_api.start(self.server,payload))
+        if path=='/api/artist-enrichment/control':
+            from meloshelf.application import enrichment_api
+            return handler_json(self,*enrichment_api.control(self.server,payload))
         if path=='/api/artist-links/lookup':
             from meloshelf.application.artist_lookup import ArtistLookup
             from meloshelf.infrastructure.music_api import MusicBrainzClient

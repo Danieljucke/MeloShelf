@@ -129,13 +129,27 @@ class LibraryRepository:
         links=ArtistLinks(self.database).all()
         def fix(name):
             return (state.resolve(name) if state else None) or name
+        separated=state.separated if state else set()
+        claims=defaultdict(set)   # artist ID -> credit keys that hold it
+        resolved={}
         def identity(name):
             # A strong provider link groups by MusicBrainz ID. Anything else groups by normalised spelling only.
+            # A human keep-separate decision always wins: a credit kept apart from a holder of the same ID stays apart.
             key=canonical_key(name)
+            if key in resolved:
+                return resolved[key]
             link=links.get(key)
             if link and link['status']=='linked' and link['mb_artist_id']:
-                return 'mb:'+link['mb_artist_id'],link
-            return 'key:'+key,link
+                mb_id=link['mb_artist_id']
+                if any(frozenset({key,holder}) in separated for holder in claims[mb_id]):
+                    result=('key:'+key,None)
+                else:
+                    claims[mb_id].add(key)
+                    result=('mb:'+mb_id,link)
+            else:
+                result=('key:'+key,link)
+            resolved[key]=result
+            return result
         tracks,albums,featured=Counter(),defaultdict(set),Counter()
         displays=defaultdict(Counter)
         credits=defaultdict(Counter)
