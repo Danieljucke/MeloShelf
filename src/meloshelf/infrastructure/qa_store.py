@@ -39,7 +39,7 @@ def check_label(label, corrected_recording_id, corrected_title, corrected_artist
 
 
 def write_label(db, path: str, label: str, *, top: dict, status: str, corrected_recording_id: str = '',
-                corrected_title: str = '', corrected_artist: str = '', source: str) -> None:
+                corrected_title: str = '', corrected_artist: str = '', source: str) -> float:
     """Store one label inside the caller's transaction. A label it replaces is first copied to the history, so a
     judgement is never lost by being changed (by hand or by an approved CSV import)."""
     now = time.time()
@@ -52,6 +52,7 @@ def write_label(db, path: str, label: str, *, top: dict, status: str, corrected_
                   VALUES(?,?,?,?,?,?,?,?)''',
                (path, label, top.get('recording_id', ''), status, corrected_recording_id,
                 corrected_title.strip(), corrected_artist.strip(), now))
+    return now
 
 
 class QaStore:

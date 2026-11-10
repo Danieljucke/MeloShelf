@@ -261,6 +261,13 @@ class ApiHandler(BaseHTTPRequestHandler):
         if route=='/api/qa/item':
             item=server.qa.item(q.get('path',[''])[0])
             return handler_json(self,200,item) if item else handler_json(self,404,{'error':'No proposal for this file'})
+        if route=='/api/qa/bulk/candidates':
+            from meloshelf.infrastructure.qa_bulk import QaBulk
+            limit,offset=_paging(q,50,100)
+            return handler_json(self,200,QaBulk(server.database).candidates(status=_text(q,'status'),query=_text(q,'q'),limit=limit,offset=offset))
+        if route=='/api/qa/bulk/batches':
+            from meloshelf.infrastructure.qa_bulk import QaBulk
+            return handler_json(self,200,{'batches':QaBulk(server.database).batches()})
         if route=='/api/qa/export':return self._csv_export()
         if route=='/api/qa/report':return handler_json(self,200,server.qa.report())
         if route=='/api/fallback/results':
@@ -533,6 +540,19 @@ class ApiHandler(BaseHTTPRequestHandler):
                                     corrected_artist=str(payload.get('corrected_artist') or ''))
             except QaError as exc:return handler_json(self,400,{'error':str(exc)})
             return handler_json(self,200,{'saved':True,'progress':self.server.qa.progress()})
+        if path in ('/api/qa/bulk','/api/qa/bulk/undo'):
+            from meloshelf.infrastructure.qa_bulk import QaBulk
+            from meloshelf.infrastructure.qa_store import QaError
+            bulk=QaBulk(self.server.database)
+            try:
+                if path.endswith('/undo'):
+                    return handler_json(self,200,{**bulk.undo(payload.get('batch_id')),'progress':self.server.qa.progress()})
+                mode=payload.get('mode')
+                if mode not in ('preview','apply'):return handler_json(self,400,{'error':'mode must be "preview" or "apply".'})
+                if mode=='preview':return handler_json(self,200,bulk.preview(payload.get('paths'),payload.get('label')))
+                result=bulk.apply(payload.get('paths'),payload.get('label'))
+            except (ValueError,QaError) as exc:return handler_json(self,400,{'error':str(exc)})
+            return handler_json(self,200,{**result,'progress':self.server.qa.progress()})
         if path=='/api/qa/import':
             from meloshelf.infrastructure.qa_import import QaImporter
             mode,text,overwrite=payload.get('mode'),payload.get('csv'),payload.get('overwrite',[])

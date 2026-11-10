@@ -185,6 +185,8 @@ def test_migration_fifteen_keeps_existing_decisions_and_gives_them_no_recording_
         connection.execute('DROP TABLE artwork_decisions')
         connection.execute('DROP TABLE artist_images')
         connection.execute('DROP TABLE human_label_history')  # created by the later migration 18
+        connection.execute('DROP TABLE human_label_batch_items')  # created by the later migration 19
+        connection.execute('DROP TABLE human_label_batches')
         connection.execute('DROP TABLE file_instance_history')
         connection.execute('DROP TABLE file_instances')
         connection.execute('ALTER TABLE artist_link_decisions DROP COLUMN instances')

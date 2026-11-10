@@ -108,6 +108,8 @@ def test_migration_seven_adds_the_correction_log_to_a_schema_six_library(tmp_pat
         c.execute('DROP TABLE artwork_decisions')
         c.execute('DROP TABLE artist_images')
         c.execute('DROP TABLE human_label_history')  # created by the later migration 18
+        c.execute('DROP TABLE human_label_batch_items')  # created by the later migration 19
+        c.execute('DROP TABLE human_label_batches')
         c.execute('DROP TABLE file_instance_history')
         c.execute('DROP TABLE file_instances')
         c.execute('DROP TABLE artist_link_decisions')

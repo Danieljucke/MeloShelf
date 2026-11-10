@@ -218,7 +218,7 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
 <section data-v="genres"><div class="eyebrow" data-i18n="view.genres.eyebrow">EXPLORE</div><h1 data-i18n="view.genres.title">Genres</h1><p class="m" style="margin-top:8px" id="genreIntro">Genres are not read from your files yet.</p><div class="gn" id="lG"></div></section>
 
 <section data-v="qa"><div class="eyebrow" data-i18n="view.qa.eyebrow">HUMAN CHECK</div><h1 data-i18n="view.qa.title">Validate</h1><p class="intro m" data-i18n="view.qa.intro">Listen to a short section, then judge the proposal. Your judgements are saved apart from MeloShelf's automatic decisions, and nothing here changes a file. Shortcuts: C correct, I incorrect, U unsure, N next.</p>
-<div class="card" id="qaProgress" aria-live="polite"></div><div class="card qa-stage" id="qaStage" aria-live="polite"></div><div class="card" id="qaReport"></div><div class="card" id="qaImport" aria-live="polite"></div><div class="card" id="fallbackPanel" aria-live="polite"></div><div class="card" id="metaCleanup" aria-live="polite"></div></section>
+<div class="card" id="qaProgress" aria-live="polite"></div><div class="card qa-stage" id="qaStage" aria-live="polite"></div><div class="card" id="qaReport"></div><div class="card" id="qaBulk"></div><div class="card" id="qaImport" aria-live="polite"></div><div class="card" id="fallbackPanel" aria-live="polite"></div><div class="card" id="metaCleanup" aria-live="polite"></div></section>
 <section data-v="identify"><div class="eyebrow" data-i18n="view.identify.eyebrow">ACOUSTIC DISCOVERY</div><h1 data-i18n="view.identify.title">Give every song a name.</h1><p class="intro m" data-i18n="view.identify.intro">We analyze fingerprints locally and request candidate identities from AcoustID and MusicBrainz. You choose what is correct.</p>
 <div class="identify-layout"><div class="card identify-main"><div class="identify-icon">♫ <span>∿∿</span></div><h2>Find the music behind the filename</h2><p class="m">Results are proposals, never automatically verified album editions. Files that already have a result are not analysed again.</p>
 <ul class="setup" id="setupList"></ul>
@@ -1106,7 +1106,77 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
     if(!live){$('qaStage').textContent='Demo mode: validation runs in the MeloShelf application.';return}
     try{
       const [p,item,r]=await Promise.all([api('/api/qa/progress'),api(qaQuery()),api('/api/qa/report')]);
-      renderQaProgress(p);renderQaReport(r);renderQaItem(item);renderQaImport();loadMeta();loadFallback();
+      renderQaProgress(p);renderQaReport(r);renderQaItem(item);renderQaImport();renderQaBulk();loadMeta();loadFallback();
+    }catch(err){report(err)}
+  }
+  // ── bulk judgement: you choose the files, see the count and who would be skipped, then confirm. Bulk never
+  //    replaces a label you already gave; a whole batch can be undone ──
+  const bulk={status:'',q:'',offset:0,page:null,picked:new Set(),batches:[]};
+  function renderQaBulk(){
+    const box=$('qaBulk');if(box.dataset.ready)return;box.dataset.ready='1';
+    box.innerHTML=`<h3 style="font-size:17px">Judge several at once</h3><p class="m" style="font-size:13px">Tick the proposals you have checked, choose a label, and confirm. Files you have already labelled are never replaced, and a proposal whose version may differ cannot be bulk-marked correct. You can undo a whole batch.</p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end"><label class="small-label">Show <select id="bulkStatus"><option value="">All unlabelled</option><option value="AUTO_APPROVED">Automatic approvals</option><option value="NEEDS_REVIEW">Needs QA</option></select></label>
+      <label class="small-label">Search <input id="bulkQuery" maxlength="200" placeholder="title, artist, album or file"></label></div>
+      <div id="bulkList" style="margin-top:10px"></div>
+      <div id="bulkBar" style="margin-top:10px"></div><div id="bulkResult" role="status" class="m" style="margin-top:8px"></div>
+      <div id="bulkBatches" style="margin-top:12px"></div>`;
+    $('bulkStatus').addEventListener('change',e=>{bulk.status=e.target.value;bulk.offset=0;loadBulk()});
+    let timer;$('bulkQuery').addEventListener('input',e=>{clearTimeout(timer);timer=setTimeout(()=>{bulk.q=e.target.value;bulk.offset=0;loadBulk()},300)});
+    loadBulk();loadBulkBatches();
+  }
+  async function loadBulk(){
+    try{
+      const p=new URLSearchParams({limit:'25',offset:String(bulk.offset)});if(bulk.status)p.set('status',bulk.status);if(bulk.q)p.set('q',bulk.q);
+      bulk.page=await api('/api/qa/bulk/candidates?'+p);drawBulk();
+    }catch(err){report(err)}
+  }
+  function drawBulk(){
+    const page=bulk.page,list=$('bulkList');
+    if(!page.items.length){list.innerHTML='<p class="m">Nothing unlabelled matches.</p>';$('bulkBar').innerHTML='';return}
+    list.innerHTML=`<div style="overflow:auto"><table><thead><tr><th><input type="checkbox" id="bulkAll" aria-label="Tick every file on this page"></th><th>File</th><th>Your tags</th><th>Proposed</th><th>Status</th></tr></thead><tbody>${page.items.map(r=>`<tr><td><input type="checkbox" data-pick="${esc(r.path)}" aria-label="Choose ${esc(r.filename)}" ${bulk.picked.has(r.path)?'checked':''}></td><td>${esc(r.filename)}</td><td>${esc(r.tags.title||'—')} · ${esc(r.tags.artist||'—')}</td><td>${esc(r.proposed.title)} · ${esc(r.proposed.artist)}${r.version_conflict?' <span class="tag rv">version?</span>':''}</td><td>${esc(r.status.replace('_',' ').toLowerCase())}</td></tr>`).join('')}</tbody></table></div>
+      <div style="display:flex;gap:10px;align-items:center;margin-top:8px"><button class="btn" id="bulkPrev" ${bulk.offset?'':'disabled'}>Previous</button><span class="m" style="font-size:13px">${num(bulk.offset+1)}–${num(bulk.offset+page.items.length)} of ${num(page.total)} unlabelled</span><button class="btn" id="bulkNext" ${bulk.offset+page.items.length<page.total?'':'disabled'}>Next</button></div>`;
+    list.querySelectorAll('[data-pick]').forEach(i=>i.addEventListener('change',()=>{i.checked?bulk.picked.add(i.dataset.pick):bulk.picked.delete(i.dataset.pick);drawBulkBar()}));
+    $('bulkAll').addEventListener('change',e=>{list.querySelectorAll('[data-pick]').forEach(i=>{i.checked=e.target.checked;e.target.checked?bulk.picked.add(i.dataset.pick):bulk.picked.delete(i.dataset.pick)});drawBulkBar()});
+    $('bulkPrev').addEventListener('click',()=>{bulk.offset=Math.max(0,bulk.offset-25);loadBulk()});
+    $('bulkNext').addEventListener('click',()=>{bulk.offset+=25;loadBulk()});
+    drawBulkBar();
+  }
+  function drawBulkBar(){
+    const n=bulk.picked.size,over=n>200;
+    $('bulkBar').innerHTML=`<b>${num(n)}</b> chosen${over?' <span class="tag rv">at most 200 at a time</span>':''} <button class="btn" data-bulk="correct" ${n&&!over?'':'disabled'}>Review as correct…</button> <button class="btn" data-bulk="incorrect" ${n&&!over?'':'disabled'}>Review as incorrect…</button> <button class="btn" data-bulk="unsure" ${n&&!over?'':'disabled'}>Review as unsure…</button> <button class="btn" id="bulkClear" ${n?'':'disabled'}>Clear choice</button>`;
+    $('bulkBar').querySelectorAll('[data-bulk]').forEach(b=>b.addEventListener('click',()=>previewBulk(b.dataset.bulk)));
+    $('bulkClear').addEventListener('click',()=>{bulk.picked.clear();$('bulkResult').textContent='';drawBulk()});
+  }
+  async function previewBulk(label){
+    const out=$('bulkResult');out.textContent='Checking…';
+    try{
+      const paths=[...bulk.picked],plan=await api('/api/qa/bulk',{paths,label,mode:'preview'});
+      const skipped=plan.ineligible.length?`<details><summary>${num(plan.ineligible.length)} will be skipped</summary>${plan.ineligible.slice(0,50).map(x=>`<p class="m" style="font-size:12px;margin:4px 0">${esc(x.path.split(/[\\\\/]/).pop())}: ${esc(x.reason)}</p>`).join('')}</details>`:'';
+      out.innerHTML=`<p>Mark <b>${num(plan.counts.eligible)}</b> file${plan.counts.eligible===1?'':'s'} as <b>${esc(label)}</b>?</p>${skipped}<button class="btn pri" id="bulkConfirm" ${plan.counts.eligible?'':'disabled'}>Yes, mark ${num(plan.counts.eligible)} as ${esc(label)}</button> <button class="btn" id="bulkCancel">Cancel</button>`;
+      $('bulkCancel').addEventListener('click',()=>{out.textContent=''});
+      $('bulkConfirm').addEventListener('click',async()=>{
+        $('bulkConfirm').disabled=true;
+        try{
+          const r=await api('/api/qa/bulk',{paths,label,mode:'apply'});
+          out.textContent=`Marked ${num(r.written)} as ${label}; ${num(r.skipped)} skipped.`;
+          bulk.picked.clear();renderQaProgress(r.progress);api('/api/qa/report').then(renderQaReport).catch(()=>{});
+          loadBulk();loadBulkBatches();
+        }catch(err){out.textContent=err.message||'Nothing was saved.'}
+      });
+    }catch(err){out.textContent=err.message||'The selection could not be checked.'}
+  }
+  async function loadBulkBatches(){
+    try{
+      const {batches}=await api('/api/qa/bulk/batches');bulk.batches=batches;
+      $('bulkBatches').innerHTML=batches.length?`<h4 style="font-size:14px">Recent batches</h4>${batches.slice(0,5).map(b=>`<p class="m" style="font-size:13px;margin:4px 0">${esc(new Date(b.created_at*1000).toLocaleString())} · ${num(b.count)} marked ${esc(b.label)} ${b.undone?'<span class="tag un">undone</span>':`<button class="btn" data-undo="${b.id}">Undo this batch</button>`}</p>`).join('')}`:'';
+      $('bulkBatches').querySelectorAll('[data-undo]').forEach(b=>b.addEventListener('click',async()=>{
+        b.disabled=true;
+        try{
+          const r=await api('/api/qa/bulk/undo',{batch_id:Number(b.dataset.undo)});
+          $('bulkResult').textContent=`Removed ${num(r.removed)} label${r.removed===1?'':'s'}${r.kept?`; kept ${num(r.kept)} you changed since`:''}.`;
+          renderQaProgress(r.progress);api('/api/qa/report').then(renderQaReport).catch(()=>{});loadBulk();loadBulkBatches();
+        }catch(err){$('bulkResult').textContent=err.message}
+      }));
     }catch(err){report(err)}
   }
   // ── import labels from a CSV sheet: preview first; nothing is written until Apply; existing labels are kept

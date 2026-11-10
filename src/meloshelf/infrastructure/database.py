@@ -380,12 +380,31 @@ def _create_human_label_history(connection: sqlite3.Connection) -> None:
     connection.execute('CREATE INDEX human_label_history_path ON human_label_history(path, id)')
 
 
+def _create_human_label_batches(connection: sqlite3.Connection) -> None:
+    # A bulk judgement is a batch: which labels it added, so the whole batch can be undone without touching
+    # any label the person changed afterwards.
+    connection.execute("""
+        CREATE TABLE human_label_batches (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            label TEXT NOT NULL CHECK (label IN ('correct','incorrect','unsure')),
+            created_at REAL NOT NULL,
+            undone_at REAL
+        )""")
+    connection.execute("""
+        CREATE TABLE human_label_batch_items (
+            batch_id INTEGER NOT NULL REFERENCES human_label_batches(id) ON DELETE CASCADE,
+            path TEXT NOT NULL,
+            labeled_at REAL NOT NULL,
+            PRIMARY KEY (batch_id, path)
+        )""")
+
+
 MIGRATIONS = (_create_tables, _create_job_tables, _add_decision_state, _create_artwork, _create_human_labels,
               _create_metadata_decisions, _create_correction_events, _create_fallback_results,
               _create_artist_corrections, _create_artist_links_and_names, _widen_artist_link_statuses,
               _create_artist_enrichment, _create_artist_link_decisions, _scope_artist_link_decisions,
               _scope_artist_link_decisions_to_recordings, _create_file_instances, _create_artwork_tables,
-              _create_human_label_history)
+              _create_human_label_history, _create_human_label_batches)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 

@@ -366,6 +366,8 @@ def test_migration_seventeen_adds_the_artwork_tables_and_keeps_existing_data(tmp
         c.execute('DROP TABLE artwork_decisions')
         c.execute('DROP TABLE artist_images')
         c.execute('DROP TABLE human_label_history')  # created by the later migration 18
+        c.execute('DROP TABLE human_label_batch_items')  # created by the later migration 19
+        c.execute('DROP TABLE human_label_batches')
         c.execute('PRAGMA user_version=16')
     reopened = Database(path)
     reopened.initialize()
