@@ -1,0 +1,55 @@
+"""HTTP-facing logic for artist photographs. Every write is explicit; the server validates it."""
+import base64
+import binascii
+
+from meloshelf.application.artist_photos import PhotoError
+
+_REFUSED = {'unverified': 409, 'no_contact': 409, 'failed': 502}
+
+
+def fetch(server, payload: dict) -> tuple[int, dict]:
+    try:
+        result = server.photos.ensure(payload.get('mb_artist_id'))
+    except PhotoError as exc:
+        return 400, {'error': str(exc)}
+    return _REFUSED.get(result['status'], 200), result
+
+
+def manual(server, payload: dict) -> tuple[int, dict]:
+    try:
+        data = base64.b64decode(payload.get('data') or '', validate=True)
+    except (binascii.Error, ValueError):
+        return 400, {'error': 'The image data is not valid base64.'}
+    try:
+        event = server.photos.set_manual(payload.get('mb_artist_id'), payload.get('content_type'), data,
+                                         note=str(payload.get('note') or ''))
+    except PhotoError as exc:
+        return 400, {'error': str(exc)}
+    return 200, {'saved': True, 'event_id': event}
+
+
+def clear(server, payload: dict) -> tuple[int, dict]:
+    try:
+        return 200, {'saved': True, 'event_id': server.photos.clear_manual(payload.get('mb_artist_id'))}
+    except PhotoError as exc:
+        return 400, {'error': str(exc)}
+
+
+def undo(server, payload: dict) -> tuple[int, dict]:
+    event_id = payload.get('event_id')
+    if type(event_id) is not int:
+        return 400, {'error': 'event_id must be an integer'}
+    try:
+        return 200, {'saved': True, 'event_id': server.photos.undo(event_id)}
+    except PhotoError as exc:
+        return 400, {'error': str(exc)}
+
+
+def annotate(server, artists: list[dict]) -> list[dict]:
+    """Add the image summary (url, attribution, provenance) to every artist whose verified ID has an image."""
+    summaries = server.photos.summaries(a.get('mb_artist_id') for a in artists)
+    for artist in artists:
+        mb = artist.get('mb_artist_id')
+        if mb and mb in summaries:
+            artist['image'] = {'url': f'/api/artist-image?mb={mb}', **summaries[mb]}
+    return artists

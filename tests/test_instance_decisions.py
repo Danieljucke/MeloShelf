@@ -197,6 +197,8 @@ def test_migration_sixteen_keeps_existing_decisions(tmp_path):
     with database.write() as c:
         c.execute("INSERT INTO artist_link_decisions(credit_key,action,mb_artist_id,ref,fingerprint,at,scope,tracks) "
                   "VALUES('prince','reject','mb-one',NULL,'',1.0,'[\"album\"]','[]')")
+        c.execute('DROP TABLE artwork_decisions')
+        c.execute('DROP TABLE artist_images')
         c.execute('DROP TABLE file_instance_history')
         c.execute('DROP TABLE file_instances')
         c.execute('ALTER TABLE artist_link_decisions DROP COLUMN instances')

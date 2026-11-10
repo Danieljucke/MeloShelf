@@ -260,6 +260,42 @@ def _create_artist_link_decisions(connection: sqlite3.Connection) -> None:
         )""")
 
 
+def _create_artwork_tables(connection: sqlite3.Connection) -> None:
+    # Artist photographs fetched from an openly licensed source, with their attribution, keyed by MusicBrainz artist ID.
+    # artwork_decisions is a person's append-only set / clear / undo log for artists and albums. Image bytes live on disk;
+    # nothing is ever written into a music file.
+    connection.execute("""
+        CREATE TABLE artist_images (
+            mb_artist_id TEXT PRIMARY KEY,
+            status TEXT NOT NULL CHECK (status IN ('available','none','rejected_license','rejected_image')),
+            provenance TEXT NOT NULL DEFAULT 'wikimedia',
+            file_key TEXT NOT NULL DEFAULT '',
+            content_type TEXT NOT NULL DEFAULT '',
+            size INTEGER NOT NULL DEFAULT 0,
+            license TEXT NOT NULL DEFAULT '',
+            author TEXT NOT NULL DEFAULT '',
+            source_url TEXT NOT NULL DEFAULT '',
+            source_file TEXT NOT NULL DEFAULT '',
+            reason TEXT NOT NULL DEFAULT '',
+            fetched_at REAL NOT NULL
+        )""")
+    connection.execute("""
+        CREATE TABLE artwork_decisions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            kind TEXT NOT NULL CHECK (kind IN ('artist','album')),
+            key TEXT NOT NULL,
+            action TEXT NOT NULL CHECK (action IN ('set','clear','undo')),
+            source TEXT NOT NULL DEFAULT 'user',
+            file_key TEXT NOT NULL DEFAULT '',
+            content_type TEXT NOT NULL DEFAULT '',
+            size INTEGER NOT NULL DEFAULT 0,
+            note TEXT NOT NULL DEFAULT '',
+            ref INTEGER,
+            at REAL NOT NULL
+        )""")
+    connection.execute("CREATE INDEX artwork_decisions_key ON artwork_decisions(kind, key, id)")
+
+
 def _create_file_instances(connection: sqlite3.Connection) -> None:
     # A file instance is one physical file with a local id that is neither its path nor a catalogue ID. The table
     # holds evidence only (size, mtime, sampled fingerprint); no music file is ever written. Decisions gain an
@@ -329,7 +365,7 @@ MIGRATIONS = (_create_tables, _create_job_tables, _add_decision_state, _create_a
               _create_metadata_decisions, _create_correction_events, _create_fallback_results,
               _create_artist_corrections, _create_artist_links_and_names, _widen_artist_link_statuses,
               _create_artist_enrichment, _create_artist_link_decisions, _scope_artist_link_decisions,
-              _scope_artist_link_decisions_to_recordings, _create_file_instances)
+              _scope_artist_link_decisions_to_recordings, _create_file_instances, _create_artwork_tables)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 

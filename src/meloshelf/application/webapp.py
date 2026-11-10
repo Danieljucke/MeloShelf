@@ -62,9 +62,19 @@ class MeloShelfServer(ThreadingHTTPServer):
     # the surplus connections wait for a TCP retry.
     request_queue_size=128
 
+    def _photo_provider_or_none(self):
+        """The photograph provider: an injected one, else one built from the saved public contact, else None."""
+        if self.photo_provider is not None:
+            return self.photo_provider
+        agent=self.config.musicbrainz_user_agent()[0]
+        if not agent:return None
+        from meloshelf.infrastructure.wikimedia import WikimediaPhotoProvider
+        self.photo_provider=WikimediaPhotoProvider(agent)
+        return self.photo_provider
+
     def __init__(self, address, db_path, html_path, *, fingerprinter=None, recognition_factory=None, preflight=None,
                  secret_store=None, environ=None, connection_tester=None, artwork_fetch=None, fallback_client=None,
-                 artist_client=None):
+                 artist_client=None, photo_provider=None):
         super().__init__(address,ApiHandler)
         self.db_path=Path(db_path)
         self.html_path=Path(html_path)
@@ -85,6 +95,9 @@ class MeloShelfServer(ThreadingHTTPServer):
         self.artwork=ArtworkCache(self.database,self.db_path.parent/'artwork',fetch=artwork_fetch)
         self.fallback_client=fallback_client
         self.artist_client=artist_client
+        self.photo_provider=photo_provider
+        from meloshelf.application.artist_photos import ArtistPhotoService
+        self.photos=ArtistPhotoService(self.database,self.db_path.parent/'artist-photos',self._photo_provider_or_none)
         self.enrichment_thread=None
         from meloshelf.application.artist_enrichment import EnrichmentService
         EnrichmentService(self.database,None).recover()  # a job left running by a crash becomes interrupted
@@ -137,10 +150,10 @@ class ApiHandler(BaseHTTPRequestHandler):
         port=self.server.server_address[1]
         return host in (f'127.0.0.1:{port}',f'localhost:{port}')
 
-    def _read_json(self):
+    def _read_json(self,limit=32768):
         try:
             size=int(self.headers.get('Content-Length','0'))
-            if size<0 or size>32768:raise ValueError('Payload too large')
+            if size<0 or size>limit:raise ValueError('Payload too large')
             return json.loads(self.rfile.read(size))
         except (ValueError,UnicodeDecodeError,json.JSONDecodeError):
             return None
@@ -312,6 +325,19 @@ class ApiHandler(BaseHTTPRequestHandler):
             limit,offset=_paging(q)
             artists,total=server.repo.artists(limit=limit,offset=offset,query=_text(q,'q'))
             return handler_json(self,200,{'artists':artists,'total':total,'offset':offset,'limit':limit})
+        if route in ('/api/artist-image','/api/artist-image/info'):
+            from meloshelf.domain.artwork import UUID
+            mb=_text(q,'mb')
+            if not UUID.match(mb or ''):return handler_json(self,400,{'error':'mb must be a MusicBrainz artist ID'})
+            if route.endswith('/info'):
+                info=server.photos.info(mb)
+                return handler_json(self,200 if info else 404,info or {'error':'No photograph for this artist'})
+            found=server.photos.image(mb)
+            if found is None:return handler_json(self,404,{'error':'No photograph for this artist'})
+            content_type,data=found
+            self.send_response(200);self.send_header('Content-Type',content_type)
+            self.send_header('Cache-Control','private, max-age=300');self.send_header('X-Content-Type-Options','nosniff')
+            self.send_header('Content-Length',str(len(data)));self.end_headers();self.wfile.write(data);return
         if route=='/api/artwork':
             try:cover=server.artwork.cover(_text(q,'release'))
             except ArtworkError:return handler_json(self,400,{'error':'Invalid release identifier'})
@@ -325,6 +351,8 @@ class ApiHandler(BaseHTTPRequestHandler):
         if route=='/api/artist-identities':
             limit,offset=_paging(q)
             artists,total=server.repo.artist_identities(limit=limit,offset=offset,query=_text(q,'q'))
+            from meloshelf.application import photo_api
+            artists=photo_api.annotate(server,artists)   # attribution and image URL only where a verified image applies
             return handler_json(self,200,{'artists':artists,'total':total,'offset':offset,'limit':limit})
         if route=='/api/albums':
             limit,offset=_paging(q)
@@ -352,7 +380,8 @@ class ApiHandler(BaseHTTPRequestHandler):
             return handler_json(self,403,{'error':'Origin not allowed'})
         if self.headers.get('X-MeloShelf-Token')!=self.server.token:
             return handler_json(self,403,{'error':'Invalid session token'})
-        payload=self._read_json()
+        # Only the manual image upload may be large (a base64 image of at most 1 MB); everything else stays at 32 KB.
+        payload=self._read_json(2_000_000 if urlparse(self.path).path=='/api/artist-images/manual' else 32768)
         if not isinstance(payload,dict):return handler_json(self,400,{'error':'Invalid JSON'})
         path=urlparse(self.path).path;jobs=self.server.jobs
         if path=='/api/scan':
@@ -403,6 +432,10 @@ class ApiHandler(BaseHTTPRequestHandler):
         if path=='/api/artist-enrichment/control':
             from meloshelf.application import enrichment_api
             return handler_json(self,*enrichment_api.control(self.server,payload))
+        if path in ('/api/artist-images/fetch','/api/artist-images/manual','/api/artist-images/clear','/api/artist-images/undo'):
+            from meloshelf.application import photo_api
+            handler={'fetch':photo_api.fetch,'manual':photo_api.manual,'clear':photo_api.clear,'undo':photo_api.undo}[path.rsplit('/',1)[1]]
+            return handler_json(self,*handler(self.server,payload))
         if path=='/api/artist-links/lookup':
             from meloshelf.application.artist_lookup import ArtistLookup
             from meloshelf.infrastructure.music_api import MusicBrainzClient

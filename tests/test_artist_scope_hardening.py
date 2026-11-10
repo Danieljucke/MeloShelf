@@ -182,6 +182,8 @@ def test_migration_fifteen_keeps_existing_decisions_and_gives_them_no_recording_
     with database.write() as connection:
         connection.execute("INSERT INTO artist_link_decisions(credit_key,action,mb_artist_id,ref,fingerprint,at,scope) "
                            "VALUES('prince','accept','mb-two',NULL,'',1.0,'[\"purple rain\"]')")
+        connection.execute('DROP TABLE artwork_decisions')
+        connection.execute('DROP TABLE artist_images')
         connection.execute('DROP TABLE file_instance_history')
         connection.execute('DROP TABLE file_instances')
         connection.execute('ALTER TABLE artist_link_decisions DROP COLUMN instances')

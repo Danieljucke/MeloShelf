@@ -269,6 +269,8 @@ def test_migration_ten_keeps_existing_decisions_and_their_keys(tmp_path):
     database.initialize()
     ArtistCorrections(database).merge('The Beatles', 'Beatles')
     with database.write() as c:
+        c.execute('DROP TABLE artwork_decisions')
+        c.execute('DROP TABLE artist_images')
         c.execute('DROP TABLE file_instance_history')
         c.execute('DROP TABLE file_instances')
         c.execute('DROP TABLE artist_link_decisions')

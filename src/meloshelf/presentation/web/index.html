@@ -38,6 +38,10 @@ section[data-v]{display:none}section[data-v].on{display:block}
 .ar a{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;cursor:pointer}
 .av{aspect-ratio:1;width:100%;max-width:132px;border-radius:50%;display:grid;place-items:center;background:hsl(var(--h) 38% var(--cl));color:hsl(var(--h) 40% var(--ct));font:700 32px "Bricolage Grotesque",sans-serif;letter-spacing:-.03em}
 .av.q{background:transparent;border:2px dashed var(--mu);color:var(--mu)}
+.av{overflow:hidden}.av.photo{background:var(--ln)}.av img{width:100%;height:100%;object-fit:cover;display:block}
+.av.sm{width:56px;max-width:56px;font-size:18px;flex:none}
+.photo-row{display:flex;gap:14px;align-items:center}.photo-pair{display:flex;gap:18px;flex-wrap:wrap;align-items:center;margin:8px 0}.photo-pair figure{margin:0;text-align:center;font-size:12px}.photo-pair .av{max-width:96px}
+.file-btn{position:relative;overflow:hidden;display:inline-block;cursor:pointer}.file-btn input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}.file-btn:focus-within{outline:2px solid var(--ac,currentColor);outline-offset:2px}
 .al{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:24px 18px}
 .cv{aspect-ratio:1;border-radius:16px;background:hsl(var(--h) 40% var(--cl));position:relative;margin-bottom:10px}
 .cv i{position:absolute;inset:20%;border-radius:50%;border:2px solid hsl(var(--h) 40% var(--cd))}
@@ -168,7 +172,7 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
 <div class="tb"><input type="search" id="qArtists" placeholder="Search artists" aria-label="Search artists"></div>
 <p class="cnt" id="cA"></p><div class="ar" id="lA"></div>
 <div class="pager"><span class="cnt" id="pgArtists"></span><div><button type="button" class="mini-btn" data-page="artists" data-step="-1">← Previous</button><button type="button" class="mini-btn" data-page="artists" data-step="1">Next →</button></div></div>
-<div class="sec"><div><h2>Artist cleanup</h2><span class="m" id="cleanupCount"></span></div><p class="m" style="margin-bottom:14px">Spellings and collaborations that MeloShelf grouped under one artist. Your original tags are never rewritten.</p><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><button class="mini-btn" type="button" id="lookupArtists">Check MusicBrainz artist IDs</button><span class="m" id="lookupStatus" aria-live="polite" style="font-size:13px"></span></div><div class="card" id="enrichPanel" style="margin-bottom:12px"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><strong>Automatic artist enrichment</strong><button class="mini-btn" type="button" id="enrichStart">Start (up to 500 names)</button><button class="mini-btn" type="button" id="enrichPause" disabled>Pause</button><button class="mini-btn" type="button" id="enrichResume" disabled>Resume</button><button class="mini-btn" type="button" id="enrichCancel" disabled>Cancel</button></div><label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-top:8px"><input type="checkbox" id="enrichAuto"> Look up new artist names automatically after each scan (off by default; bounded to 200 names per scan)</label><p class="m" id="enrichStatus" aria-live="polite" style="font-size:13px;margin:8px 0 0">No enrichment job yet. Names are looked up one at a time with the public MusicBrainz contact; each result is stored and reviewable.</p></div><div id="artistConfirm" aria-live="polite"></div><div id="cleanupList" class="match-list"></div></div><div class="sec"><div><h2>Identity suggestions</h2><span class="m" id="suggestCount"></span></div><p class="m" style="margin-bottom:10px">MusicBrainz artist IDs that MeloShelf cannot confirm by name alone. Accept one of the offered artists, reject it, or review it later. Your choice is stored apart from the provider's evidence, and undo reverses the last one.</p><div style="display:flex;gap:8px;margin-bottom:10px"><button class="mini-btn" type="button" id="suggestUndo" disabled>Undo last suggestion decision</button></div><div id="suggestList" class="match-list"></div></div><div class="sec"><div><h2>Saved decisions</h2></div><p class="m" style="margin-bottom:14px">Merges and keep-separate decisions. Each can be undone; undoing leaves the record in place.</p><div id="corrList" class="match-list"></div></div></section>
+<div class="sec"><div><h2>Artist cleanup</h2><span class="m" id="cleanupCount"></span></div><p class="m" style="margin-bottom:14px">Spellings and collaborations that MeloShelf grouped under one artist. Your original tags are never rewritten.</p><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><button class="mini-btn" type="button" id="lookupArtists">Check MusicBrainz artist IDs</button><span class="m" id="lookupStatus" aria-live="polite" style="font-size:13px"></span></div><div class="card" id="enrichPanel" style="margin-bottom:12px"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><strong>Automatic artist enrichment</strong><button class="mini-btn" type="button" id="enrichStart">Start (up to 500 names)</button><button class="mini-btn" type="button" id="enrichPause" disabled>Pause</button><button class="mini-btn" type="button" id="enrichResume" disabled>Resume</button><button class="mini-btn" type="button" id="enrichCancel" disabled>Cancel</button></div><label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-top:8px"><input type="checkbox" id="enrichAuto"> Look up new artist names automatically after each scan (off by default; bounded to 200 names per scan)</label><p class="m" id="enrichStatus" aria-live="polite" style="font-size:13px;margin:8px 0 0">No enrichment job yet. Names are looked up one at a time with the public MusicBrainz contact; each result is stored and reviewable.</p></div><div id="artistConfirm" aria-live="polite"></div><div id="cleanupList" class="match-list"></div></div><div class="sec"><div><h2>Artist photographs</h2><span class="m" id="photoCount"></span></div><p class="m" style="margin-bottom:10px">Photographs are fetched only for artists whose identity is verified, and only from openly licensed images on Wikimedia Commons. Each shows its author, licence and source. You can choose your own image, remove one, or undo your change. Nothing is written to your music files.</p><div id="photoConfirm" aria-live="polite"></div><div id="photoList" class="match-list"></div></div><div class="sec"><div><h2>Identity suggestions</h2><span class="m" id="suggestCount"></span></div><p class="m" style="margin-bottom:10px">MusicBrainz artist IDs that MeloShelf cannot confirm by name alone. Accept one of the offered artists, reject it, or review it later. Your choice is stored apart from the provider's evidence, and undo reverses the last one.</p><div style="display:flex;gap:8px;margin-bottom:10px"><button class="mini-btn" type="button" id="suggestUndo" disabled>Undo last suggestion decision</button></div><div id="suggestList" class="match-list"></div></div><div class="sec"><div><h2>Saved decisions</h2></div><p class="m" style="margin-bottom:14px">Merges and keep-separate decisions. Each can be undone; undoing leaves the record in place.</p><div id="corrList" class="match-list"></div></div></section>
 
 <section data-v="albums"><div class="eyebrow">YOUR COLLECTION</div><h1>Albums</h1><p class="intro m">Every album named in your tags. Editions are not verified yet.</p>
 <div class="tb"><input type="search" id="qAlbums" placeholder="Search albums or artists" aria-label="Search albums"><select id="sAlbums" aria-label="Sort albums"><option value="tracks">Most tracks</option><option value="title">Title A to Z</option><option value="artist">Artist</option><option value="year">Year, newest</option></select></div>
@@ -298,7 +302,18 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
   // ── shared pieces ──
   const empty=(icon,title,text)=>`<div class="empty-work" style="grid-column:1/-1"><span aria-hidden="true">${icon}</span><h3>${esc(title)}</h3><p class="m">${esc(text)}</p></div>`;
   const initials=name=>esc(String(name).split(/\s+/).filter(w=>w&&w.toLowerCase()!=='the').map(w=>w[0]).slice(0,2).join('').toUpperCase());
-  const artistCard=a=>`<a href="#albums" data-artist="${esc(a.name)}"><div class="av" style="--h:${hue(a.name)}">${initials(a.name)}</div><div><b>${esc(a.name)}</b><div class="m" style="font-size:13px">${num(a.tracks)} track${a.tracks===1?'':'s'}</div></div></a>`;
+  // A photograph is shown only where the server says a verified identity has one; otherwise the initials stay.
+  const photoCreditText=img=>img.provenance==='user'?'Photo chosen by you':`Photo: ${img.author||'unknown author'} · ${img.license||'licence not stated'} · Wikimedia Commons`;
+  const avatar=(a,extra='')=>a.image
+    ?`<div class="av photo ${extra}" data-name="${esc(a.name)}" style="--h:${hue(a.name)}"><img src="${esc(a.image.url)}" alt="" loading="lazy" decoding="async" width="132" height="132"></div>`
+    :`<div class="av ${extra}" style="--h:${hue(a.name)}">${initials(a.name)}</div>`;
+  const artistCard=a=>`<a href="#albums" data-artist="${esc(a.name)}"${a.image?` title="${esc(photoCreditText(a.image))}"`:''}>${avatar(a)}<div><b>${esc(a.name)}</b><div class="m" style="font-size:13px">${num(a.tracks)} track${a.tracks===1?'':'s'}</div></div></a>`;
+  // If an image cannot be loaded, fall back to the initials rather than showing a broken picture.
+  document.addEventListener('error',e=>{
+    const img=e.target;if(!img||img.tagName!=='IMG')return;
+    const av=img.closest('.av.photo');if(!av)return;
+    av.classList.remove('photo');av.innerHTML=initials(av.dataset.name||'');
+  },true);
   const albumCard=b=>`<div><div class="cv" style="--h:${hue(b.title)}"><i></i></div><b>${esc(b.title)}</b><small>${esc(b.artist||'Unknown artist')}${b.year?', '+esc(String(b.year).slice(0,4)):''} · ${num(b.tracks)} track${b.tracks===1?'':'s'}</small></div>`;
   const noLibrary=()=>!lastActivity||!lastActivity.library.indexed;
   function pager(name,total,shown){
@@ -378,6 +393,69 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
   }
   $('corrList').addEventListener('click',e=>{
     const b=e.target.closest('[data-undo]');if(b)startCorrection('undo',{event_id:Number(b.dataset.undo)});
+  });
+  // ── artist photographs: verified identities only; attribution always shown; the person can replace, remove, undo ──
+  const safeLink=url=>/^https:\/\//.test(String(url||''))?esc(url):'';
+  async function loadPhotos(){
+    try{
+      const data=await api('/api/artist-identities?limit=300');
+      const items=data.artists.filter(a=>a.mb_artist_id);
+      $('photoCount').textContent=items.length?`${num(items.length)} verified artist${items.length===1?'':'s'}`:'';
+      $('photoList').innerHTML=items.map(a=>{
+        const img=a.image;
+        const credit=img?(img.provenance==='user'?'Photo chosen by you.':`${esc(photoCreditText(img))}${safeLink(img.source_url)?` · <a href="${safeLink(img.source_url)}" target="_blank" rel="noopener noreferrer">source</a>`:''}`):'No photograph yet. Initials are shown.';
+        const buttons=[
+          img?'':`<button class="mini-btn" type="button" data-photo="fetch" data-mb="${esc(a.mb_artist_id)}">Fetch photograph</button>`,
+          `<label class="mini-btn file-btn">Choose your own… <input type="file" accept="image/jpeg,image/png" data-photo-file data-mb="${esc(a.mb_artist_id)}" data-name="${esc(a.name)}" aria-label="Choose a photograph for ${esc(a.name)}"></label>`,
+          img?`<button class="mini-btn" type="button" data-photo="clear" data-mb="${esc(a.mb_artist_id)}">Remove photograph</button>`:'',
+          (img&&img.provenance==='user'&&img.event_id)?`<button class="mini-btn" type="button" data-photo="undo" data-event="${img.event_id}">Undo my change</button>`:''
+        ].join('');
+        return `<article class="match" data-mb="${esc(a.mb_artist_id)}"><div class="photo-row">${avatar(a,'sm')}<div><strong>${esc(a.name)}</strong><small class="m" style="display:block">${credit}</small></div></div><div class="match-foot"><span></span><span style="display:flex;gap:6px;flex-wrap:wrap">${buttons}</span></div></article>`;
+      }).join('')||empty('♪','No verified artists yet','Photographs appear once an artist identity is verified.');
+    }catch(err){report(err)}
+  }
+  async function afterPhotoChange(){await Promise.all([loadPhotos(),loadArtists()])}
+  $('photoList').addEventListener('click',async e=>{
+    const b=e.target.closest('[data-photo]');if(!b)return;
+    try{
+      const kind=b.dataset.photo;
+      if(kind==='fetch'){
+        b.disabled=true;b.textContent='Fetching…';
+        const r=await fetch('/api/artist-images/fetch',{method:'POST',headers:{'Content-Type':'application/json','X-MeloShelf-Token':token},body:JSON.stringify({mb_artist_id:b.dataset.mb})});
+        const body=await r.json();
+        const messages={available:'Photograph added.',none:'No openly licensed photograph exists for this artist.',rejected_license:'The only photograph has a licence that does not allow reuse, so it was not stored.',rejected_image:'The image could not be used.'};
+        toast(messages[body.status]||body.reason||body.error||'Could not fetch a photograph.');
+      }else if(kind==='clear'){
+        await api('/api/artist-images/clear',{mb_artist_id:b.dataset.mb});toast('Photograph removed. You can undo this.');
+      }else if(kind==='undo'){
+        await api('/api/artist-images/undo',{event_id:Number(b.dataset.event)});toast('Your change was undone.');
+      }
+      await afterPhotoChange();
+    }catch(err){report(err);await afterPhotoChange()}
+  });
+  $('photoList').addEventListener('change',e=>{
+    const input=e.target.closest('[data-photo-file]');if(!input||!input.files.length)return;
+    const file=input.files[0],mb=input.dataset.mb,name=input.dataset.name;
+    if(!['image/jpeg','image/png'].includes(file.type)){toast('Choose a JPEG or PNG image.');input.value='';return}
+    if(file.size>1000000){toast('Choose an image smaller than 1 MB.');input.value='';return}
+    const reader=new FileReader();
+    reader.onload=()=>{
+      const dataUrl=String(reader.result),base64=dataUrl.slice(dataUrl.indexOf(',')+1);
+      const current=document.querySelector(`#photoList article[data-mb="${CSS.escape(mb)}"] .av img`);
+      // Show the existing image beside the proposed one, and apply only on an explicit confirmation.
+      $('photoConfirm').innerHTML=`<div class="card" role="alertdialog" aria-labelledby="photoConfirmTitle"><strong id="photoConfirmTitle">Use this photograph for ${esc(name)}?</strong>
+        <div class="photo-pair"><figure><div class="av ${current?'photo':''}" style="--h:${hue(name)}">${current?`<img src="${esc(current.getAttribute('src'))}" alt="Current photograph">`:initials(name)}</div><figcaption>Current</figcaption></figure>
+        <figure><div class="av photo" style="--h:${hue(name)}"><img src="${dataUrl}" alt="Proposed photograph"></div><figcaption>Proposed (${esc(file.name)})</figcaption></figure></div>
+        <p class="m" style="font-size:13px">It is stored as your choice, with you as its source. You can undo it afterwards.</p>
+        <div style="display:flex;gap:8px"><button class="mini-btn" type="button" id="photoApply">Use this photograph</button><button class="mini-btn" type="button" id="photoCancel">Cancel</button></div></div>`;
+      $('photoApply').focus();
+      $('photoCancel').onclick=()=>{$('photoConfirm').innerHTML='';input.value=''};
+      $('photoApply').onclick=async()=>{
+        try{await api('/api/artist-images/manual',{mb_artist_id:mb,content_type:file.type,data:base64,note:file.name});
+          $('photoConfirm').innerHTML='';toast('Saved. You can undo this.');await afterPhotoChange()}catch(err){report(err)}
+      };
+    };
+    reader.readAsDataURL(file);
   });
   // ── identity suggestions: every choice is a human decision, sent to the server and validated there ──
   let lastSuggestionEvent=null;
@@ -588,7 +666,7 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
     try{
       const data=await api(`/api/artist-identities?limit=${v.limit}&offset=${v.offset}&q=${encodeURIComponent(v.q)}`);
       $('lA').innerHTML=data.artists.map(artistCard).join('')||empty('♪',v.q?'No artist matches':'No artists yet',v.q?'Try another search.':'Scan a folder to see the artists named in your files.');
-      $('cA').textContent=`${num(data.total)} artist${data.total===1?'':'s'}`;pager('artists',data.total,data.artists.length);loadCleanup();loadCorrections();loadSuggestions();refreshEnrich();loadEnrichSettings();
+      $('cA').textContent=`${num(data.total)} artist${data.total===1?'':'s'}`;pager('artists',data.total,data.artists.length);loadCleanup();loadCorrections();loadSuggestions();refreshEnrich();loadEnrichSettings();loadPhotos();
     }catch(err){report(err)}
   }
   async function loadAlbums(){
