@@ -89,8 +89,10 @@ class MeloShelfServer(ThreadingHTTPServer):
         from meloshelf.application.artist_enrichment import EnrichmentService
         EnrichmentService(self.database,None).recover()  # a job left running by a crash becomes interrupted
         factory,check=default_recognition(self.database,self.fingerprinter,self.config)
+        from meloshelf.application import enrichment_api as _enrichment
         self.jobs=JobService(self.database,recognition_factory=recognition_factory or factory,
-                             preflight=preflight or check)
+                             preflight=preflight or check,
+                             on_scan_completed=lambda _job_id: _enrichment.after_scan(self))
 
 
 def handler_json(handler, status, data):
@@ -261,6 +263,9 @@ class ApiHandler(BaseHTTPRequestHandler):
         if route=='/api/artist-suggestions':
             from meloshelf.application import suggestion_api
             return handler_json(self,200,suggestion_api.list_open(server.database))
+        if route=='/api/artist-enrichment/settings':
+            from meloshelf.application import enrichment_api
+            return handler_json(self,*enrichment_api.get_settings(server))
         if route=='/api/artist-enrichment/status':
             from meloshelf.application import enrichment_api
             return handler_json(self,*enrichment_api.status(server,_text(q,'id')))
@@ -375,6 +380,9 @@ class ApiHandler(BaseHTTPRequestHandler):
         if path=='/api/artist-suggestions/decide':
             from meloshelf.application import suggestion_api
             return handler_json(self,*suggestion_api.decide(self.server.database,payload))
+        if path=='/api/artist-enrichment/settings':
+            from meloshelf.application import enrichment_api
+            return handler_json(self,*enrichment_api.set_settings(self.server,payload))
         if path=='/api/artist-enrichment/start':
             from meloshelf.application import enrichment_api
             return handler_json(self,*enrichment_api.start(self.server,payload))

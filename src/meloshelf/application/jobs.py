@@ -52,8 +52,9 @@ class _Control:
 
 class JobService:
     def __init__(self, database: Database, *, tag_reader=read_tags, recognition_factory=None,
-                 preflight=None, batch_size: int = 200, clock=time.time):
+                 preflight=None, batch_size: int = 200, clock=time.time, on_scan_completed=None):
         self.database = database
+        self.on_scan_completed = on_scan_completed  # called with the job id after a scan completes; errors are logged
         self.store = JobStore(database, clock=clock)
         self.repo = LibraryRepository(database)
         self.tag_reader = tag_reader
@@ -223,6 +224,11 @@ class JobService:
         message = f"{processed:,} {noun}" + (f", {counters['error']:,} with problems" if counters['error'] else '')
         self.store.update(job_id, state='completed_with_errors' if counters['error'] else 'completed',
                           stage='', current_path='', message=message, active_seconds=seconds, summary=summary)
+        if job['kind'] == 'scan' and self.on_scan_completed is not None:
+            try:
+                self.on_scan_completed(job_id)
+            except Exception:  # a follow-on step must never turn a finished scan into a failed one
+                log.exception('after-scan step failed job=%s', job_id)
 
     # ── scanning ─────────────────────────────────────────────────────────────
 

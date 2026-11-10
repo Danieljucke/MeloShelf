@@ -43,8 +43,10 @@ class EnrichmentService:
         names = [n for n in distinct_names(self.database) if canonical_key(n) not in stored][:max_names]
         now = self.clock()
         with self.database.write() as db:
+            # An empty plan is finished at once: it must not sit in the queue looking unfinished.
+            status = 'queued' if names else 'done'
             cursor = db.execute('''INSERT INTO artist_enrichment_jobs(status,max_names,planned,created_at,updated_at)
-                                   VALUES('queued',?,?,?,?)''', (max_names, len(names), now, now))
+                                   VALUES(?,?,?,?,?)''', (status, max_names, len(names), now, now))
             job_id = cursor.lastrowid
             db.executemany('INSERT INTO artist_enrichment_items(job_id,position,name,state) VALUES(?,?,?,?)',
                            [(job_id, i, name, 'pending') for i, name in enumerate(names)])

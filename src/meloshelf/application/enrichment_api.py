@@ -4,10 +4,16 @@ At most one job runs at a time, in one background thread. Starting needs a provi
 the MusicBrainz client built from the saved public contact. Without either, the request is refused rather than
 sending anything.
 """
+import logging
 import threading
 
 from meloshelf.application.artist_enrichment import EnrichmentService, JobError
 from meloshelf.infrastructure.music_api import MusicBrainzClient
+
+log = logging.getLogger('meloshelf.enrichment')
+
+SETTING = 'artist_enrichment_auto'   # opt-in; off unless the person turns it on
+AUTO_LIMIT = 200                      # names per automatic run, so one scan never starts an unbounded lookup
 
 
 def _client(server):
@@ -89,3 +95,41 @@ def status(server, job_id_text: str | None) -> tuple[int, dict]:
         return 200, service.status(job_id)
     except JobError as exc:
         return 400, {'error': str(exc)}
+
+
+def auto_enabled(server) -> bool:
+    return server.store.get_setting(SETTING, False) is True
+
+
+def after_scan(server) -> dict:
+    """Runs after a completed scan. Does nothing unless the person enabled it, and never more than AUTO_LIMIT names.
+    Refusals are returned, not raised: a scan that finished must stay finished."""
+    try:
+        if not auto_enabled(server):
+            return {'started': False, 'reason': 'Automatic artist enrichment is off.'}
+        if _worker_busy(server):
+            return {'started': False, 'reason': 'An enrichment job is already running. Pause or cancel it first.'}
+        client = _client(server)
+        if client is None:
+            return {'started': False, 'reason': 'Save a MusicBrainz contact in Settings to enable automatic enrichment.'}
+        service = EnrichmentService(server.database, client)
+        job = service.create(max_names=AUTO_LIMIT)
+        if job['planned'] == 0:
+            return {'started': False, 'reason': 'Every artist name already has a stored answer.'}
+        _launch(server, service, job['id'])
+        return {'started': True, 'id': job['id'], 'planned': job['planned']}
+    except Exception as exc:  # logged, never raised into the scan
+        log.exception('automatic enrichment could not start')
+        return {'started': False, 'reason': f'{type(exc).__name__}: {exc}'}
+
+
+def get_settings(server) -> tuple[int, dict]:
+    return 200, {'auto_enrich': auto_enabled(server), 'limit_per_scan': AUTO_LIMIT}
+
+
+def set_settings(server, payload: dict) -> tuple[int, dict]:
+    value = payload.get('auto_enrich')
+    if not isinstance(value, bool):
+        return 400, {'error': 'auto_enrich must be true or false'}
+    server.store.set_setting(SETTING, value)
+    return 200, {'auto_enrich': value, 'limit_per_scan': AUTO_LIMIT}
