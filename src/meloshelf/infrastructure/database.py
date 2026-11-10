@@ -399,12 +399,37 @@ def _create_human_label_batches(connection: sqlite3.Connection) -> None:
         )""")
 
 
+def _create_human_version_labels(connection: sqlite3.Connection) -> None:
+    # A person's judgement of whether the proposed recording is the same VERSION as the file (live, remix,
+    # remaster...). Separate from the recording label and from every automatic decision; used only to measure
+    # MeloShelf's version verdicts. Replaced judgements go to the history table.
+    connection.execute("""
+        CREATE TABLE human_version_labels (
+            path TEXT PRIMARY KEY,
+            verdict TEXT NOT NULL CHECK (verdict IN ('same','different','unsure')),
+            assessed_verdict TEXT NOT NULL,
+            proposal_recording_id TEXT NOT NULL DEFAULT '',
+            labeled_at REAL NOT NULL
+        )""")
+    connection.execute("""
+        CREATE TABLE human_version_label_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            path TEXT NOT NULL,
+            verdict TEXT NOT NULL,
+            assessed_verdict TEXT NOT NULL,
+            proposal_recording_id TEXT NOT NULL DEFAULT '',
+            labeled_at REAL NOT NULL,
+            replaced_at REAL NOT NULL
+        )""")
+
+
 MIGRATIONS = (_create_tables, _create_job_tables, _add_decision_state, _create_artwork, _create_human_labels,
               _create_metadata_decisions, _create_correction_events, _create_fallback_results,
               _create_artist_corrections, _create_artist_links_and_names, _widen_artist_link_statuses,
               _create_artist_enrichment, _create_artist_link_decisions, _scope_artist_link_decisions,
               _scope_artist_link_decisions_to_recordings, _create_file_instances, _create_artwork_tables,
-              _create_human_label_history, _create_human_label_batches)
+              _create_human_label_history, _create_human_label_batches,
+              _create_human_version_labels)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 

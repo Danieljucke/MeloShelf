@@ -202,6 +202,8 @@ def test_migration_sixteen_keeps_existing_decisions(tmp_path):
         c.execute('DROP TABLE human_label_history')  # created by the later migration 18
         c.execute('DROP TABLE human_label_batch_items')  # created by the later migration 19
         c.execute('DROP TABLE human_label_batches')
+        c.execute('DROP TABLE human_version_label_history')
+        c.execute('DROP TABLE human_version_labels')  # created by the later migration 20
         c.execute('DROP TABLE file_instance_history')
         c.execute('DROP TABLE file_instances')
         c.execute('ALTER TABLE artist_link_decisions DROP COLUMN instances')

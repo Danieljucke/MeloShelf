@@ -218,7 +218,7 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
 <section data-v="genres"><div class="eyebrow" data-i18n="view.genres.eyebrow">EXPLORE</div><h1 data-i18n="view.genres.title">Genres</h1><p class="m" style="margin-top:8px" id="genreIntro">Genres are not read from your files yet.</p><div class="gn" id="lG"></div></section>
 
 <section data-v="qa"><div class="eyebrow" data-i18n="view.qa.eyebrow">HUMAN CHECK</div><h1 data-i18n="view.qa.title">Validate</h1><p class="intro m" data-i18n="view.qa.intro">Listen to a short section, then judge the proposal. Your judgements are saved apart from MeloShelf's automatic decisions, and nothing here changes a file. Shortcuts: C correct, I incorrect, U unsure, N next.</p>
-<div class="card" id="qaProgress" aria-live="polite"></div><div class="card" id="qaFilters"></div><div class="card qa-stage" id="qaStage" aria-live="polite"></div><div class="card" id="qaReport"></div><div class="card" id="qaBulk"></div><div class="card" id="qaImport" aria-live="polite"></div><div class="card" id="fallbackPanel" aria-live="polite"></div><div class="card" id="metaCleanup" aria-live="polite"></div></section>
+<div class="card" id="qaProgress" aria-live="polite"></div><div class="card" id="qaFilters"></div><div class="card qa-stage" id="qaStage" aria-live="polite"></div><div class="card" id="qaReport"></div><div class="card" id="qaVersion" aria-live="polite"></div><div class="card" id="qaBulk"></div><div class="card" id="qaImport" aria-live="polite"></div><div class="card" id="fallbackPanel" aria-live="polite"></div><div class="card" id="metaCleanup" aria-live="polite"></div></section>
 <section data-v="identify"><div class="eyebrow" data-i18n="view.identify.eyebrow">ACOUSTIC DISCOVERY</div><h1 data-i18n="view.identify.title">Give every song a name.</h1><p class="intro m" data-i18n="view.identify.intro">We analyze fingerprints locally and request candidate identities from AcoustID and MusicBrainz. You choose what is correct.</p>
 <div class="identify-layout"><div class="card identify-main"><div class="identify-icon">♫ <span>∿∿</span></div><h2>Find the music behind the filename</h2><p class="m">Results are proposals, never automatically verified album editions. Files that already have a result are not analysed again.</p>
 <ul class="setup" id="setupList"></ul>
@@ -1115,7 +1115,52 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
     if(!live){$('qaStage').textContent='Demo mode: validation runs in the MeloShelf application.';return}
     try{
       const [p,item,r]=await Promise.all([api('/api/qa/progress'),api(qaQuery()),api('/api/qa/report')]);
-      renderQaProgress(p);renderQaReport(r);renderQaItem(item);renderQaFilters();renderQaImport();renderQaBulk();loadMeta();loadFallback();
+      renderQaProgress(p);renderQaReport(r);renderQaItem(item);renderQaFilters();renderQaVersion();renderQaImport();renderQaBulk();loadMeta();loadFallback();
+    }catch(err){report(err)}
+  }
+  // ── recording version check: is the proposed recording the same VERSION (live, remix, remaster…) as your file?
+  //    A different question from "is it the right song". It does not change any decision; it only measures how
+  //    trustworthy MeloShelf's version verdicts are ──
+  const VERDICT_NAMES={confirmed_conflict:'Confirmed version conflict',possible_conflict:'Possible version conflict',insufficient:'Not enough evidence',probable_agreement:'Probable agreement',verified_agreement:'Verified agreement'};
+  const vq={skipped:[],verdict:'',item:null};
+  const vqQuery=()=>'/api/qa/version/next?'+(vq.verdict?'verdict='+encodeURIComponent(vq.verdict)+'&':'')+vq.skipped.map(p=>'skip='+encodeURIComponent(p)).join('&');
+  function renderQaVersion(){
+    const box=$('qaVersion');if(box.dataset.ready)return;box.dataset.ready='1';
+    box.innerHTML=`<h3 style="font-size:17px">Recording version check</h3><p class="m" style="font-size:13px">Listen and say whether the proposed recording is the <b>same version</b> as your file: live, remix, remaster, acoustic and so on. This is separate from whether it is the right song, and it does not change any decision; it only measures how trustworthy MeloShelf’s version verdicts are.</p>
+      <label class="small-label">Show <select id="vqVerdict"><option value="">Most doubtful first</option>${Object.entries(VERDICT_NAMES).map(([k,v])=>`<option value="${k}">${esc(v)}</option>`).join('')}</select></label>
+      <div id="vqStage" style="margin-top:10px"></div><div id="vqReport" style="margin-top:12px"></div>`;
+    $('vqVerdict').addEventListener('change',e=>{vq.verdict=e.target.value;vq.skipped=[];loadVersion()});
+    loadVersion();loadVersionReport();
+  }
+  async function loadVersion(){
+    try{const item=await api(vqQuery());vq.item=item.path?item:null;drawVersion(await api('/api/qa/version/progress'))}catch(err){report(err)}
+  }
+  function drawVersion(progress){
+    const it=vq.item,stage=$('vqStage');
+    const head=`<p class="m" style="font-size:13px">${num(progress.labelled)} judged · ${num(progress.remaining)} still to judge</p>`;
+    if(!it){stage.innerHTML=head+'<p class="m">Nothing left to judge with this setting.</p>';return}
+    const markers=x=>x&&x.length?x.join(', '):'none';
+    stage.innerHTML=`${head}<h4 style="font-size:15px">${esc(it.filename)}</h4>
+      <p style="margin:6px 0">Your file: <b>${esc(it.local_title||'(no title tag)')}</b> · version marks: ${esc(markers(it.version.local))}<br>Proposed: <b>${esc(it.candidate.title)}</b> · ${esc(it.candidate.artist)} · version marks: ${esc(markers(it.version.candidate))}</p>
+      <p class="m" style="font-size:13px"><span class="tag ${it.version.verdict.endsWith('conflict')?'rv':'un'}">${esc(VERDICT_NAMES[it.version.verdict]||it.version.verdict)}</span> ${esc((it.version.reasons||[]).join('; '))} · length: ${esc(it.duration)}</p>
+      <audio controls preload="metadata" src="/api/audio?path=${encodeURIComponent(it.path)}" style="width:100%;margin:8px 0"></audio>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" data-vq="same">Same version</button><button class="btn" data-vq="different">Different version</button><button class="btn" data-vq="unsure">Not sure</button><button class="btn" data-vq="skip">Skip</button></div>
+      <p class="m" id="vqStatus" role="status" style="font-size:13px;margin-top:6px"></p>`;
+    stage.querySelectorAll('[data-vq]').forEach(b=>b.addEventListener('click',()=>judgeVersion(b.dataset.vq)));
+  }
+  async function judgeVersion(verdict){
+    const it=vq.item;if(!it)return;
+    if(verdict==='skip'){vq.skipped.push(it.path);return loadVersion()}
+    stage_disable();
+    try{await api('/api/qa/version/label',{path:it.path,verdict});await loadVersion();loadVersionReport()}
+    catch(err){$('vqStatus').textContent=err.message;stage_disable(false)}
+  }
+  const stage_disable=(off=true)=>$('vqStage').querySelectorAll('button').forEach(b=>b.disabled=off);
+  async function loadVersionReport(){
+    try{
+      const r=await api('/api/qa/version/report');
+      const row=(name,c)=>{const [lo,hi]=c.interval95||[0,1];return `<tr><td>${name}</td><td>${num(c.judged)}</td><td>${num(c.confirmed_by_person)}</td><td>${pct(c.precision)}</td><td>${c.judged?pct(lo)+'–'+pct(hi):'—'}</td><td>${c.sufficient_sample?'enough':'too few'}</td></tr>`};
+      $('vqReport').innerHTML=r.labelled?`<h4 style="font-size:14px">How the version verdicts did</h4><div style="overflow:auto"><table><thead><tr><th>MeloShelf said</th><th>Judged</th><th>You agreed</th><th>Precision</th><th>95% interval</th><th>Sample</th></tr></thead><tbody>${row('Possible or confirmed conflict',r.conflicts_flagged)}${row('Same version (verified or probable)',r.agreements_claimed)}</tbody></table></div><p class="m" style="font-size:12px">${num(r.missed_conflicts)} judged different although no conflict was flagged · ${num(r.unsure)} not sure${r.stale?` · ${num(r.stale)} left out because the proposal changed`:''}. Small samples prove little.</p>`:'';
     }catch(err){report(err)}
   }
   async function renderQaFilters(){

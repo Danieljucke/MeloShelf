@@ -267,6 +267,14 @@ class ApiHandler(BaseHTTPRequestHandler):
         if route=='/api/qa/item':
             item=server.qa.item(q.get('path',[''])[0])
             return handler_json(self,200,item) if item else handler_json(self,404,{'error':'No proposal for this file'})
+        if route in ('/api/qa/version/next','/api/qa/version/progress','/api/qa/version/report'):
+            from meloshelf.infrastructure.version_qa import VersionQa
+            version_qa=VersionQa(server.database)
+            if route.endswith('/progress'):return handler_json(self,200,version_qa.progress())
+            if route.endswith('/report'):return handler_json(self,200,version_qa.report())
+            try:item=version_qa.next_item(skip=[x[:4096] for x in q.get('skip',[])[:500]],verdict=_text(q,'verdict'))
+            except ValueError as exc:raise BadRequest(str(exc)) from None
+            return handler_json(self,200,item or {'path':None})
         if route=='/api/qa/bulk/candidates':
             from meloshelf.infrastructure.qa_bulk import QaBulk
             limit,offset=_paging(q,50,100)
@@ -422,13 +430,23 @@ class ApiHandler(BaseHTTPRequestHandler):
 
     # ── POST ─────────────────────────────────────────────────────────────────
 
+    def _refuse(self,message):
+        """Answer 403 without having used the body. A small unread body is read and dropped first: closing a
+        socket with unread data makes some clients see a connection reset instead of the 403."""
+        try:
+            size=int(self.headers.get('Content-Length','0'))
+            if 0<size<=65536:self.rfile.read(size)
+            else:self.close_connection=True
+        except ValueError:self.close_connection=True
+        return handler_json(self,403,{'error':message})
+
     def _post(self):
-        if not self._authorized_host():return handler_json(self,403,{'error':'Host not allowed'})
+        if not self._authorized_host():return self._refuse('Host not allowed')
         origin=self.headers.get('Origin')
         if origin and origin not in (f'http://127.0.0.1:{self.server.server_address[1]}',f'http://localhost:{self.server.server_address[1]}'):
-            return handler_json(self,403,{'error':'Origin not allowed'})
+            return self._refuse('Origin not allowed')
         if self.headers.get('X-MeloShelf-Token')!=self.server.token:
-            return handler_json(self,403,{'error':'Invalid session token'})
+            return self._refuse('Invalid session token')
         # Only the manual image upload may be large (a base64 image of at most 1 MB); everything else stays at 32 KB.
         route_path=urlparse(self.path).path
         payload=self._read_json(9_000_000 if route_path=='/api/qa/import' else
@@ -549,6 +567,14 @@ class ApiHandler(BaseHTTPRequestHandler):
                                     corrected_artist=str(payload.get('corrected_artist') or ''))
             except QaError as exc:return handler_json(self,400,{'error':str(exc)})
             return handler_json(self,200,{'saved':True,'progress':self.server.qa.progress()})
+        if path=='/api/qa/version/label':
+            from meloshelf.infrastructure.qa_store import QaError
+            from meloshelf.infrastructure.version_qa import VersionQa
+            if not isinstance(payload.get('path'),str):return handler_json(self,400,{'error':'path is required'})
+            version_qa=VersionQa(self.server.database)
+            try:version_qa.set_label(payload['path'],payload.get('verdict'))
+            except QaError as exc:return handler_json(self,400,{'error':str(exc)})
+            return handler_json(self,200,{'saved':True,'progress':version_qa.progress()})
         if path in ('/api/qa/bulk','/api/qa/bulk/undo'):
             from meloshelf.infrastructure.qa_bulk import QaBulk
             from meloshelf.infrastructure.qa_store import QaError

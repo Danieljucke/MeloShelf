@@ -126,6 +126,8 @@ def test_migration_six_adds_the_decision_table_to_an_existing_schema_five_librar
         c.execute('DROP TABLE human_label_history')  # created by the later migration 18
         c.execute('DROP TABLE human_label_batch_items')  # created by the later migration 19
         c.execute('DROP TABLE human_label_batches')
+        c.execute('DROP TABLE human_version_label_history')
+        c.execute('DROP TABLE human_version_labels')  # created by the later migration 20
         c.execute('DROP TABLE file_instance_history')
         c.execute('DROP TABLE file_instances')
         c.execute('DROP TABLE artist_link_decisions')
