@@ -98,6 +98,8 @@ class MeloShelfServer(ThreadingHTTPServer):
         self.photo_provider=photo_provider
         from meloshelf.application.artist_photos import ArtistPhotoService
         self.photos=ArtistPhotoService(self.database,self.db_path.parent/'artist-photos',self._photo_provider_or_none)
+        from meloshelf.application.album_covers import AlbumCoverService
+        self.covers=AlbumCoverService(self.database,self.artwork,self.db_path.parent/'album-covers')
         self.enrichment_thread=None
         from meloshelf.application.artist_enrichment import EnrichmentService
         EnrichmentService(self.database,None).recover()  # a job left running by a crash becomes interrupted
@@ -325,6 +327,16 @@ class ApiHandler(BaseHTTPRequestHandler):
             limit,offset=_paging(q)
             artists,total=server.repo.artists(limit=limit,offset=offset,query=_text(q,'q'))
             return handler_json(self,200,{'artists':artists,'total':total,'offset':offset,'limit':limit})
+        if route in ('/api/album-cover','/api/album-cover/info'):
+            album,artist=_text(q,'album'),_text(q,'artist')
+            if not album or not artist:return handler_json(self,400,{'error':'album and artist are required'})
+            if route.endswith('/info'):return handler_json(self,200,server.covers.info(album,artist))
+            found=server.covers.cover(album,artist)
+            if found is None:return handler_json(self,404,{'error':'No cover applies to this album'})
+            content_type,data=found
+            self.send_response(200);self.send_header('Content-Type',content_type)
+            self.send_header('Cache-Control','private, max-age=300');self.send_header('X-Content-Type-Options','nosniff')
+            self.send_header('Content-Length',str(len(data)));self.end_headers();self.wfile.write(data);return
         if route in ('/api/artist-image','/api/artist-image/info'):
             from meloshelf.domain.artwork import UUID
             mb=_text(q,'mb')
@@ -357,6 +369,8 @@ class ApiHandler(BaseHTTPRequestHandler):
         if route=='/api/albums':
             limit,offset=_paging(q)
             albums,total=server.repo.albums(limit=limit,offset=offset,query=_text(q,'q'),artist=_text(q,'artist'),sort=_text(q,'sort'))
+            from meloshelf.application import album_cover_api
+            albums=album_cover_api.annotate(server,albums)   # cover state per album; a URL only where one applies
             return handler_json(self,200,{'albums':albums,'total':total,'offset':offset,'limit':limit})
         if route=='/api/matches':
             limit,offset=_paging(q,default=50,maximum=200)
@@ -381,7 +395,7 @@ class ApiHandler(BaseHTTPRequestHandler):
         if self.headers.get('X-MeloShelf-Token')!=self.server.token:
             return handler_json(self,403,{'error':'Invalid session token'})
         # Only the manual image upload may be large (a base64 image of at most 1 MB); everything else stays at 32 KB.
-        payload=self._read_json(2_000_000 if urlparse(self.path).path=='/api/artist-images/manual' else 32768)
+        payload=self._read_json(2_000_000 if urlparse(self.path).path in ('/api/artist-images/manual','/api/album-covers/manual') else 32768)
         if not isinstance(payload,dict):return handler_json(self,400,{'error':'Invalid JSON'})
         path=urlparse(self.path).path;jobs=self.server.jobs
         if path=='/api/scan':
@@ -432,6 +446,10 @@ class ApiHandler(BaseHTTPRequestHandler):
         if path=='/api/artist-enrichment/control':
             from meloshelf.application import enrichment_api
             return handler_json(self,*enrichment_api.control(self.server,payload))
+        if path in ('/api/album-covers/manual','/api/album-covers/clear','/api/album-covers/undo'):
+            from meloshelf.application import album_cover_api
+            handler={'manual':album_cover_api.manual,'clear':album_cover_api.clear,'undo':album_cover_api.undo}[path.rsplit('/',1)[1]]
+            return handler_json(self,*handler(self.server,payload))
         if path in ('/api/artist-images/fetch','/api/artist-images/manual','/api/artist-images/clear','/api/artist-images/undo'):
             from meloshelf.application import photo_api
             handler={'fetch':photo_api.fetch,'manual':photo_api.manual,'clear':photo_api.clear,'undo':photo_api.undo}[path.rsplit('/',1)[1]]

@@ -38,6 +38,8 @@ section[data-v]{display:none}section[data-v].on{display:block}
 .ar a{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;cursor:pointer}
 .av{aspect-ratio:1;width:100%;max-width:132px;border-radius:50%;display:grid;place-items:center;background:hsl(var(--h) 38% var(--cl));color:hsl(var(--h) 40% var(--ct));font:700 32px "Bricolage Grotesque",sans-serif;letter-spacing:-.03em}
 .av.q{background:transparent;border:2px dashed var(--mu);color:var(--mu)}
+.cv img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;border-radius:inherit}.cv.cover:before,.cv.cover::after{display:none}
+.cover-note{display:block;font-size:12px;color:var(--mu);margin-top:2px}.cover-tools{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
 .av{overflow:hidden}.av.photo{background:var(--ln)}.av img{width:100%;height:100%;object-fit:cover;display:block}
 .av.sm{width:56px;max-width:56px;font-size:18px;flex:none}
 .photo-row{display:flex;gap:14px;align-items:center}.photo-pair{display:flex;gap:18px;flex-wrap:wrap;align-items:center;margin:8px 0}.photo-pair figure{margin:0;text-align:center;font-size:12px}.photo-pair .av{max-width:96px}
@@ -176,7 +178,7 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
 
 <section data-v="albums"><div class="eyebrow">YOUR COLLECTION</div><h1>Albums</h1><p class="intro m">Every album named in your tags. Editions are not verified yet.</p>
 <div class="tb"><input type="search" id="qAlbums" placeholder="Search albums or artists" aria-label="Search albums"><select id="sAlbums" aria-label="Sort albums"><option value="tracks">Most tracks</option><option value="title">Title A to Z</option><option value="artist">Artist</option><option value="year">Year, newest</option></select></div>
-<p class="cnt" id="cB"></p><div class="al" id="lB"></div>
+<p class="cnt" id="cB"></p><div id="coverConfirm" aria-live="polite"></div><div class="al" id="lB"></div>
 <div class="pager"><span class="cnt" id="pgAlbums"></span><div><button type="button" class="mini-btn" data-page="albums" data-step="-1">← Previous</button><button type="button" class="mini-btn" data-page="albums" data-step="1">Next →</button></div></div></section>
 
 <section data-v="songs"><div class="eyebrow">YOUR COLLECTION</div><h1>Songs</h1><p class="intro m">Explore your tracks, even those still waiting for a name.</p>
@@ -311,10 +313,20 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
   // If an image cannot be loaded, fall back to the initials rather than showing a broken picture.
   document.addEventListener('error',e=>{
     const img=e.target;if(!img||img.tagName!=='IMG')return;
+    const tile=img.closest('.cv.cover');
+    if(tile){tile.classList.remove('cover');tile.innerHTML='<i></i>';return}   // a cover that cannot load: neutral tile
     const av=img.closest('.av.photo');if(!av)return;
     av.classList.remove('photo');av.innerHTML=initials(av.dataset.name||'');
   },true);
-  const albumCard=b=>`<div><div class="cv" style="--h:${hue(b.title)}"><i></i></div><b>${esc(b.title)}</b><small>${esc(b.artist||'Unknown artist')}${b.year?', '+esc(String(b.year).slice(0,4)):''} · ${num(b.tracks)} track${b.tracks===1?'':'s'}</small></div>`;
+  // A cover is shown only where the server says one applies: a verified release or the person's own choice.
+  // Several matching editions, or none, keep the neutral tile and say why; nothing is guessed.
+  const coverNote=c=>!c?'':c.provenance==='user'?'Cover chosen by you':c.state==='verified'?'Cover from the verified release':c.state==='verified_group'?'Cover from the verified album (edition not identified)':c.state==='ambiguous'?'Several editions match: no cover is assumed':'No verified release for this album';
+  const albumCard=b=>{
+    const c=b.cover||null;
+    const tile=c&&c.url?`<div class="cv cover" style="--h:${hue(b.title)}"><img src="${esc(c.url)}" alt="" loading="lazy" decoding="async" width="200" height="200"></div>`:`<div class="cv" style="--h:${hue(b.title)}"><i></i></div>`;
+    const tools=c&&live?`<div class="cover-tools"><label class="mini-btn file-btn">Change cover… <input type="file" accept="image/jpeg,image/png" data-cover-file data-album="${esc(b.title)}" data-artist="${esc(b.artist||'')}" aria-label="Choose a cover for ${esc(b.title)}"></label>${c.provenance==='user'&&c.event_id?`<button class="mini-btn" type="button" data-cover="undo" data-event="${c.event_id}">Undo</button>`:''}${c.has_cover?`<button class="mini-btn" type="button" data-cover="clear" data-album="${esc(b.title)}" data-artist="${esc(b.artist||'')}">Remove</button>`:''}</div>`:'';
+    return `<div>${tile}<b>${esc(b.title)}</b><small>${esc(b.artist||'Unknown artist')}${b.year?', '+esc(String(b.year).slice(0,4)):''} · ${num(b.tracks)} track${b.tracks===1?'':'s'}</small><span class="cover-note">${esc(coverNote(c))}</span>${tools}</div>`;
+  };
   const noLibrary=()=>!lastActivity||!lastActivity.library.indexed;
   function pager(name,total,shown){
     const v=view[name];const label={artists:'pgArtists',albums:'pgAlbums',songs:'pgSongs',matches:'pgMatches'}[name];
@@ -453,6 +465,38 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
       $('photoApply').onclick=async()=>{
         try{await api('/api/artist-images/manual',{mb_artist_id:mb,content_type:file.type,data:base64,note:file.name});
           $('photoConfirm').innerHTML='';toast('Saved. You can undo this.');await afterPhotoChange()}catch(err){report(err)}
+      };
+    };
+    reader.readAsDataURL(file);
+  });
+  // ── album covers: manual correction with a preview beside the current cover, applied only on confirmation ──
+  $('lB').addEventListener('click',async e=>{
+    const b=e.target.closest('[data-cover]');if(!b)return;
+    try{
+      if(b.dataset.cover==='clear'){await api('/api/album-covers/clear',{album:b.dataset.album,artist:b.dataset.artist});toast('Cover removed. You can undo this.')}
+      else if(b.dataset.cover==='undo'){await api('/api/album-covers/undo',{event_id:Number(b.dataset.event)});toast('Your change was undone.')}
+      await loadAlbums();
+    }catch(err){report(err);await loadAlbums()}
+  });
+  $('lB').addEventListener('change',e=>{
+    const input=e.target.closest('[data-cover-file]');if(!input||!input.files.length)return;
+    const file=input.files[0],album=input.dataset.album,artist=input.dataset.artist;
+    if(!['image/jpeg','image/png'].includes(file.type)){toast('Choose a JPEG or PNG image.');input.value='';return}
+    if(file.size>1000000){toast('Choose an image smaller than 1 MB.');input.value='';return}
+    const reader=new FileReader();
+    reader.onload=()=>{
+      const dataUrl=String(reader.result),base64=dataUrl.slice(dataUrl.indexOf(',')+1);
+      const tile=input.closest('div').querySelector('.cv img');
+      $('coverConfirm').innerHTML=`<div class="card" role="alertdialog" aria-labelledby="coverConfirmTitle"><strong id="coverConfirmTitle">Use this cover for “${esc(album)}”?</strong>
+        <div class="photo-pair"><figure><div class="cv ${tile?'cover':''}" style="--h:${hue(album)};width:96px">${tile?`<img src="${esc(tile.getAttribute('src'))}" alt="Current cover">`:'<i></i>'}</div><figcaption>Current</figcaption></figure>
+        <figure><div class="cv cover" style="--h:${hue(album)};width:96px"><img src="${dataUrl}" alt="Proposed cover"></div><figcaption>Proposed (${esc(file.name)})</figcaption></figure></div>
+        <p class="m" style="font-size:13px">It is stored as your choice and is not marked as a verified release. You can undo it afterwards.</p>
+        <div style="display:flex;gap:8px"><button class="mini-btn" type="button" id="coverApply">Use this cover</button><button class="mini-btn" type="button" id="coverCancel">Cancel</button></div></div>`;
+      $('coverApply').focus();
+      $('coverCancel').onclick=()=>{$('coverConfirm').innerHTML='';input.value=''};
+      $('coverApply').onclick=async()=>{
+        try{await api('/api/album-covers/manual',{album,artist,content_type:file.type,data:base64,note:file.name});
+          $('coverConfirm').innerHTML='';toast('Saved. You can undo this.');await loadAlbums()}catch(err){report(err)}
       };
     };
     reader.readAsDataURL(file);

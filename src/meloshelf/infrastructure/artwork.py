@@ -17,6 +17,7 @@ log = logging.getLogger(__name__)
 
 RELEASE_ID = re.compile(r'^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$', re.IGNORECASE)
 ARCHIVE_URL = 'https://coverartarchive.org/release/{release}/front-500'
+GROUP_ARCHIVE_URL = 'https://coverartarchive.org/release-group/{release}/front-500'
 USER_AGENT = 'MeloShelf/0.2.0 (local music organizer)'
 MAX_IMAGE_BYTES = 5_000_000
 MAX_TOTAL_BYTES = 500_000_000
@@ -53,14 +54,17 @@ class ArtworkCache:
         self._clock = clock
 
     @staticmethod
-    def _key(release_id: str) -> str:
-        return hashlib.sha256(release_id.lower().encode('ascii')).hexdigest()
+    def _key(release_id: str, group: bool = False) -> str:
+        # A release id keeps its original key; a release-group id gets its own, so the two can never collide.
+        text = ('group:' if group else '') + release_id.lower()
+        return hashlib.sha256(text.encode('ascii')).hexdigest()
 
-    def cover(self, release_id: str):
-        """(content_type, bytes) for a verified release, or None when no cover can be shown."""
+    def cover(self, release_id: str, *, group: bool = False):
+        """(content_type, bytes) for a verified release (or release group), or None when no cover can be shown."""
         if not RELEASE_ID.fullmatch(release_id or ''):
             raise ArtworkError('Invalid release identifier')
-        key = self._key(release_id)
+        key = self._key(release_id, group)
+        url = (GROUP_ARCHIVE_URL if group else ARCHIVE_URL).format(release=release_id.lower())
         with self.database.read() as db:
             row = db.execute('SELECT status, content_type, path FROM artwork WHERE key=?', (key,)).fetchone()
         if row and row['status'] == 'missing':
@@ -70,7 +74,7 @@ class ArtworkCache:
             if path.is_file():
                 return row['content_type'], path.read_bytes()
         try:
-            status, content_type, data = self.fetch(ARCHIVE_URL.format(release=release_id.lower()))
+            status, content_type, data = self.fetch(url)
         except (OSError, ValueError) as exc:  # a network failure is not evidence that no cover exists
             log.warning('cover request failed release=%s detail=%s', release_id, type(exc).__name__)
             return None

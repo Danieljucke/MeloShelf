@@ -56,6 +56,7 @@ def _release_details(payload: dict) -> tuple[dict, ...]:
         group = release.get('release-group') if isinstance(release.get('release-group'), dict) else {}
         details.append({'id': release.get('id', ''), 'title': release['title'], 'date': release.get('date', ''),
                         'country': release.get('country', ''), 'primary_type': group.get('primary-type') or '',
+                        'group_id': group.get('id') or '',
                         'secondary_types': list(group.get('secondary-types') or [])})
     return tuple(details)
 

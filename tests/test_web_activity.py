@@ -214,7 +214,12 @@ def test_artists_and_albums_are_aggregated_over_the_whole_library(tmp_path):
         assert get(base, '/api/artists?limit=1&offset=1')['artists'][0]['name'] == 'Abel'
         albums = get(base, '/api/albums?sort=title')
         assert albums['total'] == 3
-        assert albums['albums'][0] == {'title': 'First', 'artist': 'Zed', 'year': '2001', 'tracks': 2}
+        # The album record keeps its original fields; the cover state is an additive field (no recognition results
+        # exist in this fixture, so the album is unverified and gets no cover URL).
+        first = dict(albums['albums'][0])
+        cover = first.pop('cover')
+        assert first == {'title': 'First', 'artist': 'Zed', 'year': '2001', 'tracks': 2}
+        assert cover['state'] == 'unverified' and not cover.get('url')
         assert get(base, '/api/albums?artist=' + quote('Abel'))['albums'][0]['title'] == 'Solo'
 
 
