@@ -86,6 +86,42 @@ class LibraryRepository:
                 (*values, min(300, max(1, limit)), offset))
             return [dict(row) for row in rows], total
 
+    def artist_identities(self, *, limit:int=60, offset:int=0, query:str='') -> tuple[list[dict], int]:
+        """Canonical artists: variants merged, collaborations split, featured appearances counted.
+
+        Raw tags are never rewritten; grouping is computed from the distinct credit strings,
+        so the cost follows the number of distinct credits rather than the number of tracks.
+        """
+        from collections import Counter, defaultdict
+        from meloshelf.domain.artists import canonical_key, is_standalone, parse_credit
+        with self.database.read() as connection:
+            rows=connection.execute("""SELECT artist, album, COUNT(*) AS n FROM tracks
+                WHERE artist<>'' GROUP BY artist, album""").fetchall()
+        known={canonical_key(artist) for artist,_,_ in rows if is_standalone(artist)}
+        tracks,albums,featured=Counter(),defaultdict(set),Counter()
+        displays=defaultdict(Counter)
+        display_of={}
+        for artist,album,n in rows:
+            credit=parse_credit(artist,known)
+            primary=canonical_key(credit.primary[0])
+            tracks[primary]+=n
+            albums[primary].add(canonical_key(album))
+            displays[primary][credit.primary[0]]+=n
+            for name in credit.featured:
+                key=canonical_key(name)
+                featured[key]+=n
+                displays[key].setdefault(name,0)
+        keys=set(tracks)|set(featured)
+        for key in keys:
+            if displays[key]:
+                display_of[key]=max(displays[key].items(),key=lambda item:(item[1],item[0]))[0]
+            else:
+                display_of[key]=key
+        records=[dict(name=display_of[k],tracks=tracks[k],albums=len(albums[k]),featured_tracks=featured[k]) for k in keys
+                 if not query or query.casefold() in display_of[k].casefold()]
+        records.sort(key=lambda r:(-r['tracks'],-r['featured_tracks'],r['name'].casefold()))
+        return records[offset:offset+min(300,max(1,limit))], len(records)
+
     _ALBUM_ORDER = {'tracks': 'tracks DESC, title COLLATE NOCASE', 'title': 'title COLLATE NOCASE, artist COLLATE NOCASE',
                     'artist': 'artist COLLATE NOCASE, title COLLATE NOCASE', 'year': 'year DESC, title COLLATE NOCASE'}
 

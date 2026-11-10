@@ -164,6 +164,10 @@ class ApiHandler(BaseHTTPRequestHandler):
             limit,offset=_paging(q)
             artists,total=server.repo.artists(limit=limit,offset=offset,query=_text(q,'q'))
             return handler_json(self,200,{'artists':artists,'total':total,'offset':offset,'limit':limit})
+        if route=='/api/artist-identities':
+            limit,offset=_paging(q)
+            artists,total=server.repo.artist_identities(limit=limit,offset=offset,query=_text(q,'q'))
+            return handler_json(self,200,{'artists':artists,'total':total,'offset':offset,'limit':limit})
         if route=='/api/albums':
             limit,offset=_paging(q)
             albums,total=server.repo.albums(limit=limit,offset=offset,query=_text(q,'q'),artist=_text(q,'artist'),sort=_text(q,'sort'))
