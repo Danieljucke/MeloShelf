@@ -6,6 +6,7 @@ so a later run can try again. Cancellation stops between files and keeps what is
 """
 import dataclasses
 import os
+import re
 
 from meloshelf.domain.fallback import evaluate_fallback, parse_filename
 from meloshelf.infrastructure.fallback_store import FallbackStore
@@ -41,7 +42,9 @@ class FallbackRunner:
             # The filename is preferred; the file's own tags fill in what the filename does not say.
             parsed = dataclasses.replace(parsed, title=parsed.title or row['title'] or '',
                                          artist=parsed.artist or row['artist'] or '')
-            candidates = self.service.search(parsed.title, parsed.artist)
+            # Search with the base title; bracketed descriptors are compared when the candidates are scored.
+            base = re.sub(r'\s*[\(\[][^\)\]]*[\)\]]', '', parsed.title).strip() or parsed.title
+            candidates = self.service.search(base, parsed.artist)
             if candidates is None:
                 if self.service.last_error == 'offline':
                     summary['offline_skipped'] += 1

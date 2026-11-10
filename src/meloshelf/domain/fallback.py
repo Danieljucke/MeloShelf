@@ -20,6 +20,7 @@ _NOISE_PATTERNS = [
     r'\blyrics?(?:\s+medium)?\b',              # "Lyrics Medium" left in the name
     r'\bofficial\s+(?:music\s+)?(?:audio|video)\b',
     r'\s-mc$',                                 # download-site suffix
+    r'[\(\[]\s*audio\s*[\)\]]',           # a bare (audio) marker
 ]
 _NOISE = [re.compile(p, re.I) for p in _NOISE_PATTERNS]
 _DOWNLOAD_ID = re.compile(r'(?<![\w-])[A-Za-z0-9_-]{11}(?![\w-])')

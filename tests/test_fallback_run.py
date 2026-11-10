@@ -104,3 +104,17 @@ def test_the_runner_reports_its_totals_as_json_serialisable_data(library):
     summary = FallbackRunner(library, FallbackService(library, FakeClient(CATALOG))).run(limit=10)
     json.dumps(summary)
     assert {'examined', 'suggested', 'unidentified', 'provider_failed', 'offline_skipped', 'cancelled'} <= set(summary)
+
+
+def test_the_search_uses_the_base_title_so_a_bracketed_descriptor_does_not_hide_the_recording(library):
+    # Real case: "Hold Me Back (Latin)" returned no hits. Descriptors are compared at scoring, not used to search.
+    seed_track(library, 'G:/Music/KB/KB_-_Hold_Me_Back_(Latin).mp3', title='Hold Me Back (Latin)', artist='', album='',
+               cand_artist=None)
+    client = FakeClient({'Hold Me Back': []})
+    FallbackRunner(library, FallbackService(library, client)).run(limit=50)
+    assert any(title == 'Hold Me Back' for title, _ in client.calls)
+
+
+def test_a_bare_audio_marker_in_brackets_is_removed_from_the_title():
+    from meloshelf.domain.fallback import parse_filename
+    assert parse_filename('Aaron_Cole_&_CASS_-_1994_(audio).mp3').title == '1994'
