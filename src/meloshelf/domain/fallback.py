@@ -111,3 +111,8 @@ def parse_filename(name: str) -> ParsedName:
 def _split_credits(text: str) -> list[str]:
     parts = re.split(r',|&|\band\b', text, flags=re.I)
     return [p.strip(' ,') for p in parts if p.strip(' ,')]
+
+
+# Comparison and levels live in fallback_scoring; re-exported here for callers.
+from meloshelf.domain.fallback_scoring import (ACOUSTICALLY_MATCHED, CATALOG_MATCHED, LEVELS, METADATA_SUGGESTED,  # noqa: E402
+                                               UNIDENTIFIED, FallbackResult, auto_approvable, evaluate_fallback)

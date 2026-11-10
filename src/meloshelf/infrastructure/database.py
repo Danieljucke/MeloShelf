@@ -182,8 +182,19 @@ def _create_correction_events(connection: sqlite3.Connection) -> None:
     connection.execute('CREATE INDEX ix_correction_events_scope ON correction_events(folder, field, original)')
 
 
+def _create_fallback_results(connection: sqlite3.Connection) -> None:
+    # Metadata-only fallback answers. Never acoustic matches; kept apart from match_results.
+    connection.execute("""
+        CREATE TABLE fallback_results (
+            path TEXT PRIMARY KEY,
+            level TEXT NOT NULL CHECK (level IN ('METADATA_SUGGESTED','UNIDENTIFIED')),
+            data TEXT NOT NULL,
+            created_at REAL NOT NULL
+        )""")
+
+
 MIGRATIONS = (_create_tables, _create_job_tables, _add_decision_state, _create_artwork, _create_human_labels,
-              _create_metadata_decisions, _create_correction_events)
+              _create_metadata_decisions, _create_correction_events, _create_fallback_results)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 

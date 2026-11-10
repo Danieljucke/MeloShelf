@@ -286,6 +286,30 @@ class MusicBrainzClient(_ProviderClient):
         super().__init__(transport=transport, limiter=limiter, retry=retry, timeout=timeout,
                          should_cancel=should_cancel)
 
+    def search_recordings(self, title: str, artist: str = '', *, limit: int = 5) -> list[dict]:
+        """Catalogue text search. Results are suggestions for review; they are never acoustic matches."""
+        def phrase(text: str) -> str:
+            return '"' + str(text).replace('\\', '\\\\').replace('"', '\\"') + '"'
+        query = 'recording:' + phrase(title) + (' AND artist:' + phrase(artist) if artist else '')
+        url = self.ROOT + '?' + urlencode({'query': query, 'limit': max(1, min(int(limit), 25)), 'fmt': 'json'})
+        payload = self._send(url, headers={'User-Agent': self.user_agent, 'Accept': 'application/json'})
+        if not isinstance(payload, dict) or not isinstance(payload.get('recordings'), list):
+            raise APIError('MusicBrainz sent a search response MeloShelf cannot read.', kind='malformed')
+        results = []
+        for item in payload['recordings']:
+            if not isinstance(item, dict) or not isinstance(item.get('id'), str):
+                continue
+            credits = item.get('artist-credit') or []
+            name = ''.join((c.get('name') or '') + (c.get('joinphrase') or '') for c in credits if isinstance(c, dict))
+            length = item.get('length')
+            results.append({
+                'recording_id': item['id'], 'title': str(item.get('title') or ''), 'artist': name.strip(),
+                'search_score': int(item.get('score') or 0),
+                'duration': length / 1000 if isinstance(length, (int, float)) and length > 0 else None,
+                'releases': [r.get('title', '') for r in (item.get('releases') or []) if isinstance(r, dict)][:5],
+            })
+        return results
+
     def lookup_recording(self, recording_id: str) -> dict:
         if not self.UUID.fullmatch(recording_id):
             raise ValueError('Invalid MusicBrainz recording ID')
