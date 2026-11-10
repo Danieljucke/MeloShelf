@@ -63,7 +63,8 @@ class MeloShelfServer(ThreadingHTTPServer):
     request_queue_size=128
 
     def __init__(self, address, db_path, html_path, *, fingerprinter=None, recognition_factory=None, preflight=None,
-                 secret_store=None, environ=None, connection_tester=None, artwork_fetch=None, fallback_client=None):
+                 secret_store=None, environ=None, connection_tester=None, artwork_fetch=None, fallback_client=None,
+                 artist_client=None):
         super().__init__(address,ApiHandler)
         self.db_path=Path(db_path)
         self.html_path=Path(html_path)
@@ -83,6 +84,7 @@ class MeloShelfServer(ThreadingHTTPServer):
         self.connection_tester=connection_tester or run_connection_test
         self.artwork=ArtworkCache(self.database,self.db_path.parent/'artwork',fetch=artwork_fetch)
         self.fallback_client=fallback_client
+        self.artist_client=artist_client
         factory,check=default_recognition(self.database,self.fingerprinter,self.config)
         self.jobs=JobService(self.database,recognition_factory=recognition_factory or factory,
                              preflight=preflight or check)
@@ -361,6 +363,17 @@ class ApiHandler(BaseHTTPRequestHandler):
             target=payload.get('target')
             if target not in ('acoustid','musicbrainz','fpcalc'):return handler_json(self,400,{'error':'target must be acoustid, musicbrainz or fpcalc'})
             return handler_json(self,200,self.server.connection_tester(target,self.server.config))
+        if path=='/api/artist-links/lookup':
+            from meloshelf.application.artist_lookup import ArtistLookup
+            from meloshelf.infrastructure.music_api import MusicBrainzClient
+            limit=payload.get('limit',25)
+            if not type(limit) is int or not 1<=limit<=100:return handler_json(self,400,{'error':'limit must be 1 to 100'})
+            client=self.server.artist_client
+            if client is None:
+                agent=self.server.config.musicbrainz_user_agent()[0]
+                if not agent:return handler_json(self,409,{'error':'Save a MusicBrainz contact in Settings before looking up artists'})
+                client=MusicBrainzClient(agent)
+            return handler_json(self,202,ArtistLookup(self.server.database,client).run(limit=limit))
         if path in ('/api/artist-corrections/merge','/api/artist-corrections/keep-separate','/api/artist-corrections/undo'):
             from meloshelf.application import artist_corrections_api as artist_api
             status,body=artist_api.write(self.server.database,path,payload)

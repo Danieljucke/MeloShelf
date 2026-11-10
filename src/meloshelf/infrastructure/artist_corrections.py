@@ -28,7 +28,7 @@ class ArtistCorrections:
         """Resolve every credit that matches `source` to the name `target`. Returns the event id."""
         def build(state):
             clean_source, clean_target = check_merge(source, target, state)
-            return (MERGE, canonical_key(clean_source), canonical_key(clean_target), clean_target, None)
+            return (MERGE, canonical_key(clean_source), canonical_key(clean_target), clean_target, None, clean_source)
         return self._write(build)
 
     def keep_separate(self, a: str, b: str) -> int:
@@ -38,7 +38,7 @@ class ArtistCorrections:
                 raise ArtistCorrectionError('Both artist names are needed.')
             if canonical_key(a) == canonical_key(b):
                 raise ArtistCorrectionError('These names are already the same artist.')
-            return (SPLIT, canonical_key(a), canonical_key(b), '', None)
+            return (SPLIT, canonical_key(a), canonical_key(b), ' '.join(b.split()), None, ' '.join(a.split()))
         return self._write(build)
 
     def undo(self, event_id: int) -> int:
@@ -50,14 +50,14 @@ class ArtistCorrections:
                 raise ArtistCorrectionError('That decision cannot be undone.')
             if any(e['action'] == UNDO and e['ref'] == event_id for e in events):
                 raise ArtistCorrectionError('That decision has already been undone.')
-            return (UNDO, '', '', '', event_id)
+            return (UNDO, '', '', '', event_id, '')
         return self._write(build, pass_events=True)
 
     def _write(self, build, pass_events: bool = False) -> int:
         with self.database.write() as db:
             rows = [dict(r) for r in db.execute('SELECT * FROM artist_corrections ORDER BY id').fetchall()]
             state = replay(rows)
-            action, source_key, target_key, target_name, ref = (
+            action, source_key, target_key, target_name, ref, source_name = (
                 build((rows, state)) if pass_events else build(state))
             next_id = (rows[-1]['id'] + 1) if rows else 1
             # Validate the log as it will be after this append, before anything is written.
@@ -65,7 +65,7 @@ class ArtistCorrections:
                                  'target_key': target_key, 'target_name': target_name, 'ref': ref}]
             replay(candidate)
             db.execute(
-                '''INSERT INTO artist_corrections(id,action,source_key,target_key,target_name,ref,at)
-                   VALUES(?,?,?,?,?,?,?)''',
-                (next_id, action, source_key, target_key, target_name, ref, time.time()))
+                '''INSERT INTO artist_corrections(id,action,source_key,target_key,target_name,ref,at,source_name)
+                   VALUES(?,?,?,?,?,?,?,?)''',
+                (next_id, action, source_key, target_key, target_name, ref, time.time(), source_name))
         return next_id

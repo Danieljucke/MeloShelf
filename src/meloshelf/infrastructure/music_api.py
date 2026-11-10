@@ -275,6 +275,7 @@ class AcoustIDClient(_ProviderClient):
 
 class MusicBrainzClient(_ProviderClient):
     ROOT = 'https://musicbrainz.org/ws/2/recording/'
+    ARTIST_ROOT = 'https://musicbrainz.org/ws/2/artist/'
     UUID = re.compile(r'^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$', re.I)
     provider = 'musicbrainz'
 
@@ -309,6 +310,25 @@ class MusicBrainzClient(_ProviderClient):
                 'releases': [r.get('title', '') for r in (item.get('releases') or []) if isinstance(r, dict)][:5],
             })
         return results
+
+    def search_artists(self, name: str, *, limit: int = 5) -> list[dict]:
+        """Artist search by name. Each hit is a candidate; the caller decides whether any of them is a link."""
+        def phrase(text: str) -> str:
+            return '"' + str(text).replace('\\', '\\\\').replace('"', '\\"') + '"'
+        url = (self.ARTIST_ROOT + '?' +
+               urlencode({'query': 'artist:' + phrase(name), 'limit': max(1, min(int(limit), 10)), 'fmt': 'json'}))
+        payload = self._send(url, headers={'User-Agent': self.user_agent, 'Accept': 'application/json'})
+        if not isinstance(payload, dict) or not isinstance(payload.get('artists'), list):
+            raise APIError('MusicBrainz sent an artist response MeloShelf cannot read.', kind='malformed')
+        hits = []
+        for item in payload['artists']:
+            if not isinstance(item, dict) or not isinstance(item.get('id'), str):
+                continue
+            aliases = [a.get('name') for a in (item.get('aliases') or []) if isinstance(a, dict) and a.get('name')]
+            hits.append({'mb_artist_id': item['id'], 'name': str(item.get('name') or ''),
+                         'score': int(item.get('score') or 0), 'aliases': aliases,
+                         'disambiguation': str(item.get('disambiguation') or '')})
+        return hits
 
     def lookup_recording(self, recording_id: str) -> dict:
         if not self.UUID.fullmatch(recording_id):

@@ -12,7 +12,7 @@ PREVIEW_LIMIT = 200
 
 
 def _public_event(event: dict) -> dict:
-    return {k: event[k] for k in ('id', 'action', 'source_key', 'target_key', 'target_name', 'ref', 'at')}
+    return {k: event[k] for k in ('id', 'action', 'source_key', 'source_name', 'target_key', 'target_name', 'ref', 'at')}
 
 
 def list_events(database) -> dict:

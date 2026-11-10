@@ -168,7 +168,7 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
 <div class="tb"><input type="search" id="qArtists" placeholder="Search artists" aria-label="Search artists"></div>
 <p class="cnt" id="cA"></p><div class="ar" id="lA"></div>
 <div class="pager"><span class="cnt" id="pgArtists"></span><div><button type="button" class="mini-btn" data-page="artists" data-step="-1">← Previous</button><button type="button" class="mini-btn" data-page="artists" data-step="1">Next →</button></div></div>
-<div class="sec"><div><h2>Artist cleanup</h2><span class="m" id="cleanupCount"></span></div><p class="m" style="margin-bottom:14px">Spellings and collaborations that MeloShelf grouped under one artist. Your original tags are never rewritten.</p><div id="artistConfirm" aria-live="polite"></div><div id="cleanupList" class="match-list"></div></div><div class="sec"><div><h2>Saved decisions</h2></div><p class="m" style="margin-bottom:14px">Merges and keep-separate decisions. Each can be undone; undoing leaves the record in place.</p><div id="corrList" class="match-list"></div></div></section>
+<div class="sec"><div><h2>Artist cleanup</h2><span class="m" id="cleanupCount"></span></div><p class="m" style="margin-bottom:14px">Spellings and collaborations that MeloShelf grouped under one artist. Your original tags are never rewritten.</p><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><button class="mini-btn" type="button" id="lookupArtists">Check MusicBrainz artist IDs</button><span class="m" id="lookupStatus" aria-live="polite" style="font-size:13px"></span></div><div id="artistConfirm" aria-live="polite"></div><div id="cleanupList" class="match-list"></div></div><div class="sec"><div><h2>Saved decisions</h2></div><p class="m" style="margin-bottom:14px">Merges and keep-separate decisions. Each can be undone; undoing leaves the record in place.</p><div id="corrList" class="match-list"></div></div></section>
 
 <section data-v="albums"><div class="eyebrow">YOUR COLLECTION</div><h1>Albums</h1><p class="intro m">Every album named in your tags. Editions are not verified yet.</p>
 <div class="tb"><input type="search" id="qAlbums" placeholder="Search albums or artists" aria-label="Search albums"><select id="sAlbums" aria-label="Sort albums"><option value="tracks">Most tracks</option><option value="title">Title A to Z</option><option value="artist">Artist</option><option value="year">Year, newest</option></select></div>
@@ -327,7 +327,8 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
       $('cleanupList').innerHTML=items.map(a=>{
         const options=(siblingsOf.get(a.name)||[]).map(b=>
           `<span style="display:flex;gap:6px;flex-wrap:wrap"><button class="mini-btn" type="button" data-cleanup="merge" data-source="${esc(b.name)}" data-target="${esc(a.name)}">Merge “${esc(b.name)}” into “${esc(a.name)}”</button><button class="mini-btn" type="button" data-cleanup="keep" data-a="${esc(b.name)}" data-b="${esc(a.name)}">Keep separate</button></span>`).join('');
-        return `<article class="match"><div class="match-top"><div><strong>${esc(a.name)}</strong><small>${num(a.tracks)} track${a.tracks===1?'':'s'} · ${num(a.featured_tracks)} as featured artist</small></div></div>
+        const mbState=a.mb_artist_id?'MusicBrainz ID linked':a.link_status==='ambiguous'?'Several MusicBrainz artists share this name; choose before linking':'Not linked to a MusicBrainz artist ID';
+        return `<article class="match"><div class="match-top"><div><strong>${esc(a.name)}</strong><small>${num(a.tracks)} track${a.tracks===1?'':'s'} · ${num(a.featured_tracks)} as featured artist · ${esc(mbState)}</small></div></div>
         <ul class="setup">${(a.variants||[]).map(v=>`<li><span class="tag">${num(v.tracks)}</span><span>${esc(v.credit)}</span></li>`).join('')}</ul>
         <div class="match-foot"><span>Credits as tagged. Merges change only how MeloShelf groups them.</span><span style="display:flex;gap:6px;flex-wrap:wrap">${options}</span></div></article>`;
       }).join('')
@@ -367,7 +368,8 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
       const data=await api('/api/artist-corrections');
       const undone=new Set(data.events.filter(e=>e.action==='undo').map(e=>e.ref));
       const rows=data.events.filter(e=>e.action!=='undo').map(e=>{
-        const text=e.action==='merge'?`Merged “${esc(e.source_key)}” into “${esc(e.target_name)}”`:`Kept “${esc(e.source_key)}” and “${esc(e.target_key)}” separate`;
+        const src=e.source_name||e.source_key, tgt=e.target_name||e.target_key;
+        const text=e.action==='merge'?`Merged “${esc(src)}” into “${esc(tgt)}”`:`Kept “${esc(src)}” and “${esc(tgt)}” separate`;
         const state=undone.has(e.id)?'<span class="tag">Undone</span>':`<button class="mini-btn" type="button" data-undo="${e.id}">Undo</button>`;
         return `<article class="match"><div class="match-top"><div><strong>${text}</strong><small>Decision ${num(e.id)}</small></div></div><div class="match-foot"><span></span>${state}</div></article>`;
       });
@@ -376,6 +378,16 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
   }
   $('corrList').addEventListener('click',e=>{
     const b=e.target.closest('[data-undo]');if(b)startCorrection('undo',{event_id:Number(b.dataset.undo)});
+  });
+  // Looks up each distinct name once. Only stored provider answers are kept; nothing is linked without a stored result.
+  $('lookupArtists').addEventListener('click',async()=>{
+    const status=$('lookupStatus');
+    try{
+      status.textContent='Checking…';
+      const s=await api('/api/artist-links/lookup',{limit:25});
+      status.textContent=`${num(s.looked_up)} checked: ${num(s.linked)} linked, ${num(s.ambiguous)} ambiguous, ${num(s.no_match)} without a match${s.failed?`, ${num(s.failed)} failed`:''}`;
+      await loadArtists();
+    }catch(err){status.textContent='';report(err)}
   });
 
   // ── library views ──

@@ -120,38 +120,62 @@ class LibraryRepository:
         """
         from collections import Counter, defaultdict
         from meloshelf.domain.artists import canonical_key, is_standalone, parse_credit
+        from meloshelf.infrastructure.artist_identity_store import ArtistLinks
         with self.database.read() as connection:
             rows=connection.execute("""SELECT artist, album, COUNT(*) AS n FROM tracks
                 WHERE artist<>'' GROUP BY artist, album""").fetchall()
         known={canonical_key(artist) for artist,_,_ in rows if is_standalone(artist)}
         state=self._artist_state()
+        links=ArtistLinks(self.database).all()
         def fix(name):
             return (state.resolve(name) if state else None) or name
+        def identity(name):
+            # A strong provider link groups by MusicBrainz ID. Anything else groups by normalised spelling only.
+            key=canonical_key(name)
+            link=links.get(key)
+            if link and link['status']=='linked' and link['mb_artist_id']:
+                return 'mb:'+link['mb_artist_id'],link
+            return 'key:'+key,link
         tracks,albums,featured=Counter(),defaultdict(set),Counter()
         displays=defaultdict(Counter)
         credits=defaultdict(Counter)
-        display_of={}
+        collaborators=defaultdict(Counter)
+        link_of={}
         for artist,album,n in rows:
             credit=parse_credit(artist,known)
             primary_name=fix(credit.primary[0])
-            primary=canonical_key(primary_name)
+            primary,plink=identity(primary_name)
+            link_of.setdefault(primary,plink)
             tracks[primary]+=n
             albums[primary].add(canonical_key(album))
             displays[primary][primary_name]+=n
             credits[primary][credit.display]+=n
             for name in credit.featured:
                 name=fix(name)
-                key=canonical_key(name)
+                key,flink=identity(name)
+                link_of.setdefault(key,flink)
                 featured[key]+=n
                 displays[key].setdefault(name,0)
+                collaborators[primary][key]+=n
         keys=set(tracks)|set(featured)
+        display_of={}
         for key in keys:
-            if displays[key]:
+            link=link_of.get(key)
+            if link and link['status']=='linked' and link['mb_name']:
+                display_of[key]=link['mb_name']
+            elif displays[key]:
                 display_of[key]=max(displays[key].items(),key=lambda item:(item[1],item[0]))[0]
             else:
-                display_of[key]=key
+                display_of[key]=key.split(':',1)[1]
+        def info(k):
+            link=link_of.get(k)
+            linked=bool(link and link['status']=='linked' and link['mb_artist_id'])
+            return dict(mb_artist_id=link['mb_artist_id'] if linked else None,
+                        link_status=link['status'] if link else None)
         records=[dict(name=display_of[k],tracks=tracks[k],albums=len(albums[k]),featured_tracks=featured[k],
-                      variants=[dict(credit=c,tracks=n) for c,n in credits[k].most_common()]) for k in keys
+                      variants=[dict(credit=c,tracks=n) for c,n in credits[k].most_common()],
+                      collaborators=[display_of[f] for f,_ in collaborators[k].most_common(10) if f in display_of and f!=k],
+                      **info(k)) for k in keys
                  if not query or query.casefold() in display_of[k].casefold()]
         records.sort(key=lambda r:(-r['tracks'],-r['featured_tracks'],r['name'].casefold()))
         return records[offset:offset+min(300,max(1,limit))], len(records)

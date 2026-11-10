@@ -207,9 +207,27 @@ def _create_artist_corrections(connection: sqlite3.Connection) -> None:
         )""")
 
 
+def _create_artist_links_and_names(connection: sqlite3.Connection) -> None:
+    # Provider links to MusicBrainz artist IDs, kept apart from user decisions. Reversible: drop the table and
+    # the column (SQLite 3.35+) returns the library to schema 9 with no tag or decision lost.
+    connection.execute("""
+        CREATE TABLE artist_links (
+            credit_key TEXT PRIMARY KEY,
+            credit TEXT NOT NULL,
+            mb_artist_id TEXT,
+            mb_name TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL CHECK (status IN ('linked','ambiguous','no_match')),
+            provenance TEXT NOT NULL DEFAULT 'musicbrainz',
+            reason TEXT NOT NULL DEFAULT '',
+            looked_up_at REAL NOT NULL
+        )""")
+    # The display name of each side of a decision, so saved decisions keep the original spelling.
+    connection.execute("ALTER TABLE artist_corrections ADD COLUMN source_name TEXT NOT NULL DEFAULT ''")
+
+
 MIGRATIONS = (_create_tables, _create_job_tables, _add_decision_state, _create_artwork, _create_human_labels,
               _create_metadata_decisions, _create_correction_events, _create_fallback_results,
-              _create_artist_corrections)
+              _create_artist_corrections, _create_artist_links_and_names)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 
