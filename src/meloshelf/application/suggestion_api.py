@@ -3,7 +3,8 @@ from meloshelf.infrastructure.artist_suggestions import SuggestionDecisions, Sug
 
 
 def list_open(database) -> dict:
-    return {'suggestions': SuggestionDecisions(database).open_suggestions()}
+    decisions = SuggestionDecisions(database)
+    return {'suggestions': decisions.open_suggestions(), 'decisions': decisions.events()}
 
 
 def decide(database, payload: dict) -> tuple[int, dict]:

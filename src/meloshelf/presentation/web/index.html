@@ -168,7 +168,7 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
 <div class="tb"><input type="search" id="qArtists" placeholder="Search artists" aria-label="Search artists"></div>
 <p class="cnt" id="cA"></p><div class="ar" id="lA"></div>
 <div class="pager"><span class="cnt" id="pgArtists"></span><div><button type="button" class="mini-btn" data-page="artists" data-step="-1">← Previous</button><button type="button" class="mini-btn" data-page="artists" data-step="1">Next →</button></div></div>
-<div class="sec"><div><h2>Artist cleanup</h2><span class="m" id="cleanupCount"></span></div><p class="m" style="margin-bottom:14px">Spellings and collaborations that MeloShelf grouped under one artist. Your original tags are never rewritten.</p><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><button class="mini-btn" type="button" id="lookupArtists">Check MusicBrainz artist IDs</button><span class="m" id="lookupStatus" aria-live="polite" style="font-size:13px"></span></div><div class="card" id="enrichPanel" style="margin-bottom:12px"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><strong>Automatic artist enrichment</strong><button class="mini-btn" type="button" id="enrichStart">Start (up to 500 names)</button><button class="mini-btn" type="button" id="enrichPause" disabled>Pause</button><button class="mini-btn" type="button" id="enrichResume" disabled>Resume</button><button class="mini-btn" type="button" id="enrichCancel" disabled>Cancel</button></div><p class="m" id="enrichStatus" aria-live="polite" style="font-size:13px;margin:8px 0 0">No enrichment job yet. Names are looked up one at a time with the public MusicBrainz contact; each result is stored and reviewable.</p></div><div id="artistConfirm" aria-live="polite"></div><div id="cleanupList" class="match-list"></div></div><div class="sec"><div><h2>Saved decisions</h2></div><p class="m" style="margin-bottom:14px">Merges and keep-separate decisions. Each can be undone; undoing leaves the record in place.</p><div id="corrList" class="match-list"></div></div></section>
+<div class="sec"><div><h2>Artist cleanup</h2><span class="m" id="cleanupCount"></span></div><p class="m" style="margin-bottom:14px">Spellings and collaborations that MeloShelf grouped under one artist. Your original tags are never rewritten.</p><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><button class="mini-btn" type="button" id="lookupArtists">Check MusicBrainz artist IDs</button><span class="m" id="lookupStatus" aria-live="polite" style="font-size:13px"></span></div><div class="card" id="enrichPanel" style="margin-bottom:12px"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><strong>Automatic artist enrichment</strong><button class="mini-btn" type="button" id="enrichStart">Start (up to 500 names)</button><button class="mini-btn" type="button" id="enrichPause" disabled>Pause</button><button class="mini-btn" type="button" id="enrichResume" disabled>Resume</button><button class="mini-btn" type="button" id="enrichCancel" disabled>Cancel</button></div><p class="m" id="enrichStatus" aria-live="polite" style="font-size:13px;margin:8px 0 0">No enrichment job yet. Names are looked up one at a time with the public MusicBrainz contact; each result is stored and reviewable.</p></div><div id="artistConfirm" aria-live="polite"></div><div id="cleanupList" class="match-list"></div></div><div class="sec"><div><h2>Identity suggestions</h2><span class="m" id="suggestCount"></span></div><p class="m" style="margin-bottom:10px">MusicBrainz artist IDs that MeloShelf cannot confirm by name alone. Accept one of the offered artists, reject it, or review it later. Your choice is stored apart from the provider's evidence, and undo reverses the last one.</p><div style="display:flex;gap:8px;margin-bottom:10px"><button class="mini-btn" type="button" id="suggestUndo" disabled>Undo last suggestion decision</button></div><div id="suggestList" class="match-list"></div></div><div class="sec"><div><h2>Saved decisions</h2></div><p class="m" style="margin-bottom:14px">Merges and keep-separate decisions. Each can be undone; undoing leaves the record in place.</p><div id="corrList" class="match-list"></div></div></section>
 
 <section data-v="albums"><div class="eyebrow">YOUR COLLECTION</div><h1>Albums</h1><p class="intro m">Every album named in your tags. Editions are not verified yet.</p>
 <div class="tb"><input type="search" id="qAlbums" placeholder="Search albums or artists" aria-label="Search albums"><select id="sAlbums" aria-label="Sort albums"><option value="tracks">Most tracks</option><option value="title">Title A to Z</option><option value="artist">Artist</option><option value="year">Year, newest</option></select></div>
@@ -379,6 +379,47 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
   $('corrList').addEventListener('click',e=>{
     const b=e.target.closest('[data-undo]');if(b)startCorrection('undo',{event_id:Number(b.dataset.undo)});
   });
+  // ── identity suggestions: every choice is a human decision, sent to the server and validated there ──
+  let lastSuggestionEvent=null;
+  const SUGGEST_LABEL={ambiguous:'Ambiguous: several artist IDs share this name',suggested:'Suggested: a weaker match, not confirmed'};
+  async function loadSuggestions(){
+    try{
+      const data=await api('/api/artist-suggestions');
+      const undone=new Set(data.decisions.filter(d=>d.action==='undo').map(d=>d.ref));
+      const standing=data.decisions.filter(d=>d.action!=='undo'&&!undone.has(d.id));
+      lastSuggestionEvent=standing.length?standing[standing.length-1].id:null;
+      $('suggestUndo').disabled=!lastSuggestionEvent;
+      $('suggestCount').textContent=data.suggestions.length?`${num(data.suggestions.length)} open`:'';
+      $('suggestList').innerHTML=data.suggestions.map(s=>{
+        const offered=(s.candidates||[]).map(c=>`<li><button class="mini-btn" type="button" data-decide="accept" data-credit="${esc(s.credit)}" data-mb="${esc(c.mb_artist_id)}">Accept “${esc(c.name)}”</button> <small class="m">${esc(c.mb_artist_id)} · score ${num(c.score)}${c.aliases&&c.aliases.length?' · aliases: '+esc(c.aliases.slice(0,4).join(', ')):''}${c.disambiguation?' · '+esc(c.disambiguation):''}</small></li>`).join('');
+        const recs=(s.recordings||[]).map(r=>`<li>${esc(r.title)} <small class="m">${esc(r.album)}</small></li>`).join('');
+        const evidence=(s.evidence||[]).map(e=>`<li>${esc(e)}</li>`).join('');
+        return `<article class="match" data-credit="${esc(s.credit)}"><div class="match-top"><div><strong>${esc(s.credit)}</strong><small>${esc(SUGGEST_LABEL[s.status]||s.status)} · ${num(s.tracks)} affected track${s.tracks===1?'':'s'}${s.review_later?' · marked for later review':''}</small></div></div>
+          <p class="m" style="font-size:13px">Reason: ${esc(s.reason)}</p>
+          <ul class="setup">${offered}</ul>
+          <details><summary>Evidence and affected recordings</summary><ul class="m" style="font-size:13px">${evidence}</ul><ul style="font-size:13px">${recs}</ul></details>
+          <div class="match-foot"><span></span><span style="display:flex;gap:6px;flex-wrap:wrap"><button class="mini-btn" type="button" data-decide="review" data-credit="${esc(s.credit)}">Review later</button><button class="mini-btn" type="button" data-decide="reject" data-credit="${esc(s.credit)}" data-mb="${esc((s.candidates||[])[0]?.mb_artist_id||'')}">Reject</button></span></div></article>`;
+      }).join('')||empty('♪','No open suggestions','Every artist that the provider could not confirm has been decided.');
+    }catch(err){report(err)}
+  }
+  $('suggestList').addEventListener('click',async e=>{
+    const b=e.target.closest('[data-decide]');if(!b)return;
+    try{
+      const body={action:b.dataset.decide,credit:b.dataset.credit};
+      if(b.dataset.mb)body.mb_artist_id=b.dataset.mb;
+      await api('/api/artist-suggestions/decide',body);
+      toast('Saved. Undo is available below the suggestions.');
+      await Promise.all([loadSuggestions(),loadArtists()]);
+    }catch(err){report(err)}
+  });
+  $('suggestUndo').addEventListener('click',async()=>{
+    if(!lastSuggestionEvent)return;
+    try{
+      await api('/api/artist-suggestions/decide',{action:'undo',event_id:lastSuggestionEvent});
+      toast('Last suggestion decision undone.');
+      await Promise.all([loadSuggestions(),loadArtists()]);
+    }catch(err){report(err)}
+  });
   // Enrichment job: one name at a time, bounded, resumable. The page only shows state; the server runs the job.
   let enrichTimer=null,lastEnrichStatus=null;
   const ENRICH_LABEL={queued:'Queued',running:'Running',paused:'Paused',interrupted:'Interrupted by a restart: resume to continue',cancelled:'Cancelled',done:'Finished',none:'No enrichment job yet'};
@@ -439,7 +480,7 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
     try{
       const data=await api(`/api/artist-identities?limit=${v.limit}&offset=${v.offset}&q=${encodeURIComponent(v.q)}`);
       $('lA').innerHTML=data.artists.map(artistCard).join('')||empty('♪',v.q?'No artist matches':'No artists yet',v.q?'Try another search.':'Scan a folder to see the artists named in your files.');
-      $('cA').textContent=`${num(data.total)} artist${data.total===1?'':'s'}`;pager('artists',data.total,data.artists.length);loadCleanup();loadCorrections();refreshEnrich();
+      $('cA').textContent=`${num(data.total)} artist${data.total===1?'':'s'}`;pager('artists',data.total,data.artists.length);loadCleanup();loadCorrections();loadSuggestions();refreshEnrich();
     }catch(err){report(err)}
   }
   async function loadAlbums(){
