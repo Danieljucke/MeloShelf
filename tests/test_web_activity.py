@@ -267,7 +267,7 @@ def test_review_card_labels_automatic_approvals_and_hides_redundant_accept():
     assert "recording_status" in card
     accept = card[card.index('data-review="accepted"') - 200:card.index('data-review="accepted"') + 40]
     assert "NEEDS_REVIEW" in accept, 'Accept must only appear for recordings still awaiting a decision'
-    assert 'MeloShelf ${bestScore}/100' in card, 'the automatic badge shows the MeloShelf score'
+    assert 'MeloShelf {n}/100' in card and 'bestScore' in card, 'the automatic badge shows the MeloShelf score'
 
 
 def test_settings_screen_has_working_controls_for_every_automation_option():
@@ -319,7 +319,7 @@ def test_a_completed_scan_card_does_not_present_its_old_total_as_the_library_siz
     from pathlib import Path
     page = (Path(__file__).parents[1] / 'src' / 'meloshelf' / 'presentation' / 'web' / 'index.html').read_text(encoding='utf-8')
     assert "The library now holds" in page
-    assert "fact('Files in this scan'" in page
+    assert "fact(T('m.files-in-scan','Files in this scan')" in page
     assert "fact('Discovered'" not in page
 
 

@@ -31,7 +31,8 @@ def test_each_catalog_has_exactly_the_english_keys(lang):
 def test_no_value_is_blank_or_markup(lang):
     for key, value in catalog(lang).items():
         assert isinstance(value, str) and value.strip(), f'{lang}:{key} is blank'
-        assert '<' not in value and '>' not in value, f'{lang}:{key} contains markup'
+        bare = value.replace('<b>', '').replace('</b>', '')   # the folder messages may emphasise a path
+        assert '<' not in bare and '>' not in bare, f'{lang}:{key} contains markup'
 
 
 @pytest.mark.parametrize('lang', LANGUAGES)
@@ -113,7 +114,8 @@ def test_every_catalog_key_is_used_by_the_page_or_its_script():
     for spec in tagged.attrs:
         used |= {pair.split(':')[1] for pair in spec.split(';')}
     script = PAGE.split('<script id="meloshelf-app">', 1)[1]
-    used |= {key for key in ENGLISH if f"'{key}'" in script}
+    # a plural pair (key.one / key.other) is used through its base key in TN(...)
+    used |= {key for key in ENGLISH if f"'{key}'" in script or (key.endswith(('.one', '.other')) and f"'{key.rsplit('.', 1)[0]}'" in script)}
     assert set(ENGLISH) - used == set(), sorted(set(ENGLISH) - used)
 
 
