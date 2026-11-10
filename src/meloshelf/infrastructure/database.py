@@ -225,9 +225,28 @@ def _create_artist_links_and_names(connection: sqlite3.Connection) -> None:
     connection.execute("ALTER TABLE artist_corrections ADD COLUMN source_name TEXT NOT NULL DEFAULT ''")
 
 
+def _widen_artist_link_statuses(connection: sqlite3.Connection) -> None:
+    # Adds 'suggested' and 'conflict' to the status rule. SQLite cannot alter a CHECK, so the table is rebuilt;
+    # every row is copied unchanged. Reversible by copying back into the narrower table while no new status exists.
+    connection.execute('ALTER TABLE artist_links RENAME TO artist_links_before_11')
+    connection.execute("""
+        CREATE TABLE artist_links (
+            credit_key TEXT PRIMARY KEY,
+            credit TEXT NOT NULL,
+            mb_artist_id TEXT,
+            mb_name TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL CHECK (status IN ('linked','suggested','ambiguous','no_match','conflict')),
+            provenance TEXT NOT NULL DEFAULT 'musicbrainz',
+            reason TEXT NOT NULL DEFAULT '',
+            looked_up_at REAL NOT NULL
+        )""")
+    connection.execute('INSERT INTO artist_links SELECT * FROM artist_links_before_11')
+    connection.execute('DROP TABLE artist_links_before_11')
+
+
 MIGRATIONS = (_create_tables, _create_job_tables, _add_decision_state, _create_artwork, _create_human_labels,
               _create_metadata_decisions, _create_correction_events, _create_fallback_results,
-              _create_artist_corrections, _create_artist_links_and_names)
+              _create_artist_corrections, _create_artist_links_and_names, _widen_artist_link_statuses)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 

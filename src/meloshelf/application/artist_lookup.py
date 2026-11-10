@@ -11,6 +11,9 @@ from meloshelf.infrastructure.artist_identity_store import ArtistLinks
 from meloshelf.infrastructure.music_api import APIError
 
 
+BATCH = 100
+
+
 def distinct_names(database) -> list[str]:
     """Primary and featured names, one display form per normalised key, in library order."""
     with database.read() as db:
@@ -36,11 +39,13 @@ class ArtistLookup:
 
     def run(self, limit: int | None = None) -> dict:
         links = ArtistLinks(self.database)
-        summary = {'looked_up': 0, 'linked': 0, 'ambiguous': 0, 'no_match': 0, 'failed': 0, 'skipped': 0}
+        stored = links.all()  # read once; each answer is written in batches so progress survives an interruption
+        summary = {'looked_up': 0, 'linked': 0, 'suggested': 0, 'ambiguous': 0, 'no_match': 0, 'failed': 0, 'skipped': 0}
+        pending = []
         for name in distinct_names(self.database):
             if limit is not None and summary['looked_up'] >= limit:
                 break
-            if not self.force and links.get(name) is not None:
+            if not self.force and canonical_key(name) in stored:
                 summary['skipped'] += 1
                 continue
             try:
@@ -52,7 +57,12 @@ class ArtistLookup:
                                           aliases=tuple(h.get('aliases') or ()),
                                           disambiguation=h.get('disambiguation') or '') for h in hits]
             decision = decide_link(name, candidates)
-            links.record(name, decision, looked_up_at=self.clock())
+            pending.append((name, decision))
             summary['looked_up'] += 1
             summary[decision.status] += 1
+            if len(pending) >= BATCH:
+                links.record_many(pending, looked_up_at=self.clock())
+                pending = []
+        if pending:
+            links.record_many(pending, looked_up_at=self.clock())
         return summary

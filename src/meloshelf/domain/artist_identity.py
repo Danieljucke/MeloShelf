@@ -1,15 +1,21 @@
 """Linking a credit to a MusicBrainz artist ID. Pure rules.
 
-A credit links only when a candidate with a strong score has the same normalised name, or lists the same
-normalised name as an alias, and every such candidate carries the same artist ID. Similar names never link.
-Two distinct IDs are never chosen from name evidence: that is reported as ambiguous and left for a person.
+Candidates are considered only when their normalised primary name or one of their aliases equals the credit's
+normalised name and the score is at least SUGGEST_SCORE. Then:
+
+* two or more distinct artist IDs among those candidates -> ambiguous; no link, a person must choose;
+* a primary-name match scoring at least AUTO_SCORE, with no competing ID -> linked automatically;
+* any other single-ID match (an alias, or a lower score) -> suggested; stored for review, never grouped on.
+
+Similar names never link, and distinct IDs are never merged because their names are alike.
 """
 from dataclasses import dataclass, field
 
 from meloshelf.domain.artists import canonical_key
 
-STRONG_SCORE = 90
-LINKED, AMBIGUOUS, NO_MATCH = 'linked', 'ambiguous', 'no_match'
+SUGGEST_SCORE = 80
+AUTO_SCORE = 95
+LINKED, SUGGESTED, AMBIGUOUS, NO_MATCH = 'linked', 'suggested', 'ambiguous', 'no_match'
 PROVENANCE = 'musicbrainz'
 
 
@@ -36,19 +42,24 @@ def decide_link(credit: str, candidates) -> LinkDecision:
     key = canonical_key(credit)
     if not key:
         return LinkDecision(NO_MATCH, reason='the credit is empty')
-    matches = []
+    primary, alias = [], []
     for candidate in candidates:
-        if candidate.score < STRONG_SCORE:
+        if candidate.score < SUGGEST_SCORE:
             continue
         if canonical_key(candidate.name) == key:
-            matches.append((candidate, 'name matches'))
-        elif any(canonical_key(alias) == key for alias in candidate.aliases):
-            matches.append((candidate, 'alias matches'))
+            primary.append(candidate)
+        elif any(canonical_key(a) == key for a in candidate.aliases):
+            alias.append(candidate)
+    matches = primary + alias
     if not matches:
-        return LinkDecision(NO_MATCH, reason='no strong candidate has this name or alias')
-    ids = {candidate.mb_id for candidate, _ in matches}
+        return LinkDecision(NO_MATCH, reason='no candidate has this name or alias with a usable score')
+    ids = {c.mb_id for c in matches}
     if len(ids) > 1:
         return LinkDecision(AMBIGUOUS, reason=f'{len(ids)} different artists share this name; a person must choose',
                             matched=tuple(sorted(ids)))
-    chosen, how = matches[0]
-    return LinkDecision(LINKED, mb_id=chosen.mb_id, name=chosen.name, reason=how)
+    best = max(primary, key=lambda c: c.score) if primary else None
+    if best is not None and best.score >= AUTO_SCORE:
+        return LinkDecision(LINKED, mb_id=best.mb_id, name=best.name, reason='name matches')
+    chosen = best or max(alias, key=lambda c: c.score)
+    how = 'name matches at a score below the automatic threshold' if best is not None else 'alias matches'
+    return LinkDecision(SUGGESTED, mb_id=chosen.mb_id, name=chosen.name, reason=how)

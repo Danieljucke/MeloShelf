@@ -52,10 +52,20 @@ def test_a_weak_score_does_not_link_even_on_an_exact_name():
     assert decision.status == 'no_match'
 
 
-def test_an_alias_match_links_to_the_candidate_that_owns_the_alias():
+def test_an_alias_match_is_only_a_suggestion_for_review_and_never_an_automatic_link():
     decision = decide_link('Tauren W.', [cand('mb-tw', 'Tauren Wells', aliases=('Tauren W.',))])
-    assert decision.status == 'linked' and decision.mb_id == 'mb-tw'
+    assert decision.status == 'suggested' and decision.mb_id == 'mb-tw'
     assert 'alias' in decision.reason
+
+
+def test_a_primary_name_below_the_automatic_threshold_is_only_a_suggestion():
+    decision = decide_link('Bobby Prince', [cand('mb-bp', 'Bobby Prince', score=92)])
+    assert decision.status == 'suggested' and decision.mb_id == 'mb-bp'
+
+
+def test_a_name_that_ties_with_another_strong_candidate_is_not_automatic_either():
+    decision = decide_link('Queen', [cand('mb-q', 'Queen', score=100), cand('mb-x', 'Queen', score=88)])
+    assert decision.status == 'ambiguous'
 
 
 def test_capitalisation_and_accent_variants_of_an_exact_name_link_to_the_same_id():
@@ -99,11 +109,31 @@ def test_an_ambiguous_result_is_stored_without_an_id_so_it_is_not_retried_blindl
     assert stored['status'] == 'ambiguous' and stored['mb_artist_id'] is None
 
 
-def test_a_later_lookup_replaces_the_provider_result_for_the_same_credit(db):
+def test_a_provider_that_later_names_a_different_id_is_a_conflict_not_a_silent_switch(db):
     links = ArtistLinks(db)
     links.record('Adele', decide_link('Adele', [cand('mb-old', 'Adele')]), looked_up_at=1.0)
     links.record('Adele', decide_link('Adele', [cand('mb-new', 'Adele')]), looked_up_at=2.0)
-    assert links.get('Adele')['mb_artist_id'] == 'mb-new'
+    stored = links.get('Adele')
+    assert stored['status'] == 'conflict'
+    assert stored['mb_artist_id'] == 'mb-old', 'the stored link is kept until a person decides'
+    assert 'mb-new' in stored['reason']
+
+
+def test_the_same_id_again_refreshes_the_stored_link(db):
+    links = ArtistLinks(db)
+    links.record('Adele', decide_link('Adele', [cand('mb-a', 'Adele')]), looked_up_at=1.0)
+    links.record('Adele', decide_link('Adele', [cand('mb-a', 'Adele')]), looked_up_at=2.0)
+    stored = links.get('Adele')
+    assert stored['status'] == 'linked' and stored['looked_up_at'] == 2.0
+
+
+def test_a_suggestion_is_stored_and_does_not_group_artists(db):
+    seed(db, [('/a.mp3', 'Tauren W.', 'B')])
+    ArtistLinks(db).record('Tauren W.', decide_link('Tauren W.', [cand('mb-tw', 'Tauren Wells', aliases=('Tauren W.',))]),
+                           looked_up_at=1.0)
+    artists, _ = LibraryRepository(db).artist_identities(limit=60)
+    assert artists[0]['name'] == 'Tauren W.'
+    assert artists[0]['mb_artist_id'] is None and artists[0]['link_status'] == 'suggested'
 
 
 # ── lookup: calls are bounded, failures are harmless ───────────────────────────
@@ -164,26 +194,27 @@ def test_linked_variants_group_under_one_identity_named_by_the_provider_and_keep
     assert {v['credit'] for v in artists[0]['variants']} == {'Tauren Wells', 'tauren WELLS'}
 
 
-def test_an_alias_credit_joins_the_identity_it_belongs_to(db):
+def test_an_alias_credit_is_a_suggestion_and_stays_out_of_the_identity_until_a_person_accepts(db):
     seed(db, [('/a.mp3', 'Tauren Wells', 'A'), ('/b.mp3', 'Tauren W.', 'B')])
     client = FakeArtistClient({'tauren wells': [artist_hit('mb-t', 'Tauren Wells', aliases=['Tauren W.'])],
                                'tauren w': [artist_hit('mb-t', 'Tauren Wells', aliases=['Tauren W.'])]})
     ArtistLookup(db, client).run()
     artists, _ = LibraryRepository(db).artist_identities(limit=60)
-    assert [a['name'] for a in artists] == ['Tauren Wells']
-    assert artists[0]['tracks'] == 2
+    assert sorted(a['name'] for a in artists) == ['Tauren W.', 'Tauren Wells']
+    suggested = next(a for a in artists if a['name'] == 'Tauren W.')
+    assert suggested['link_status'] == 'suggested' and suggested['mb_artist_id'] is None
 
 
-def test_two_distinct_ids_that_share_a_display_name_stay_separate_identities(db):
+def test_a_name_and_an_alias_of_different_ids_never_merge_by_name(db):
     seed(db, [('/a.mp3', 'Prince', 'A'), ('/b.mp3', 'The Prince', 'B')])
     ArtistLookup(db, FakeArtistClient({
         'prince': [artist_hit('mb-p1', 'Prince')],
         'the prince': [artist_hit('mb-p2', 'Prince', aliases=['The Prince'])],
     })).run()
     artists, _ = LibraryRepository(db).artist_identities(limit=60)
-    princes = [a for a in artists if a['name'] == 'Prince']
-    assert len(princes) == 2
-    assert {a['mb_artist_id'] for a in princes} == {'mb-p1', 'mb-p2'}
+    linked = [a for a in artists if a['mb_artist_id']]
+    assert [a['mb_artist_id'] for a in linked] == ['mb-p1']
+    assert len(artists) == 2, 'the alias suggestion is a separate, reviewable identity'
 
 
 def test_an_unlinked_name_is_not_merged_into_a_linked_artist_by_similarity(db):
