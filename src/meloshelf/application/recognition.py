@@ -37,7 +37,9 @@ class RecognitionReport:
 
 
 def classify_api_error(exc: APIError) -> str:
-    if exc.status in (401, 403):
+    if exc.kind in ('dns', 'tls', 'timeout', 'connection'):
+        return 'network_error'
+    if exc.status in (401, 403) or exc.kind == 'invalid_key':
         return 'provider_auth'
     if exc.status == 429:
         return 'rate_limited'

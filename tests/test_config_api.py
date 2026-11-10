@@ -98,3 +98,10 @@ def test_the_configuration_endpoints_never_accept_a_missing_origin_with_a_bad_ho
     with pytest.raises(urllib.error.HTTPError) as caught:
         urllib.request.urlopen(request, timeout=5)
     assert caught.value.code == 403
+
+
+def test_configuration_names_the_process_that_answered_so_stale_pages_are_visible(server):
+    running, base = server
+    body = json.loads(call(base, 'GET', '/api/config')[1])
+    assert body['instance']['port'] == running.server_address[1]
+    assert isinstance(body['instance']['process'], int) and body['instance']['process'] > 0

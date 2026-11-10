@@ -42,14 +42,22 @@ class AppConfig:
     # ── AcoustID key ─────────────────────────────────────────────────────────
 
     def acoustid_key(self) -> tuple[str, str]:
+        key, source, _ = self.acoustid_key_detail()
+        return key, source
+
+    def acoustid_key_detail(self) -> tuple[str, str, bool]:
+        """(key, source, store_error). store_error means a saved key could not be read from the secure store."""
+        store_error = False
         try:
             stored = self.secrets.get(ACOUSTID_KEY_NAME)
         except SecretStoreError:
-            stored = None
+            stored, store_error = None, True
         if stored:
-            return stored, 'secure store'
+            return stored, 'secure store', False
         from_env = (self.env.get(ACOUSTID_ENV) or '').strip()
-        return (from_env, 'environment') if from_env else ('', 'none')
+        if from_env:
+            return from_env, 'environment', store_error
+        return '', 'none', store_error
 
     def set_acoustid_key(self, value: str) -> None:
         cleaned = (value or '').strip()

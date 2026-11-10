@@ -4,9 +4,11 @@ from dataclasses import dataclass
 import json
 import random
 import re
+import socket
+import ssl
 import time
 from threading import Lock
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
@@ -14,14 +16,24 @@ RETRYABLE_STATUS = frozenset({408, 429, 500, 502, 503, 504})
 
 
 class APIError(RuntimeError):
-    """A provider request failed. ``retryable`` tells transient from permanent failures."""
+    """A provider request failed. ``retryable`` tells transient from permanent failures.
+
+    ``kind`` names the cause (dns, tls, timeout, connection, rate_limited, provider_error,
+    invalid_key, request_rejected, malformed, http_rejected). ``provider_code`` and
+    ``provider_message`` carry AcoustID's own error, already scrubbed of the client key.
+    """
 
     def __init__(self, message: str, *, retryable: bool = False, status: int | None = None,
-                 retry_after: float | None = None):
+                 retry_after: float | None = None, kind: str = '', provider_code: int | None = None,
+                 provider_message: str = '', payload=None):
         super().__init__(message)
         self.retryable = retryable
         self.status = status
         self.retry_after = retry_after
+        self.kind = kind
+        self.provider_code = provider_code
+        self.provider_message = provider_message
+        self.payload = payload
 
 
 class OperationCancelled(Exception):
@@ -128,16 +140,47 @@ def _parse_retry_after(value) -> float | None:
     return seconds if seconds >= 0 else None
 
 
+def _network_kind(exc: BaseException) -> str:
+    """Name the cause of a transport failure without echoing the request."""
+    reason = exc.reason if isinstance(exc, URLError) and isinstance(exc.reason, BaseException) else exc
+    if isinstance(reason, socket.gaierror):
+        return 'dns'
+    if isinstance(reason, (ssl.SSLError, ssl.CertificateError)):
+        return 'tls'
+    if isinstance(reason, (socket.timeout, TimeoutError)):
+        return 'timeout'
+    return 'connection'
+
+
+def _decode_error_body(exc: HTTPError):
+    try:
+        body = exc.read(3_000_001)
+        return json.loads(body.decode('utf-8'))
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
 def _request_json(url, *, data=None, headers=None, timeout=15):
     req = Request(url, data=data, headers=headers or {}, method='POST' if data is not None else 'GET')
     try:
         with urlopen(req, timeout=timeout) as response:
             raw = response.read(3_000_001)
     except HTTPError as exc:
+        # AcoustID answers rejected requests with HTTP 400 and a JSON error body; keep that body.
+        payload = _decode_error_body(exc)
+        retry_after = _parse_retry_after(exc.headers.get('Retry-After')) if exc.headers else None
+        if exc.code == 429:
+            kind = 'rate_limited'
+        elif exc.code in RETRYABLE_STATUS:
+            kind = 'provider_error'
+        else:
+            kind = 'http_rejected'
         raise APIError(f'Provider answered HTTP {exc.code}', retryable=exc.code in RETRYABLE_STATUS,
-                       status=exc.code, retry_after=_parse_retry_after(exc.headers.get('Retry-After'))) from exc
-    except OSError as exc:  # URLError, timeouts, resets, DNS failures
-        raise APIError(f'Network error: {type(exc).__name__}: {exc}', retryable=True) from exc
+                       status=exc.code, retry_after=retry_after, kind=kind, payload=payload) from exc
+    except OSError as exc:  # URLError, timeouts, resets, DNS and certificate failures
+        kind = _network_kind(exc)
+        raise APIError(f'Network error ({kind}): {type(exc).__name__}', retryable=kind in ('timeout', 'connection'),
+                       kind=kind) from exc
     if len(raw) > 3_000_000:
         raise APIError('API response too large')
     try:
@@ -166,8 +209,29 @@ class _ProviderClient:
 
 class AcoustIDClient(_ProviderClient):
     ENDPOINT = 'https://api.acoustid.org/v2/lookup'
-    AUTH_ERROR_CODES = frozenset({4, 5, 6})  # invalid API key / user key / client version
+    # Documented by AcoustID: code 4 is "invalid API key" (verified against the live service).
+    # Other codes are not classified as authentication errors until they are verified.
+    INVALID_KEY_CODE = 4
+    # Code 2 (missing parameter) and 3 (invalid fingerprint) mean MeloShelf sent a bad request.
+    REQUEST_CODES = frozenset({2, 3})
     provider = 'acoustid'
+
+    def _scrub(self, text) -> str:
+        """Provider text can never carry the client key back to the user, a log or the browser."""
+        return str(text or '').replace(self.client_key, '[key]')
+
+    def _error_from_payload(self, payload, status=None) -> APIError:
+        error = payload.get('error') if isinstance(payload, dict) and isinstance(payload.get('error'), dict) else {}
+        code = error.get('code') if isinstance(error.get('code'), int) else None
+        message = self._scrub(error.get('message', ''))[:200]
+        if code == self.INVALID_KEY_CODE:
+            return APIError(f'AcoustID rejected the key (code {code}).', status=401, kind='invalid_key',
+                            provider_code=code, provider_message=message, payload=payload)
+        if code in self.REQUEST_CODES:
+            return APIError(f'AcoustID rejected the request (code {code}): {message}', status=status or 400,
+                            kind='request_rejected', provider_code=code, provider_message=message, payload=payload)
+        return APIError(f'AcoustID returned an error (code {code}): {message}', status=status,
+                        kind='provider_error', provider_code=code, provider_message=message, payload=payload)
 
     def __init__(self, client_key: str, *, transport=_request_json, limiter=None, retry=None,
                  timeout: float = 20, should_cancel=None):
@@ -180,13 +244,17 @@ class AcoustIDClient(_ProviderClient):
     def lookup(self, fingerprint: str, duration: int) -> list[RecordingCandidate]:
         data = urlencode({'client':self.client_key,'fingerprint':fingerprint,'duration':duration,
                           'meta':'recordings','format':'json'}).encode('utf-8')
-        payload = self._send(self.ENDPOINT, data=data, headers={'Content-Type':'application/x-www-form-urlencoded',
-                                          'User-Agent':'MeloShelf/0.2 (local music organizer)'})
+        try:
+            payload = self._send(self.ENDPOINT, data=data, headers={'Content-Type':'application/x-www-form-urlencoded',
+                                              'User-Agent':'MeloShelf/0.2 (local music organizer)'})
+        except APIError as exc:
+            if isinstance(exc.payload, dict) and exc.payload.get('status') == 'error':
+                raise self._error_from_payload(exc.payload, status=exc.status) from exc
+            raise
+        if isinstance(payload, dict) and payload.get('status') == 'error':
+            raise self._error_from_payload(payload)
         if not isinstance(payload, dict) or payload.get('status') != 'ok' or not isinstance(payload.get('results'), list):
-            error = payload.get('error') if isinstance(payload, dict) and isinstance(payload.get('error'), dict) else {}
-            if error.get('code') in self.AUTH_ERROR_CODES:
-                raise APIError(f"AcoustID rejected the API key: {error.get('message', 'invalid key')}", status=401)
-            raise APIError(f"Invalid AcoustID response{': ' + str(error['message']) if error.get('message') else ''}")
+            raise APIError('AcoustID sent a response MeloShelf cannot read.', kind='malformed')
         candidates = {}
         for match in payload['results']:
             if not isinstance(match, dict):

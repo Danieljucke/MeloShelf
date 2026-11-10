@@ -20,7 +20,7 @@ from meloshelf.infrastructure.fingerprint import Fingerprinter
 from meloshelf.application.config import AppConfig, ConfigError, check_fpcalc
 from meloshelf.infrastructure.secrets import KeyringSecretStore, SecretStoreError
 from meloshelf.infrastructure.artwork import ArtworkCache, ArtworkError
-from meloshelf.infrastructure.music_api import AcoustIDClient, MusicBrainzClient
+from meloshelf.infrastructure.music_api import AcoustIDClient, MusicBrainzClient, APIError, RetryPolicy, _request_json
 
 log=logging.getLogger(__name__)
 
@@ -163,6 +163,7 @@ class ApiHandler(BaseHTTPRequestHandler):
               'acoustid_configured':summary['acoustid']['configured'],
               'musicbrainz_configured':summary['musicbrainz']['configured'],
               'configuration':summary,
+              'instance':{'process':os.getpid(),'port':server.server_address[1]},
               'max_identify_batch':MAX_IDENTIFY_BATCH})
         if route=='/api/stats':return handler_json(self,200,server.repo.counts())
         if route=='/api/tracks':
@@ -275,30 +276,110 @@ class ApiHandler(BaseHTTPRequestHandler):
         return handler_json(self,404,{'error':'Not found'})
 
 
-def run_connection_test(target: str, config: AppConfig) -> dict:
-    """Check one requirement with the real service. Returns a message that never contains a secret."""
-    from meloshelf.infrastructure.music_api import APIError, MusicBrainzClient as _MB, _request_json
-    if target=='fpcalc':
-        location=config.fpcalc_location()
-        if not location.path:return {'ok':False,'message':location.problem or 'fpcalc was not found.'}
-        ok=check_fpcalc(location.path)
-        return {'ok':ok,'message':'fpcalc runs.' if ok else 'fpcalc was found but did not run.'}
-    if target=='acoustid':
-        key=config.acoustid_key()[0]
-        if not key:return {'ok':False,'message':'No AcoustID key is configured.'}
-        try:AcoustIDClient(key,retry=None).lookup('AQAAAA==',10)
-        except APIError as exc:
-            if exc.status in (401,403):return {'ok':False,'message':'AcoustID rejected the key.'}
-            return {'ok':False,'message':f'AcoustID could not be reached ({type(exc).__name__}).'}
-        return {'ok':True,'message':'AcoustID accepted the key.'}
-    agent=config.musicbrainz_user_agent()[0]
-    if not agent:return {'ok':False,'message':'No MusicBrainz contact is configured.'}
+def _result(ok: bool, state: str, message: str, *, http_status=None, provider_code=None, retryable=False) -> dict:
+    """One shape for every check. Values such as keys never appear here."""
+    return {'ok': ok, 'state': state, 'message': message, 'http_status': http_status,
+            'provider_code': provider_code, 'retryable': retryable}
+
+
+def _probe_fingerprint(config: AppConfig) -> tuple[str, int]:
+    """A real Chromaprint fingerprint of a generated tone. Never reads the user's library."""
+    import math
+    import struct
+    import tempfile
+    import wave
+    location = config.fpcalc_location()
+    if not location.path:
+        raise RuntimeError(location.problem or 'fpcalc was not found')
+    rate, seconds = 44100, 12
+    frames = b''.join(struct.pack('<h', int(12000 * math.sin(2 * math.pi * 440 * i / rate)))
+                      for i in range(rate * seconds))
+    with tempfile.TemporaryDirectory(prefix='meloshelf-probe-') as folder:
+        path = Path(folder) / 'probe.wav'
+        with wave.open(str(path), 'wb') as handle:
+            handle.setnchannels(1)
+            handle.setsampwidth(2)
+            handle.setframerate(rate)
+            handle.writeframes(frames)
+        fingerprint = Fingerprinter(executable=location.path).compute(path)
+    return fingerprint.value, fingerprint.duration
+
+
+_ACOUSTID_FAILURES = {
+    'invalid_key': ('invalid_key', 'AcoustID rejected the saved key (code {code}). Replace it in Settings with the key from your AcoustID application page.'),
+    'request_rejected': ('request_rejected', "AcoustID rejected MeloShelf's test request (code {code}: {detail}). This is a request problem, not a judgement about your key."),
+    'rate_limited': ('rate_limited', 'AcoustID is limiting requests from this computer (HTTP 429). Wait a minute, then retry.'),
+    'dns': ('unreachable', 'The name api.acoustid.org could not be resolved (DNS). Check the connection, proxy or VPN settings.'),
+    'tls': ('unreachable', 'The secure connection to AcoustID failed (TLS or certificate). A security product or proxy may be intercepting it.'),
+    'timeout': ('unreachable', 'AcoustID did not answer before the timeout. Retry in a moment.'),
+    'connection': ('unreachable', 'The connection to AcoustID was refused or reset. Retry, and check the network.'),
+    'provider_error': ('provider_error', 'AcoustID had a server problem (HTTP {status}). Retry later.'),
+    'malformed': ('provider_error', 'AcoustID sent an answer MeloShelf cannot read. Retry later.'),
+}
+
+
+def _acoustid_failure(exc: APIError) -> dict:
+    state, template = _ACOUSTID_FAILURES.get(exc.kind, ('provider_rejected', 'AcoustID rejected the request (HTTP {status}).'))
+    detail = exc.provider_message or 'no detail'
+    message = template.format(code=exc.provider_code, detail=detail, status=exc.status or 'no status')
+    return _result(False, state, message, http_status=exc.status, provider_code=exc.provider_code, retryable=exc.retryable)
+
+
+def run_connection_test(target: str, config: AppConfig, *, transport=None, fingerprint=None) -> dict:
+    """Check one requirement with the real provider, using the saved settings as they are now.
+
+    ``transport`` and ``fingerprint`` exist so tests exercise this same code path offline.
+    Returned messages never contain a secret.
+    """
+    if target == 'fpcalc':
+        location = config.fpcalc_location()
+        if not location.path:
+            return _result(False, 'missing', location.problem or 'fpcalc was not found.')
+        ok = check_fpcalc(location.path)
+        return _result(ok, 'available' if ok else 'failed',
+                       'fpcalc runs.' if ok else 'fpcalc was found but did not run.')
+    if target == 'acoustid':
+        return _test_acoustid(config, transport=transport, fingerprint=fingerprint)
+    return _test_musicbrainz(config, transport=transport)
+
+
+def _test_acoustid(config: AppConfig, *, transport=None, fingerprint=None) -> dict:
+    key, _source, store_error = config.acoustid_key_detail()
+    if not key:
+        if store_error:
+            return _result(False, 'store_unavailable', 'The saved AcoustID key could not be read from the secure credential store. Unlock the store or save the key again.')
+        return _result(False, 'missing', 'No AcoustID key is saved or set in the environment.')
     try:
-        payload=_request_json('https://musicbrainz.org/ws/2/recording/?query=recording:meloshelf&limit=1&fmt=json',
-                              headers={'User-Agent':agent,'Accept':'application/json'},timeout=20)
-    except APIError as exc:return {'ok':False,'message':f'MusicBrainz could not be reached ({exc.status or type(exc).__name__}).'}
-    ok=isinstance(payload,dict) and 'recordings' in payload
-    return {'ok':ok,'message':'MusicBrainz answered.' if ok else 'MusicBrainz answered with an unexpected response.'}
+        fingerprint_value, duration = (fingerprint or (lambda: _probe_fingerprint(config)))()
+    except Exception:  # the key is not sent when no real fingerprint exists
+        return _result(False, 'fingerprint_unavailable', 'Chromaprint could not create a test fingerprint, so the key was not sent. Install Chromaprint or set its location.')
+    client = AcoustIDClient(key, transport=transport or _request_json,
+                            retry=RetryPolicy(max_attempts=2, base_delay=0.5), timeout=15)
+    try:
+        client.lookup(fingerprint_value, duration)
+    except APIError as exc:
+        return _acoustid_failure(exc)
+    except Exception as exc:  # never let a provider problem crash the page; the text may hold request data
+        return _result(False, 'unreachable', f'The AcoustID check failed unexpectedly ({type(exc).__name__}). Retry; the key was not shown.')
+    return _result(True, 'valid', 'AcoustID accepted the key and answered a real lookup.', http_status=200)
+
+
+def _test_musicbrainz(config: AppConfig, *, transport=None) -> dict:
+    agent = config.musicbrainz_user_agent()[0]
+    if not agent:
+        return _result(False, 'missing', 'No MusicBrainz contact is configured.')
+    url = 'https://musicbrainz.org/ws/2/recording/?query=recording:meloshelf&limit=1&fmt=json'
+    try:
+        payload = (transport or _request_json)(url, headers={'User-Agent': agent, 'Accept': 'application/json'}, timeout=20)
+    except APIError as exc:
+        state, message = _ACOUSTID_FAILURES.get(exc.kind, ('unreachable', 'MusicBrainz could not be reached (HTTP {status}).'))
+        text = message.format(code=exc.provider_code, detail=exc.provider_message or '', status=exc.status or 'no status')
+        return _result(False, 'unreachable' if state != 'provider_error' else state, text,
+                       http_status=exc.status, retryable=exc.retryable)
+    ok = isinstance(payload, dict) and 'recordings' in payload
+    return _result(ok, 'valid' if ok else 'unexpected',
+                   'MusicBrainz answered.' if ok else 'MusicBrainz answered with an unexpected response.',
+                   http_status=200 if ok else None)
 
 
 def create_server(*, db_path: Path | None=None, html_path: Path | None=None, port=0, **options):
