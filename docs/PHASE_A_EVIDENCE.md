@@ -116,3 +116,17 @@ network drive or external disk will be lower.
 - Real-audio identification has not been run end to end.
 - Auto-approval is not yet shown in the interface: the review cards still say "Accepted by you" for user decisions and do not display `AUTO_APPROVED` status.
 - The Artist Cleanup view, artwork, localization, QA rounds, sidebar, popovers and Lucide icons are not started.
+
+## Update: live fingerprinting, automation settings and review (this round)
+
+- **Chromaprint:** \pcalc 1.6.1\ runs. The application finds it through the \MELOSHELF_FPCALC\ setting, then PATH.
+- **Real fingerprints on a sample of the music folder (read-only):** 40 files sampled; 39 fingerprinted, 1 rejected by fpcalc as undecodable (a real technical failure). Fingerprints were identical on repeated runs (39/39). fpcalc's duration matched the container duration within 0 s for all 39. Median fpcalc time 0.21 s per file. Audio files were unchanged afterwards.
+- **Live AcoustID and MusicBrainz lookups in this round:** BLOCKED. No AcoustID key or MusicBrainz contact is set in this environment. A previous run stored 100 real AcoustID lookups and 34 MusicBrainz records in the database copy; those are real provider responses, but their accuracy has not been established.
+- **Accuracy of those stored results:** only one file has usable tags, so tag agreement cannot measure accuracy. Against filename text (an independent but weak proxy), 27 of 31 proposals contain both the candidate's title and artist in the filename. The user had accepted 29 of the 32 candidate proposals. Neither is ground truth.
+- **Automatic approval policy:** strict approval now needs a matching title, or a matching artist together with a matching length. A length alone, or an artist alone, no longer auto-approves. This changed the policy after the first run exposed the issue.
+- **Settings:** GET/POST /api/settings with validation, persistence and controlled reevaluation. Verified by clicks: threshold changed to 90 and saved ("100 results recalculated; your decisions were kept"), then restored to 80.
+- **Review UI, verified by clicks on the mocked-provider server:** automatic approval shows "Auto-approved · MeloShelf 99/100" with Reject as the override; Reject shows "Rejected by you" with Reconsider; Reconsider restores the automatic decision; Accept shows "Approved by you" and removes the Accept button.
+- **Bugs found and fixed during browser testing:** a stored automatic status ignored a later user rejection; a card read a variable before its declaration (broke Needs-review cards); a stale page offset showed an empty page.
+- **Not done:** light-theme and keyboard-only passes of the new controls; manual merge and split (shown disabled); artist photos, artwork, localization, QA rounds and the safety-layout work.
+
+
