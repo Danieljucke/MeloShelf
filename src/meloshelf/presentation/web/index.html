@@ -396,6 +396,7 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
         const evidence=(s.evidence||[]).map(e=>`<li>${esc(e)}</li>`).join('');
         return `<article class="match" data-credit="${esc(s.credit)}"><div class="match-top"><div><strong>${esc(s.credit)}</strong><small>${esc(SUGGEST_LABEL[s.status]||s.status)} · ${num(s.tracks)} affected track${s.tracks===1?'':'s'}${s.review_later?' · marked for later review':''}</small></div></div>
           <p class="m" style="font-size:13px">Reason: ${esc(s.reason)}</p>
+          <fieldset style="border:0;padding:0;margin:6px 0;font-size:13px"><legend class="m" style="font-size:13px">Albums this choice covers (tick the ones that are this artist; nothing else changes)</legend>${(s.undecided_albums||[]).map(a=>`<label style="margin-right:12px;display:inline-block"><input type="checkbox" class="album-pick" value="${esc(a)}"> ${esc(a)}</label>`).join('')}</fieldset>
           <ul class="setup">${offered}</ul>
           <details><summary>Evidence and affected recordings</summary><ul class="m" style="font-size:13px">${evidence}</ul><ul style="font-size:13px">${recs}</ul></details>
           <div class="match-foot"><span></span><span style="display:flex;gap:6px;flex-wrap:wrap"><button class="mini-btn" type="button" data-decide="review" data-credit="${esc(s.credit)}">Review later</button><button class="mini-btn" type="button" data-decide="reject" data-credit="${esc(s.credit)}" data-mb="${esc((s.candidates||[])[0]?.mb_artist_id||'')}">Reject</button></span></div></article>`;
@@ -406,6 +407,12 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
     const b=e.target.closest('[data-decide]');if(!b)return;
     try{
       const body={action:b.dataset.decide,credit:b.dataset.credit};
+      if(b.dataset.decide!=='review'){
+        // Only the albums the person ticked are covered. Nothing is decided for albums left unticked.
+        const picks=[...b.closest('article').querySelectorAll('.album-pick:checked')].map(i=>i.value);
+        if(!picks.length){toast('Tick the albums this choice applies to first.');return}
+        body.albums=picks;
+      }
       if(b.dataset.mb)body.mb_artist_id=b.dataset.mb;
       await api('/api/artist-suggestions/decide',body);
       toast('Saved. Undo is available below the suggestions.');

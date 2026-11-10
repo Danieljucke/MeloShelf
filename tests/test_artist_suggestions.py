@@ -24,6 +24,7 @@ from meloshelf.infrastructure.repository import LibraryRepository
 from meloshelf.infrastructure.secrets import MemorySecretStore
 from test_qa_api import request
 
+PRINCE_ALBUMS = ['Purple Rain', 'Sign o the Times']
 PRINCE_CANDIDATES = (ArtistCandidate('mb-p1', 'Prince', 100), ArtistCandidate('mb-p2', 'Prince', 100))
 
 
@@ -81,16 +82,17 @@ def test_accept_requires_a_candidate_that_the_provider_actually_returned(db):
 
 def test_accept_is_stored_as_a_human_decision_and_the_provider_row_is_untouched(db):
     decisions = SuggestionDecisions(db)
-    decisions.decide('Prince', 'accept', mb_artist_id='mb-p2')
+    decisions.decide('Prince', 'accept', mb_artist_id='mb-p2', albums=PRINCE_ALBUMS)
     assert ambiguous_row(db)['status'] == 'ambiguous' and ambiguous_row(db)['mb_artist_id'] is None
-    assert decisions.effective('Prince') == ('accepted', 'mb-p2')
+    assert decisions.effective('Prince', 'Purple Rain') == ('accepted', 'mb-p2')
+    assert decisions.effective('Prince') == (None, None), 'without an album, the scoped decision does not apply'
 
 
 def test_undo_reverses_the_last_decision_and_is_itself_recorded(db):
     decisions = SuggestionDecisions(db)
-    event = decisions.decide('Prince', 'accept', mb_artist_id='mb-p2')
+    event = decisions.decide('Prince', 'accept', mb_artist_id='mb-p2', albums=PRINCE_ALBUMS)
     decisions.undo(event)
-    assert decisions.effective('Prince') == (None, None)
+    assert decisions.effective('Prince', 'Purple Rain') == (None, None)
     assert [e['action'] for e in decisions.events()] == ['accept', 'undo']
 
 
@@ -98,12 +100,13 @@ def test_a_decision_survives_reopening_the_database(tmp_path):
     path = tmp_path / 'keep.sqlite3'
     first = Database(path)
     first.initialize()
-    LibraryRepository(first).save_many([Track('/a.mp3', 1, '.mp3', 1, 'T', 'Prince', 'A', '', 'tagged')])
+    LibraryRepository(first).save_many([Track('/a.mp3', 1, '.mp3', 1, 'T', 'Prince', 'Purple Rain', '', 'tagged'),
+                                        Track('/b.mp3', 1, '.mp3', 1, 'T', 'Prince', 'Sign o the Times', '', 'tagged')])
     ArtistLinks(first).record('Prince', decide_link('Prince', list(PRINCE_CANDIDATES)), looked_up_at=1.0)
-    SuggestionDecisions(first).decide('Prince', 'reject', mb_artist_id='mb-p1')
+    SuggestionDecisions(first).decide('Prince', 'reject', mb_artist_id='mb-p1', albums=PRINCE_ALBUMS)
     reopened = Database(path)
     reopened.initialize()
-    assert SuggestionDecisions(reopened).effective('Prince') == ('rejected', 'mb-p1')
+    assert SuggestionDecisions(reopened).effective('Prince', 'Purple Rain') == ('rejected', 'mb-p1')
 
 
 def test_the_candidates_and_their_aliases_are_stored_with_the_provider_answer(db):
@@ -117,7 +120,7 @@ def test_the_candidates_and_their_aliases_are_stored_with_the_provider_answer(db
 # ── no repeated suggestion after a rejection ────────────────────────────────────
 
 def test_a_rejected_name_is_not_looked_up_again_by_the_normal_run(db):
-    SuggestionDecisions(db).decide('Prince', 'reject', mb_artist_id='mb-p1')
+    SuggestionDecisions(db).decide('Prince', 'reject', mb_artist_id='mb-p1', albums=PRINCE_ALBUMS)
     calls = []
 
     class Client:
@@ -131,14 +134,14 @@ def test_a_rejected_name_is_not_looked_up_again_by_the_normal_run(db):
 
 def test_a_rejected_suggestion_is_not_listed_again_when_the_same_answer_comes_back(db):
     decisions = SuggestionDecisions(db)
-    decisions.decide('Prince', 'reject', mb_artist_id='mb-p1')
+    decisions.decide('Prince', 'reject', mb_artist_id='mb-p1', albums=PRINCE_ALBUMS)
     ArtistLinks(db).record('Prince', decide_link('Prince', list(PRINCE_CANDIDATES)), looked_up_at=2.0)
     assert 'Prince' not in [s['credit'] for s in decisions.open_suggestions()]
 
 
 def test_a_changed_provider_answer_reopens_the_suggestion_for_review(db):
     decisions = SuggestionDecisions(db)
-    decisions.decide('Prince', 'reject', mb_artist_id='mb-p1')
+    decisions.decide('Prince', 'reject', mb_artist_id='mb-p1', albums=PRINCE_ALBUMS)
     new_answer = (ArtistCandidate('mb-p9', 'Prince', 100), ArtistCandidate('mb-p2', 'Prince', 100))
     ArtistLinks(db).record('Prince', decide_link('Prince', list(new_answer)), looked_up_at=3.0)
     assert 'Prince' in [s['credit'] for s in decisions.open_suggestions()]
@@ -147,7 +150,7 @@ def test_a_changed_provider_answer_reopens_the_suggestion_for_review(db):
 # ── grouping: human decisions and keep-separate precedence ───────────────────────
 
 def test_an_accepted_identity_groups_under_the_chosen_artist_id(db):
-    SuggestionDecisions(db).decide('Prince', 'accept', mb_artist_id='mb-p2')
+    SuggestionDecisions(db).decide('Prince', 'accept', mb_artist_id='mb-p2', albums=PRINCE_ALBUMS)
     artists, _ = LibraryRepository(db).artist_identities(limit=60)
     prince = next(a for a in artists if a['name'] == 'Prince')
     assert prince['mb_artist_id'] == 'mb-p2' and prince['link_status'] == 'accepted'
@@ -155,7 +158,7 @@ def test_an_accepted_identity_groups_under_the_chosen_artist_id(db):
 
 
 def test_a_rejected_identity_is_not_grouped_by_id(db):
-    SuggestionDecisions(db).decide('Prince', 'reject', mb_artist_id='mb-p1')
+    SuggestionDecisions(db).decide('Prince', 'reject', mb_artist_id='mb-p1', albums=PRINCE_ALBUMS)
     artists, _ = LibraryRepository(db).artist_identities(limit=60)
     prince = next(a for a in artists if a['name'] == 'Prince')
     assert prince['mb_artist_id'] is None
@@ -165,7 +168,7 @@ def test_a_keep_separate_decision_still_wins_over_an_accepted_link(db):
     LibraryRepository(db).save_many([Track('/x.mp3', 1, '.mp3', 1, 'T', 'Prince Fan', 'X', '', 'tagged')])
     ArtistLinks(db).record('Prince Fan', LinkDecision('linked', mb_id='mb-p2', name='Prince', reason='fixture'),
                            looked_up_at=1.0)
-    SuggestionDecisions(db).decide('Prince', 'accept', mb_artist_id='mb-p2')
+    SuggestionDecisions(db).decide('Prince', 'accept', mb_artist_id='mb-p2', albums=PRINCE_ALBUMS)
     ArtistCorrections(db).keep_separate('Prince', 'Prince Fan')
     artists, _ = LibraryRepository(db).artist_identities(limit=60)
     grouped = [a for a in artists if a['mb_artist_id'] == 'mb-p2']
@@ -195,7 +198,9 @@ def _server(tmp_path):
     html.write_text('TOKEN: __MELOSHELF_TOKEN__', encoding='utf-8')
     running = create_server(db_path=tmp_path / 'http.sqlite3', html_path=html, secret_store=MemorySecretStore(),
                             environ={})
-    LibraryRepository(running.database).save_many([Track('/a.mp3', 1, '.mp3', 1, 'T', 'Prince', 'A', '', 'tagged')])
+    LibraryRepository(running.database).save_many([Track('/a.mp3', 1, '.mp3', 1, 'T', 'Prince', 'Purple Rain', '', 'tagged')])
+    LibraryRepository(running.database).save_many([
+        Track('/b.mp3', 1, '.mp3', 1, 'T', 'Prince', 'Sign o the Times', '', 'tagged')])
     ArtistLinks(running.database).record('Prince', decide_link('Prince', list(PRINCE_CANDIDATES)), looked_up_at=1.0)
     thread = threading.Thread(target=running.serve_forever, kwargs={'poll_interval': .01}, daemon=True)
     thread.start()
@@ -215,7 +220,7 @@ def test_the_suggestions_endpoint_lists_open_suggestions(tmp_path):
 def test_a_decision_needs_the_token_and_a_real_candidate(tmp_path):
     running, base = _server(tmp_path)
     try:
-        body = {'credit': 'Prince', 'action': 'accept', 'mb_artist_id': 'mb-p2'}
+        body = {'credit': 'Prince', 'action': 'accept', 'mb_artist_id': 'mb-p2', 'albums': PRINCE_ALBUMS}
         assert request(base, 'POST', '/api/artist-suggestions/decide', body)[0] == 403
         assert request(base, 'POST', '/api/artist-suggestions/decide',
                        {**body, 'mb_artist_id': 'mb-forged'}, token=running.token)[0] == 400
@@ -231,7 +236,7 @@ def test_undo_through_the_api_reopens_the_suggestion(tmp_path):
     running, base = _server(tmp_path)
     try:
         request(base, 'POST', '/api/artist-suggestions/decide',
-                {'credit': 'Prince', 'action': 'reject', 'mb_artist_id': 'mb-p1'}, token=running.token)
+                {'credit': 'Prince', 'action': 'reject', 'mb_artist_id': 'mb-p1', 'albums': PRINCE_ALBUMS}, token=running.token)
         event = SuggestionDecisions(running.database).events()[0]['id']
         assert request(base, 'POST', '/api/artist-suggestions/decide',
                        {'action': 'undo', 'event_id': event}, token=running.token)[0] == 200

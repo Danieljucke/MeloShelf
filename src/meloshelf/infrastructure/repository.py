@@ -102,6 +102,24 @@ class LibraryRepository:
         from meloshelf.infrastructure.artist_corrections import ArtistCorrections
         return ArtistCorrections(self.database).state()
 
+    def artist_albums(self, name:str) -> dict:
+        """Album names this name appears on (primary or featured), keyed by normalised album name."""
+        from meloshelf.domain.artists import canonical_key, is_standalone, parse_credit
+        with self.database.read() as connection:
+            credits=[r[0] for r in connection.execute("SELECT DISTINCT artist FROM tracks WHERE artist<>''").fetchall()]
+            known={canonical_key(c) for c in credits if is_standalone(c)}
+            wanted=canonical_key(name)
+            matching=[]
+            for credit_text in credits:
+                parsed=parse_credit(credit_text,known)
+                if wanted in {canonical_key(x) for x in parsed.primary+parsed.featured}:
+                    matching.append(credit_text)
+            if not matching:
+                return {}
+            marks=','.join('?'*len(matching))
+            rows=connection.execute(f"SELECT DISTINCT album FROM tracks WHERE artist IN ({marks})",matching).fetchall()
+        return {canonical_key(r[0]):r[0] for r in rows}
+
     def artist_recordings(self, name:str, *, limit:int=200) -> tuple[list[dict], int]:
         """Recordings where this name is a primary or featured artist, and the total count."""
         from meloshelf.domain.artists import canonical_key, is_standalone, parse_credit
@@ -146,14 +164,16 @@ class LibraryRepository:
         from meloshelf.domain.artist_identity import effective_link
         from meloshelf.infrastructure.artist_suggestions import SuggestionDecisions
         decisions=SuggestionDecisions(self.database).by_key()
-        def identity(name):
-            # Groups by artist ID only where the effective link (a person's accept, else a strong provider link) says so.
+        def identity(name,album):
+            # Groups by artist ID only where the effective link says so, for this album: a person's accept or reject
+            # applies to the albums it names, and a provider link to every recording with the credit.
             # Anything else groups by normalised spelling. A human keep-separate decision always wins.
             key=canonical_key(name)
-            if key in resolved:
-                return resolved[key]
+            album_key=canonical_key(album)
+            if (key,album_key) in resolved:
+                return resolved[(key,album_key)]
             link=links.get(key)
-            state_,mb_id=effective_link(link,decisions.get(key,[]))
+            state_,mb_id=effective_link(link,decisions.get(key,[]),album_key=album_key)
             if state_ in ('linked','accepted') and mb_id:
                 if any(frozenset({key,holder}) in separated for holder in claims[mb_id]):
                     result=('key:'+key,None)
@@ -165,7 +185,7 @@ class LibraryRepository:
                 result=('key:'+key,dict(link,status='rejected',mb_artist_id=None))
             else:
                 result=('key:'+key,link)
-            resolved[key]=result
+            resolved[(key,album_key)]=result
             return result
         tracks,albums,featured=Counter(),defaultdict(set),Counter()
         displays=defaultdict(Counter)
@@ -175,7 +195,7 @@ class LibraryRepository:
         for artist,album,n in rows:
             credit=parse_credit(artist,known)
             primary_name=fix(credit.primary[0])
-            primary,plink=identity(primary_name)
+            primary,plink=identity(primary_name,album)
             link_of.setdefault(primary,plink)
             tracks[primary]+=n
             albums[primary].add(canonical_key(album))
@@ -183,7 +203,7 @@ class LibraryRepository:
             credits[primary][credit.display]+=n
             for name in credit.featured:
                 name=fix(name)
-                key,flink=identity(name)
+                key,flink=identity(name,album)
                 link_of.setdefault(key,flink)
                 featured[key]+=n
                 displays[key].setdefault(name,0)

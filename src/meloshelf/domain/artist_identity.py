@@ -87,11 +87,20 @@ def active_decisions(decisions) -> list[dict]:
             if d['action'] in HUMAN_ACTIONS and d['id'] not in undone]
 
 
-def effective_link(row, decisions) -> tuple:
-    """The link that applies to a credit: the latest standing human decision if any, otherwise the provider's
-    strong link, otherwise nothing. Returns (state, mb_artist_id) with state one of accepted, rejected, linked or None.
-    A rejected provider link is reported as rejected, so grouping never uses it."""
-    standing = [d for d in active_decisions(decisions) if d['action'] in ('accept', 'reject')]
+def in_scope(decision: dict, album_key) -> bool:
+    """A scoped decision applies only to the albums it names; an unscoped (legacy) decision applies everywhere."""
+    scope = decision.get('scope') or []
+    if not scope:
+        return True
+    return album_key is not None and album_key in scope
+
+
+def effective_link(row, decisions, album_key=None) -> tuple:
+    """The link that applies to a credit on one album: the latest standing human decision in scope, otherwise the
+    provider's strong link, otherwise nothing. Returns (state, mb_artist_id), state one of accepted, rejected,
+    linked or None. A rejected provider link is reported as rejected, so grouping never uses it."""
+    standing = [d for d in active_decisions(decisions)
+                if d['action'] in ('accept', 'reject') and in_scope(d, album_key)]
     if standing:
         last = standing[-1]
         return (ACCEPTED if last['action'] == 'accept' else REJECTED), last['mb_artist_id']

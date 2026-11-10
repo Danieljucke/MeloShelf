@@ -1,17 +1,21 @@
 """Human decisions on MusicBrainz identity suggestions, kept apart from the provider's evidence.
 
-* accept: the credit is linked to one of the candidates the provider returned (never an invented ID).
-* reject: that artist is not this credit. The suggestion is not offered again unless the provider's candidate set
-  changes; a changed answer reopens it for review.
+* accept: the credit is linked, for the albums named, to one of the candidates the provider returned.
+* reject: that artist is not this credit, for the albums named. A rejection is not offered again unless the
+  provider's candidate set changes.
 * review: keep it open and flag it for later.
-* undo: reverses an earlier accept, reject or review. Undo itself is never undone.
+* undo: reverses an earlier decision. Undo itself is never undone.
+
+Scope: an accept or reject must name the albums it applies to, and only albums the credit really has. Two different
+artists can share one credit string; deciding one album never decides the others. Decisions made before scopes existed
+(scope = []) keep applying to every recording with the credit.
+
 Every decision is appended to artist_link_decisions. Provider rows are never edited here.
 """
 import json
 import time
 
-from meloshelf.domain.artist_identity import (
-    AUTO_SCORE, active_decisions, effective_link)
+from meloshelf.domain.artist_identity import AUTO_SCORE, active_decisions, effective_link
 from meloshelf.domain.artists import canonical_key
 from meloshelf.infrastructure.artist_identity_store import ArtistLinks
 from meloshelf.infrastructure.repository import LibraryRepository
@@ -34,7 +38,12 @@ class SuggestionDecisions:
     def events(self) -> list[dict]:
         with self.database.read() as db:
             rows = db.execute('SELECT * FROM artist_link_decisions ORDER BY id').fetchall()
-        return [dict(r) for r in rows]
+        out = []
+        for row in rows:
+            event = dict(row)
+            event['scope'] = json.loads(event.get('scope') or '[]')
+            out.append(event)
+        return out
 
     def by_key(self) -> dict:
         """Every decision, grouped by normalised credit, in log order."""
@@ -45,26 +54,30 @@ class SuggestionDecisions:
 
     _by_key = by_key
 
-    def effective(self, credit: str):
+    def effective(self, credit: str, album: str | None = None):
         row = ArtistLinks(self.database).get(credit)
-        return effective_link(row, self._by_key().get(canonical_key(credit), []))
+        album_key = canonical_key(album) if album is not None else None
+        return effective_link(row, self.by_key().get(canonical_key(credit), []), album_key=album_key)
 
-    def decide(self, credit: str, action: str, mb_artist_id: str | None = None) -> int:
+    def decide(self, credit: str, action: str, mb_artist_id: str | None = None, albums=None) -> int:
         if action not in ('accept', 'reject', 'review'):
             raise SuggestionError('The action must be accept, reject or review.')
         row = ArtistLinks(self.database).get(credit)
         if row is None:
             raise SuggestionError('The provider has not answered for this name yet.')
-        offered = {c['mb_artist_id'] for c in row['candidates']}
+        scope = []
         if action in ('accept', 'reject'):
+            offered = {c['mb_artist_id'] for c in row['candidates']}
             if mb_artist_id not in offered:
                 raise SuggestionError("That artist was not one of the provider's candidates for this name.")
+            scope = _scope_for(self.database, credit, albums)
         else:
             mb_artist_id = None
         with self.database.write() as db:
-            cursor = db.execute('''INSERT INTO artist_link_decisions(credit_key,action,mb_artist_id,ref,fingerprint,at)
-                                   VALUES(?,?,?,NULL,?,?)''',
-                                (canonical_key(credit), action, mb_artist_id, fingerprint(row['candidates']), time.time()))
+            cursor = db.execute('''INSERT INTO artist_link_decisions(credit_key,action,mb_artist_id,ref,fingerprint,at,scope)
+                                   VALUES(?,?,?,NULL,?,?,?)''',
+                                (canonical_key(credit), action, mb_artist_id, fingerprint(row['candidates']),
+                                 time.time(), json.dumps(scope)))
             return cursor.lastrowid
 
     def undo(self, event_id: int) -> int:
@@ -75,37 +88,63 @@ class SuggestionDecisions:
                 raise SuggestionError('That decision cannot be undone.')
             if any(e['action'] == 'undo' and e['ref'] == event_id for e in rows):
                 raise SuggestionError('That decision has already been undone.')
-            cursor = db.execute('''INSERT INTO artist_link_decisions(credit_key,action,mb_artist_id,ref,fingerprint,at)
-                                   VALUES(?,?,?,?,?,?)''',
+            cursor = db.execute('''INSERT INTO artist_link_decisions(credit_key,action,mb_artist_id,ref,fingerprint,at,scope)
+                                   VALUES(?,?,?,?,?,?,'[]')''',
                                 (target['credit_key'], 'undo', None, event_id, '', time.time()))
             return cursor.lastrowid
 
     def open_suggestions(self, *, limit: int = 200) -> list[dict]:
-        by_key = self._by_key()
+        by_key = self.by_key()
         repo = LibraryRepository(self.database)
         items = []
         for row in ArtistLinks(self.database).all().values():
             if row['status'] not in OPEN_STATUSES:
                 continue
-            events = by_key.get(row['credit_key'], [])
-            standing = active_decisions(events)
-            last = [d for d in standing if d['action'] in ('accept', 'reject')]
-            if last and last[-1]['action'] == 'accept':
+            albums = repo.artist_albums(row['credit'])  # normalised key -> display name
+            if not albums:
                 continue
             candidates = json.loads(row['candidates'] or '[]')
-            if last and last[-1]['action'] == 'reject' and last[-1]['fingerprint'] == fingerprint(candidates):
-                continue  # rejected, and the provider's answer has not changed: not offered again
-            reviewed_after = any(d['action'] == 'review' and (not last or d['id'] > last[-1]['id']) for d in standing)
+            current = fingerprint(candidates)
+            standing = active_decisions(by_key.get(row['credit_key'], []))
+            covered = set()
+            everywhere = False
+            for decision in standing:
+                if decision['action'] == 'accept' or (decision['action'] == 'reject' and decision['fingerprint'] == current):
+                    if decision['scope']:
+                        covered |= set(decision['scope'])
+                    else:
+                        everywhere = True
+            undecided = sorted(name for key, name in albums.items() if not everywhere and key not in covered)
+            if not undecided:
+                continue  # every album of this string has a decision that still stands
+            decided_last = [d for d in standing if d['action'] in ('accept', 'reject')]
+            reviewed_after = any(d['action'] == 'review' and (not decided_last or d['id'] > decided_last[-1]['id'])
+                                 for d in standing)
             recordings, total = repo.artist_recordings(row['credit'], limit=5)
             items.append({
                 'credit': row['credit'], 'key': row['credit_key'], 'status': row['status'],
                 'reason': row['reason'], 'candidates': candidates, 'tracks': total,
+                'albums': sorted(albums.values()), 'undecided_albums': undecided,
                 'recordings': [{'title': r['title'], 'album': r['album'], 'path': r['path']} for r in recordings],
                 'evidence': _evidence(row['status'], candidates),
-                'review_later': reviewed_after, 'fingerprint': fingerprint(candidates),
+                'review_later': reviewed_after, 'fingerprint': current,
             })
         items.sort(key=lambda s: (-s['tracks'], s['credit'].casefold()))
         return items[:limit]
+
+
+def _scope_for(database, credit: str, albums) -> list[str]:
+    """Normalised keys for the albums a decision names. Each must be an album this credit really has."""
+    if not isinstance(albums, list) or not albums or not all(isinstance(a, str) and a.strip() for a in albums):
+        raise SuggestionError('Choose the albums this decision applies to. A decision cannot cover every recording at once.')
+    real = LibraryRepository(database).artist_albums(credit)
+    keys = set()
+    for album in albums:
+        key = canonical_key(album)
+        if key not in real:
+            raise SuggestionError(f'"{album}" is not an album this name appears on in your library.')
+        keys.add(key)
+    return sorted(keys)
 
 
 def _evidence(status: str, candidates: list[dict]) -> list[str]:

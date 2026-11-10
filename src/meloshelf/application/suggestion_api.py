@@ -22,6 +22,8 @@ def decide(database, payload: dict) -> tuple[int, dict]:
         mb_artist_id = payload.get('mb_artist_id')
         if mb_artist_id is not None and not isinstance(mb_artist_id, str):
             return 400, {'error': 'mb_artist_id must be text'}
-        return 200, {'saved': True, 'event_id': decisions.decide(credit, action, mb_artist_id)}
+        albums = payload.get('albums')
+        return 200, {'saved': True,
+                     'event_id': decisions.decide(credit, action, mb_artist_id, albums=albums)}
     except SuggestionError as exc:
         return 400, {'error': str(exc)}

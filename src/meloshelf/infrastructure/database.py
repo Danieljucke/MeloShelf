@@ -260,6 +260,12 @@ def _create_artist_link_decisions(connection: sqlite3.Connection) -> None:
         )""")
 
 
+def _scope_artist_link_decisions(connection: sqlite3.Connection) -> None:
+    # A decision now names the albums it applies to (JSON list of normalised album keys). Rows written before this
+    # migration have no scope and keep their old meaning: they apply to every recording with the credit.
+    connection.execute("ALTER TABLE artist_link_decisions ADD COLUMN scope TEXT NOT NULL DEFAULT '[]'")
+
+
 def _create_artist_enrichment(connection: sqlite3.Connection) -> None:
     # Durable enrichment jobs. Each planned name is an item, so progress and resumption are exact.
     connection.execute("""
@@ -287,7 +293,7 @@ def _create_artist_enrichment(connection: sqlite3.Connection) -> None:
 MIGRATIONS = (_create_tables, _create_job_tables, _add_decision_state, _create_artwork, _create_human_labels,
               _create_metadata_decisions, _create_correction_events, _create_fallback_results,
               _create_artist_corrections, _create_artist_links_and_names, _widen_artist_link_statuses,
-              _create_artist_enrichment, _create_artist_link_decisions)
+              _create_artist_enrichment, _create_artist_link_decisions, _scope_artist_link_decisions)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 
