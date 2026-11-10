@@ -193,8 +193,23 @@ def _create_fallback_results(connection: sqlite3.Connection) -> None:
         )""")
 
 
+def _create_artist_corrections(connection: sqlite3.Connection) -> None:
+    # Append-only artist merge / keep-separate / undo log. Raw tags in tracks are never changed.
+    connection.execute("""
+        CREATE TABLE artist_corrections (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            action TEXT NOT NULL CHECK (action IN ('merge','split','undo')),
+            source_key TEXT NOT NULL DEFAULT '',
+            target_key TEXT NOT NULL DEFAULT '',
+            target_name TEXT NOT NULL DEFAULT '',
+            ref INTEGER,
+            at REAL NOT NULL
+        )""")
+
+
 MIGRATIONS = (_create_tables, _create_job_tables, _add_decision_state, _create_artwork, _create_human_labels,
-              _create_metadata_decisions, _create_correction_events, _create_fallback_results)
+              _create_metadata_decisions, _create_correction_events, _create_fallback_results,
+              _create_artist_corrections)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 
