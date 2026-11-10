@@ -673,7 +673,6 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
   const CLASS_LABEL={SUSPECTED_CONTAMINATED:'Suspected contaminated',CONFLICTING:'Conflicting',PARTIALLY_SUPPORTED:'Partially supported',MISSING:'Missing',RELIABLE:'Reliable',UNKNOWN:'Unknown'};
   const VERSION_LABEL={verified_agreement:'Verified version agreement',probable_agreement:'Probable version agreement',possible_conflict:'Possible version conflict: check the audio',confirmed_conflict:'Confirmed version conflict',insufficient:'Insufficient evidence about the version'};
   let metaFilter='all', metaState=null;
-  const baseName=(p)=>String(p).replace(/\\/g,'/').split('/').pop();
   function versionBlock(v){
     if(!v)return '';
     const list=(xs)=>xs&&xs.length?xs.join(', '):'standard';

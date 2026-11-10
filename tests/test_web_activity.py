@@ -334,3 +334,23 @@ def test_the_validate_page_offers_metadata_cleanup_and_recording_version_views()
     for needle in ('id="metaCleanup"', "/api/metadata/groups", "/api/metadata/decision", 'Recording version',
                    'id="metaBulk"', 'No single replacement'):
         assert needle in page, needle
+
+
+def test_the_page_script_parses_as_javascript():
+    # Real case: a duplicate top-level const stopped the whole page script from running, so the Validate page
+    # was blank while the structural tests still passed. Parse the script with Node when it is available.
+    import re, shutil, subprocess, tempfile
+    from pathlib import Path
+    node = shutil.which('node')
+    if node is None:
+        pytest.skip('node is not installed; the page script was not syntax-checked')
+    page = (Path(__file__).parents[1] / 'src' / 'meloshelf' / 'presentation' / 'web' / 'index.html').read_text(encoding='utf-8')
+    tags = re.findall(r'<script((?![^>]*\bsrc=)[^>]*)>(.*?)</script>', page, re.S)
+    # Only JavaScript blocks: data blocks (for example application/json) are not parsed as code.
+    scripts = [body for attrs, body in tags if not re.search(r'\btype\s*=\s*["\']?(?!text/javascript|module)', attrs)]
+    assert scripts, 'no inline script found'
+    with tempfile.NamedTemporaryFile('w', suffix='.js', delete=False, encoding='utf-8') as handle:
+        handle.write('\n'.join(scripts))
+        path = handle.name
+    result = subprocess.run([node, '--check', path], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
