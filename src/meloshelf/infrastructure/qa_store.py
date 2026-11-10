@@ -25,6 +25,35 @@ def _top(data: dict) -> dict:
     return candidates[0] if candidates else {}
 
 
+def check_label(label, corrected_recording_id, corrected_title, corrected_artist, candidate_ids) -> None:
+    """The rules for one label, shared by a label given by hand and one imported from a sheet."""
+    if not isinstance(label, str) or label not in LABELS:
+        raise QaError('Choose correct, incorrect or unsure.')
+    for name, value in (('corrected_title', corrected_title), ('corrected_artist', corrected_artist)):
+        if not isinstance(value, str) or len(value) > MAX_TEXT:
+            raise QaError(f'{name} must be text of at most {MAX_TEXT} characters.')
+    if label == 'correct' and (corrected_recording_id or corrected_title or corrected_artist):
+        raise QaError('A correct label cannot carry a correction.')
+    if candidate_ids is not None and corrected_recording_id and corrected_recording_id not in candidate_ids:
+        raise QaError('The chosen alternative is not one of the candidates for this file.')
+
+
+def write_label(db, path: str, label: str, *, top: dict, status: str, corrected_recording_id: str = '',
+                corrected_title: str = '', corrected_artist: str = '', source: str) -> None:
+    """Store one label inside the caller's transaction. A label it replaces is first copied to the history, so a
+    judgement is never lost by being changed (by hand or by an approved CSV import)."""
+    now = time.time()
+    db.execute('''INSERT INTO human_label_history(path,label,proposal_recording_id,proposal_status,corrected_recording_id,
+                  corrected_title,corrected_artist,labeled_at,replaced_at,source)
+                  SELECT path,label,proposal_recording_id,proposal_status,corrected_recording_id,corrected_title,
+                         corrected_artist,labeled_at,?,? FROM human_labels WHERE path=?''', (now, source, path))
+    db.execute('''INSERT OR REPLACE INTO human_labels(path,label,proposal_recording_id,proposal_status,
+                  corrected_recording_id,corrected_title,corrected_artist,labeled_at)
+                  VALUES(?,?,?,?,?,?,?,?)''',
+               (path, label, top.get('recording_id', ''), status, corrected_recording_id,
+                corrected_title.strip(), corrected_artist.strip(), now))
+
+
 class QaStore:
     def __init__(self, database):
         self.database = database
@@ -33,27 +62,17 @@ class QaStore:
 
     def set_label(self, path: str, label, *, corrected_recording_id: str = '', corrected_title: str = '',
                   corrected_artist: str = '') -> None:
-        if not isinstance(label, str) or label not in LABELS:
-            raise QaError('Choose correct, incorrect or unsure.')
-        for name, value in (('corrected_title', corrected_title), ('corrected_artist', corrected_artist)):
-            if not isinstance(value, str) or len(value) > MAX_TEXT:
-                raise QaError(f'{name} must be text of at most {MAX_TEXT} characters.')
-        if label == 'correct' and (corrected_recording_id or corrected_title or corrected_artist):
-            raise QaError('A correct label cannot carry a correction.')
+        check_label(label, corrected_recording_id, corrected_title, corrected_artist, None)
         with self.database.write() as db:
             row = db.execute('SELECT data, recording_status FROM match_results WHERE path=?', (path,)).fetchone()
             if row is None:
                 raise QaError('This file has not been analysed, so there is no proposal to judge.')
             data = json.loads(row['data'])
-            candidates = data.get('candidates') or []
-            if corrected_recording_id and corrected_recording_id not in {c.get('recording_id') for c in candidates}:
-                raise QaError('The chosen alternative is not one of the candidates for this file.')
-            top = _top(data)
-            db.execute('''INSERT OR REPLACE INTO human_labels(path,label,proposal_recording_id,proposal_status,
-                          corrected_recording_id,corrected_title,corrected_artist,labeled_at)
-                          VALUES(?,?,?,?,?,?,?,?)''',
-                       (path, label, top.get('recording_id', ''), row['recording_status'] or '',
-                        corrected_recording_id, corrected_title.strip(), corrected_artist.strip(), time.time()))
+            check_label(label, corrected_recording_id, corrected_title, corrected_artist,
+                        {c.get('recording_id') for c in data.get('candidates') or []})
+            write_label(db, path, label, top=_top(data), status=row['recording_status'] or '',
+                        corrected_recording_id=corrected_recording_id, corrected_title=corrected_title,
+                        corrected_artist=corrected_artist, source='manual')
 
     # ── reading ────────────────────────────────────────────────────────────────
 

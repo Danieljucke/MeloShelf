@@ -218,7 +218,7 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
 <section data-v="genres"><div class="eyebrow" data-i18n="view.genres.eyebrow">EXPLORE</div><h1 data-i18n="view.genres.title">Genres</h1><p class="m" style="margin-top:8px" id="genreIntro">Genres are not read from your files yet.</p><div class="gn" id="lG"></div></section>
 
 <section data-v="qa"><div class="eyebrow" data-i18n="view.qa.eyebrow">HUMAN CHECK</div><h1 data-i18n="view.qa.title">Validate</h1><p class="intro m" data-i18n="view.qa.intro">Listen to a short section, then judge the proposal. Your judgements are saved apart from MeloShelf's automatic decisions, and nothing here changes a file. Shortcuts: C correct, I incorrect, U unsure, N next.</p>
-<div class="card" id="qaProgress" aria-live="polite"></div><div class="card qa-stage" id="qaStage" aria-live="polite"></div><div class="card" id="qaReport"></div><div class="card" id="fallbackPanel" aria-live="polite"></div><div class="card" id="metaCleanup" aria-live="polite"></div></section>
+<div class="card" id="qaProgress" aria-live="polite"></div><div class="card qa-stage" id="qaStage" aria-live="polite"></div><div class="card" id="qaReport"></div><div class="card" id="qaImport" aria-live="polite"></div><div class="card" id="fallbackPanel" aria-live="polite"></div><div class="card" id="metaCleanup" aria-live="polite"></div></section>
 <section data-v="identify"><div class="eyebrow" data-i18n="view.identify.eyebrow">ACOUSTIC DISCOVERY</div><h1 data-i18n="view.identify.title">Give every song a name.</h1><p class="intro m" data-i18n="view.identify.intro">We analyze fingerprints locally and request candidate identities from AcoustID and MusicBrainz. You choose what is correct.</p>
 <div class="identify-layout"><div class="card identify-main"><div class="identify-icon">♫ <span>∿∿</span></div><h2>Find the music behind the filename</h2><p class="m">Results are proposals, never automatically verified album editions. Files that already have a result are not analysed again.</p>
 <ul class="setup" id="setupList"></ul>
@@ -1106,8 +1106,46 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
     if(!live){$('qaStage').textContent='Demo mode: validation runs in the MeloShelf application.';return}
     try{
       const [p,item,r]=await Promise.all([api('/api/qa/progress'),api(qaQuery()),api('/api/qa/report')]);
-      renderQaProgress(p);renderQaReport(r);renderQaItem(item);loadMeta();loadFallback();
+      renderQaProgress(p);renderQaReport(r);renderQaItem(item);renderQaImport();loadMeta();loadFallback();
     }catch(err){report(err)}
+  }
+  // ── import labels from a CSV sheet: preview first; nothing is written until Apply; existing labels are kept
+  //    unless this row is ticked; a label that is replaced stays in the history ──
+  let importText='';
+  function renderQaImport(){
+    const box=$('qaImport');if(box.dataset.ready)return;box.dataset.ready='1';
+    box.innerHTML=`<h3 style="font-size:17px">Import labels from a CSV sheet</h3><p class="m" style="font-size:13px">Use a sheet exported here or the filled-in accuracy worksheet (columns “path” or “file”, and “label” or “verdict”). You see what would change before anything is saved. Your existing labels are never replaced unless you tick them.</p>
+      <label class="small-label">CSV file <input type="file" id="qaImportFile" accept=".csv,text/csv"></label> <button class="btn" id="qaImportPreview" disabled>Preview</button>
+      <div id="qaImportResult" style="margin-top:12px"></div>`;
+    $('qaImportFile').addEventListener('change',async e=>{
+      const file=e.target.files[0];importText='';$('qaImportResult').textContent='';$('qaImportPreview').disabled=true;
+      if(!file)return;
+      if(file.size>8_000_000){$('qaImportResult').textContent='This file is larger than 8 MB; split it.';return}
+      try{importText=await file.text();$('qaImportPreview').disabled=false}catch(err){$('qaImportResult').textContent='The file could not be read.'}
+    });
+    $('qaImportPreview').addEventListener('click',previewImport);
+  }
+  async function previewImport(){
+    const out=$('qaImportResult');out.textContent='Checking…';
+    try{
+      const plan=await api('/api/qa/import',{csv:importText,mode:'preview'});
+      const c=plan.counts,rows=(list,fn)=>list.map(fn).join('');
+      const label=x=>esc(x.label)+(x.corrected_title||x.corrected_artist||x.corrected_recording_id?' (with a correction)':'');
+      out.innerHTML=`<p><b>${num(plan.rows)}</b> rows: <span class="tag ok">${num(c.new)} new</span> <span class="tag un">${num(c.unchanged)} unchanged</span> <span class="tag rv">${num(c.conflicts)} differ from your existing label</span> <span class="tag rv">${num(c.rejected)} rejected</span> <span class="tag un">${num(c.skipped)} without a label</span></p>
+        ${c.conflicts?`<fieldset style="border:0;padding:0;margin:10px 0"><legend class="m" style="font-size:13px">Tick a file to replace your existing label with the sheet’s. Unticked files keep what you have.</legend>${rows(plan.conflicts,x=>`<label class="small-label" style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" data-overwrite="${esc(x.path)}" aria-label="Replace my label for ${esc(x.path.split(/[\\\\/]/).pop())}"><span><b>${esc(x.path.split(/[\\\\/]/).pop())}</b><br><small class="m">now: ${label(x.existing)} → sheet: ${label(x.incoming)}</small></span></label>`)}${c.conflicts>plan.conflicts.length?`<p class="m" style="font-size:12px">Showing the first ${num(plan.conflicts.length)} of ${num(c.conflicts)}; the rest keep your existing labels.</p>`:''}</fieldset>`:''}
+        ${c.rejected?`<details><summary>${num(c.rejected)} rejected rows</summary>${rows(plan.rejected,x=>`<p class="m" style="font-size:12px;margin:4px 0">Row ${num(x.row)}${x.path?' · '+esc(x.path):''}: ${esc(x.reason)}</p>`)}${c.rejected>plan.rejected.length?'<p class="m" style="font-size:12px">…and more.</p>':''}</details>`:''}
+        <button class="btn pri" id="qaImportApply" ${c.new||c.conflicts?'':'disabled'}>Save ${num(c.new)} new label${c.new===1?'':'s'}</button> <span class="m" id="qaImportDone" role="status"></span>`;
+      $('qaImportApply').addEventListener('click',applyImport);
+    }catch(err){out.textContent=err.message||'The sheet could not be checked.'}
+  }
+  async function applyImport(){
+    const overwrite=[...document.querySelectorAll('#qaImportResult [data-overwrite]:checked')].map(i=>i.dataset.overwrite);
+    $('qaImportApply').disabled=true;
+    try{
+      const r=await api('/api/qa/import',{csv:importText,mode:'apply',overwrite});
+      $('qaImportDone').textContent=`Saved ${num(r.written)} label${r.written===1?'':'s'}; ${num(r.kept_existing)} existing kept.`;
+      renderQaProgress(r.progress);api('/api/qa/report').then(renderQaReport).catch(()=>{});
+    }catch(err){$('qaImportDone').textContent=err.message||'Nothing was saved.';$('qaImportApply').disabled=false}
   }
   function renderQaItem(item){
     qaItem=item.path?item:null;qaChoice='';

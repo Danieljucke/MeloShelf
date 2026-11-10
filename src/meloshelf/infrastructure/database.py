@@ -361,11 +361,31 @@ def _create_artist_enrichment(connection: sqlite3.Connection) -> None:
         )""")
 
 
+def _create_human_label_history(connection: sqlite3.Connection) -> None:
+    # A human label that is replaced (by the person, or by a CSV import they approved) is kept here, never lost.
+    connection.execute("""
+        CREATE TABLE human_label_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            path TEXT NOT NULL,
+            label TEXT NOT NULL,
+            proposal_recording_id TEXT NOT NULL DEFAULT '',
+            proposal_status TEXT NOT NULL DEFAULT '',
+            corrected_recording_id TEXT NOT NULL DEFAULT '',
+            corrected_title TEXT NOT NULL DEFAULT '',
+            corrected_artist TEXT NOT NULL DEFAULT '',
+            labeled_at REAL NOT NULL,
+            replaced_at REAL NOT NULL,
+            source TEXT NOT NULL
+        )""")
+    connection.execute('CREATE INDEX human_label_history_path ON human_label_history(path, id)')
+
+
 MIGRATIONS = (_create_tables, _create_job_tables, _add_decision_state, _create_artwork, _create_human_labels,
               _create_metadata_decisions, _create_correction_events, _create_fallback_results,
               _create_artist_corrections, _create_artist_links_and_names, _widen_artist_link_statuses,
               _create_artist_enrichment, _create_artist_link_decisions, _scope_artist_link_decisions,
-              _scope_artist_link_decisions_to_recordings, _create_file_instances, _create_artwork_tables)
+              _scope_artist_link_decisions_to_recordings, _create_file_instances, _create_artwork_tables,
+              _create_human_label_history)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 

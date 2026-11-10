@@ -107,6 +107,7 @@ def test_migration_seven_adds_the_correction_log_to_a_schema_six_library(tmp_pat
         # A schema-6 library has none of the tables added by later migrations.
         c.execute('DROP TABLE artwork_decisions')
         c.execute('DROP TABLE artist_images')
+        c.execute('DROP TABLE human_label_history')  # created by the later migration 18
         c.execute('DROP TABLE file_instance_history')
         c.execute('DROP TABLE file_instances')
         c.execute('DROP TABLE artist_link_decisions')

@@ -414,7 +414,9 @@ class ApiHandler(BaseHTTPRequestHandler):
         if self.headers.get('X-MeloShelf-Token')!=self.server.token:
             return handler_json(self,403,{'error':'Invalid session token'})
         # Only the manual image upload may be large (a base64 image of at most 1 MB); everything else stays at 32 KB.
-        payload=self._read_json(2_000_000 if urlparse(self.path).path in ('/api/artist-images/manual','/api/album-covers/manual') else 32768)
+        route_path=urlparse(self.path).path
+        payload=self._read_json(9_000_000 if route_path=='/api/qa/import' else
+                                2_000_000 if route_path in ('/api/artist-images/manual','/api/album-covers/manual') else 32768)
         if not isinstance(payload,dict):return handler_json(self,400,{'error':'Invalid JSON'})
         path=urlparse(self.path).path;jobs=self.server.jobs
         if path=='/api/scan':
@@ -531,6 +533,19 @@ class ApiHandler(BaseHTTPRequestHandler):
                                     corrected_artist=str(payload.get('corrected_artist') or ''))
             except QaError as exc:return handler_json(self,400,{'error':str(exc)})
             return handler_json(self,200,{'saved':True,'progress':self.server.qa.progress()})
+        if path=='/api/qa/import':
+            from meloshelf.infrastructure.qa_import import QaImporter
+            mode,text,overwrite=payload.get('mode'),payload.get('csv'),payload.get('overwrite',[])
+            if mode not in ('preview','apply') or not isinstance(text,str):
+                return handler_json(self,400,{'error':'Send csv (text) and mode "preview" or "apply".'})
+            if not isinstance(overwrite,list) or not all(isinstance(p,str) for p in overwrite) or len(overwrite)>20000:
+                return handler_json(self,400,{'error':'overwrite must be a list of file paths.'})
+            importer=QaImporter(self.server.database)
+            try:
+                if mode=='preview':return handler_json(self,200,importer.plan(text))
+                result=importer.apply(text,overwrite)
+            except ValueError as exc:return handler_json(self,400,{'error':str(exc)})
+            return handler_json(self,200,{**result,'progress':self.server.qa.progress()})
         if path=='/api/stop':
             jobs.pause_all();return handler_json(self,200,{'stopping':True})
         if path.startswith('/api/jobs/'):

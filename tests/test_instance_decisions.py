@@ -199,6 +199,7 @@ def test_migration_sixteen_keeps_existing_decisions(tmp_path):
                   "VALUES('prince','reject','mb-one',NULL,'',1.0,'[\"album\"]','[]')")
         c.execute('DROP TABLE artwork_decisions')
         c.execute('DROP TABLE artist_images')
+        c.execute('DROP TABLE human_label_history')  # created by the later migration 18
         c.execute('DROP TABLE file_instance_history')
         c.execute('DROP TABLE file_instances')
         c.execute('ALTER TABLE artist_link_decisions DROP COLUMN instances')

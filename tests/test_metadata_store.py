@@ -123,6 +123,7 @@ def test_migration_six_adds_the_decision_table_to_an_existing_schema_five_librar
         # A schema-5 library has none of the tables added by later migrations.
         c.execute('DROP TABLE artwork_decisions')
         c.execute('DROP TABLE artist_images')
+        c.execute('DROP TABLE human_label_history')  # created by the later migration 18
         c.execute('DROP TABLE file_instance_history')
         c.execute('DROP TABLE file_instances')
         c.execute('DROP TABLE artist_link_decisions')
