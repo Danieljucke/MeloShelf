@@ -157,3 +157,13 @@ def test_the_item_flags_a_version_conflict_recorded_only_as_a_note(database):
     legacy['evidence']['notes'] = ['Version differs: live in the tag, standard in the candidate']
     seed(database, 'G:/Music/legacy.mp3', [legacy], 'NEEDS_REVIEW')
     assert QaStore(database).item('G:/Music/legacy.mp3')['candidates'][0]['version_conflict'] is True
+
+
+def test_the_item_carries_a_structured_version_assessment_for_each_candidate(database):
+    reckless = candidate('rec-rl', 'Reckless Love', 'Artist')
+    reckless['evidence']['duration'] = 'match'
+    seed(database, 'G:/Music/rl.mp3', [reckless], 'AUTO_APPROVED', title='Reckless Love (Spontaneous) [Live]', artist='Artist')
+    version = QaStore(database).item('G:/Music/rl.mp3')['candidates'][0]['version']
+    assert version['verdict'] == 'possible_conflict'
+    assert version['local'] == ['live', 'spontaneous'] and version['candidate'] == []
+    assert version['reasons']

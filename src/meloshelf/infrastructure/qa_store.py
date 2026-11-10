@@ -9,6 +9,7 @@ import time
 
 from meloshelf.domain.accuracy import summarize
 from meloshelf.domain.matching import Evidence
+from meloshelf.domain.versions import assess_version
 
 LABELS = ('correct', 'incorrect', 'unsure')
 MAX_TEXT = 200
@@ -120,7 +121,10 @@ class QaStore:
                                'meloshelf_score': evidence.get('score'), 'duration': c.get('duration'),
                                'releases': [x.get('title', '') for x in (c.get('release_details') or [])][:5],
                                'notes': list(evidence.get('notes') or []),
-                               'version_conflict': Evidence.from_stored(evidence).version_conflict})
+                               'version_conflict': Evidence.from_stored(evidence).version_conflict,
+                               'version': assess_version(row['title'] or '', c.get('title', ''),
+                                                         duration_state=evidence.get('duration') or 'unknown',
+                                                         release_titles=[x.get('title', '') for x in (c.get('release_details') or [])]).as_dict()})
         filename = path.replace('\\', '/').rsplit('/', 1)[-1]
         return {'path': path, 'filename': filename,
                 'tags': {'title': row['title'], 'artist': row['artist'], 'album': row['album']},

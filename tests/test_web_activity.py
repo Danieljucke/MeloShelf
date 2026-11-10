@@ -325,3 +325,12 @@ def test_the_correction_fields_are_available_without_choosing_an_alternative():
     page = (Path(__file__).parents[1] / 'src' / 'meloshelf' / 'presentation' / 'web' / 'index.html').read_text(encoding='utf-8')
     assert 'id="qaCorrection" style="margin-top:10px;display:none"' not in page
     assert 'id="qaTitle"' in page and 'id="qaArtist"' in page
+
+
+def test_the_validate_page_offers_metadata_cleanup_and_recording_version_views():
+    # Written after the panel was applied; it checks that the wired controls and API calls are present.
+    from pathlib import Path
+    page = (Path(__file__).parents[1] / 'src' / 'meloshelf' / 'presentation' / 'web' / 'index.html').read_text(encoding='utf-8')
+    for needle in ('id="metaCleanup"', "/api/metadata/groups", "/api/metadata/decision", 'Recording version',
+                   'id="metaBulk"', 'No single replacement'):
+        assert needle in page, needle

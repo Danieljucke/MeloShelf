@@ -185,7 +185,7 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
 <section data-v="genres"><div class="eyebrow">EXPLORE</div><h1>Genres</h1><p class="m" style="margin-top:8px" id="genreIntro">Genres are not read from your files yet.</p><div class="gn" id="lG"></div></section>
 
 <section data-v="qa"><div class="eyebrow">HUMAN CHECK</div><h1>Validate</h1><p class="intro m">Listen to a short section, then judge the proposal. Your judgements are saved apart from MeloShelf's automatic decisions, and nothing here changes a file. Shortcuts: C correct, I incorrect, U unsure, N next.</p>
-<div class="card" id="qaProgress" aria-live="polite"></div><div class="card qa-stage" id="qaStage" aria-live="polite"></div><div class="card" id="qaReport"></div></section>
+<div class="card" id="qaProgress" aria-live="polite"></div><div class="card qa-stage" id="qaStage" aria-live="polite"></div><div class="card" id="qaReport"></div><div class="card" id="metaCleanup" aria-live="polite"></div></section>
 <section data-v="identify"><div class="eyebrow">ACOUSTIC DISCOVERY</div><h1>Give every song a name.</h1><p class="intro m">We analyze fingerprints locally and request candidate identities from AcoustID and MusicBrainz. You choose what is correct.</p>
 <div class="identify-layout"><div class="card identify-main"><div class="identify-icon">♫ <span>∿∿</span></div><h2>Find the music behind the filename</h2><p class="m">Results are proposals, never automatically verified album editions. Files that already have a result are not analysed again.</p>
 <ul class="setup" id="setupList"></ul>
@@ -603,7 +603,7 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
     if(!live){$('qaStage').textContent='Demo mode: validation runs in the MeloShelf application.';return}
     try{
       const [p,item,r]=await Promise.all([api('/api/qa/progress'),api(qaQuery()),api('/api/qa/report')]);
-      renderQaProgress(p);renderQaReport(r);renderQaItem(item);
+      renderQaProgress(p);renderQaReport(r);renderQaItem(item);loadMeta();
     }catch(err){report(err)}
   }
   function renderQaItem(item){
@@ -613,7 +613,7 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
     if(!item.path){stage.innerHTML=`${filter}<p class="m" style="margin-top:12px">Nothing left to judge in this queue.</p>`;bindQaFilter();return}
     const best=(item.candidates||[])[0]||{};
     const notes=(best.notes||[]).map(n=>`<li>${esc(n)}</li>`).join('');
-    const warn=best.version_conflict?'<div class="problem soft"><b>Version differs</b>The file and the candidate may be different versions (live, remix, standard). Check the audio.</div>':'';
+    const warn=versionBlock(best.version);
     const alts=(item.candidates||[]).slice(1).map(c=>`<li><button class="mini-btn" type="button" data-alt="${esc(c.recording_id)}">Use this instead</button> <b>${esc(c.title)}</b> — ${esc(c.artist)} <small class="m">(${pct(c.provider_score)} AcoustID)</small></li>`).join('');
     const label=item.label?`<p class="m" style="font-size:13px">Your last judgement: <b>${QA_LABEL[item.label.label]}</b>${item.label.stale?' · the proposal has changed since you judged it':''}</p>`:'';
     const seeks=[0,25,50,75].map(p=>`<button class="mini-btn" type="button" data-seek="${p/100}">${p===0?'Start':p+'%'}</button>`).join('');
@@ -669,6 +669,73 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
     if(key&&qaItem!==undefined){e.preventDefault();judgeQa(key)}
   });
 
+  // ── metadata cleanup: proposals are stored decisions only; no tag is written and no audio file is touched ──
+  const CLASS_LABEL={SUSPECTED_CONTAMINATED:'Suspected contaminated',CONFLICTING:'Conflicting',PARTIALLY_SUPPORTED:'Partially supported',MISSING:'Missing',RELIABLE:'Reliable',UNKNOWN:'Unknown'};
+  const VERSION_LABEL={verified_agreement:'Verified version agreement',probable_agreement:'Probable version agreement',possible_conflict:'Possible version conflict: check the audio',confirmed_conflict:'Confirmed version conflict',insufficient:'Insufficient evidence about the version'};
+  let metaFilter='all', metaState=null;
+  const baseName=(p)=>String(p).replace(/\\/g,'/').split('/').pop();
+  function versionBlock(v){
+    if(!v)return '';
+    const list=(xs)=>xs&&xs.length?xs.join(', '):'standard';
+    const tone=(v.verdict==='confirmed_conflict'||v.verdict==='possible_conflict')?'<span class="tag rv">'+esc(VERSION_LABEL[v.verdict])+'</span>':'<span class="tag ok">'+esc(VERSION_LABEL[v.verdict]||v.verdict)+'</span>';
+    return `<div style="margin-top:10px"><b>Recording version</b> ${tone}<small class="m" style="display:block">File: ${esc(list(v.local))} · candidate: ${esc(list(v.candidate))}</small>${(v.reasons||[]).length?`<small class="m" style="display:block">${esc(v.reasons.join('; '))}</small>`:''}</div>`;
+  }
+  async function loadMeta(){
+    if(!live){$('metaCleanup').innerHTML='<p class="m">Demo mode: metadata analysis runs in the MeloShelf application.</p>';return}
+    try{
+      const [g,d]=await Promise.all([api('/api/metadata/groups'),api('/api/metadata/decisions')]);
+      metaState={groups:g.groups,decisions:new Map(d.decisions.map(x=>[x.key,x]))};
+      renderMeta();
+    }catch(err){report(err)}
+  }
+  function metaVisible(){
+    return metaState.groups.filter(g=>{
+      if(metaFilter==='suspected')return g.classification==='SUSPECTED_CONTAMINATED';
+      if(metaFilter==='conflicting')return g.classification==='CONFLICTING';
+      if(metaFilter==='review')return g.individual_review;
+      return true;
+    });
+  }
+  function renderMeta(){
+    if(!metaState)return;
+    const rows=metaVisible();
+    const bulk=rows.filter(g=>g.proposed&&!g.individual_review&&(metaState.decisions.get(g.key)||{status:'pending'}).status!=='approved');
+    const items=rows.map(g=>{
+      const d=metaState.decisions.get(g.key);
+      const status=d?d.status:'pending';
+      const stale=d&&d.stale?'<span class="tag rv">Analysis changed since you decided</span>':'';
+      const target=g.proposed?`<b>${esc(g.proposed)}</b>`:'<span class="m">No single replacement: review the tracks individually</span>';
+      const files=g.paths.map(p=>`<li>${esc(baseName(p))}</li>`).join('');
+      return `<li class="meta-row" style="padding:12px 0;border-top:1px solid var(--ln)">
+        <div><span class="tag ${g.classification==='RELIABLE'?'ok':'rv'}">${esc(CLASS_LABEL[g.classification]||g.classification)}</span> <b>${esc(g.field)}</b>: “${esc(g.original)}” → ${target}</div>
+        <small class="m">${g.paths.length} track${g.paths.length===1?'':'s'} · confidence ${Math.round(g.confidence*100)}% · decision: ${esc(status)} ${stale}</small>
+        <ul class="m" style="font-size:13px;margin:4px 0">${(g.reasons||[]).map(r=>`<li>${esc(r)}</li>`).join('')}</ul>
+        <details><summary>Preview: affected files</summary><ul style="font-size:13px">${files}</ul></details>
+        <div style="display:flex;gap:6px;margin-top:6px">
+          ${g.proposed?`<button class="mini-btn" type="button" data-meta="approve" data-key="${esc(g.key)}">Approve proposal</button>`:''}
+          <button class="mini-btn" type="button" data-meta="reject" data-key="${esc(g.key)}">Reject</button>
+          <button class="mini-btn" type="button" data-meta="revert" data-key="${esc(g.key)}">Revert to pending</button>
+        </div></li>`;
+    }).join('');
+    $('metaCleanup').innerHTML=`<div class="job-head"><div class="op-content"><strong>Metadata Cleanup</strong><small>${metaState.groups.length} correction groups · ${num(metaState.groups.filter(g=>g.individual_review).length)} need individual review. Approving stores a proposal; no tag is written and no file changes.</small></div></div>
+      <label class="small-label">Show <select id="metaFilter"><option value="all">All groups</option><option value="suspected">Suspected contaminated</option><option value="conflicting">Conflicting</option><option value="review">Individual review</option></select></label>
+      <button class="mini-btn" type="button" id="metaBulk" ${bulk.length?'':'disabled'}>Approve ${bulk.length} non-ambiguous proposal${bulk.length===1?'':'s'}</button>
+      <ul class="list" style="margin-top:8px">${items||'<li class="m">No metadata issues in this view.</li>'}</ul>`;
+    $('metaFilter').value=metaFilter;
+    $('metaFilter').onchange=()=>{metaFilter=$('metaFilter').value;renderMeta()};
+    $('metaBulk').onclick=()=>bulkApproveMeta(bulk);
+    $('metaCleanup').querySelectorAll('[data-meta]').forEach(b=>b.onclick=()=>metaAction(b.dataset.key,b.dataset.meta));
+  }
+  async function metaAction(key,action){
+    try{await api('/api/metadata/decision',{key,action});toast(`Decision saved: ${action}.`);await loadMeta()}catch(err){report(err)}
+  }
+  async function bulkApproveMeta(bulk){
+    if(!bulk.length)return;
+    let done=0;
+    for(const g of bulk){try{await api('/api/metadata/decision',{key:g.key,action:'approve'});done++}catch(err){report(err);break}}
+    toast(`Approved ${done} proposal${done===1?'':'s'}. No tags were written.`);
+    await loadMeta();
+  }
   // ── automation settings: every control is read from and saved to the API ──
   // ── identification setup: values are write-only; the page only ever shows presence and source ──
   const SOURCE={'secure store':'saved in your credential store','settings':'saved in MeloShelf','environment':'set in the environment','none':'not set','PATH':'found on PATH','setting':'saved in MeloShelf'};
