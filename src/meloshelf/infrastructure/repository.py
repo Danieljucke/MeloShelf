@@ -12,18 +12,25 @@ class LibraryRepository:
     def __init__(self, database: Database | Path | str):
         self.database = as_database(database)
 
-    def save_many(self, tracks: Iterable[Track]) -> None:
+    def save_many(self, tracks: Iterable[Track], *, connection=None) -> None:
+        """Upsert tracks; pass ``connection`` to make it part of a larger transaction."""
         rows = [(t.path, t.size, t.extension, t.mtime_ns, t.title, t.artist, t.album, t.year, t.status)
                 for t in tracks]
-        with self.database.write() as connection:
-            connection.executemany('''
-              INSERT INTO tracks(path,size,extension,mtime_ns,title,artist,album,year,status)
-              VALUES (?,?,?,?,?,?,?,?,?)
-              ON CONFLICT(path) DO UPDATE SET
-                 size=excluded.size, extension=excluded.extension, mtime_ns=excluded.mtime_ns,
-                 title=excluded.title, artist=excluded.artist, album=excluded.album,
-                 year=excluded.year, status=excluded.status
-            ''', rows)
+        if connection is not None:
+            return self._save(connection, rows)
+        with self.database.write() as own:
+            self._save(own, rows)
+
+    @staticmethod
+    def _save(connection, rows) -> None:
+        connection.executemany('''
+          INSERT INTO tracks(path,size,extension,mtime_ns,title,artist,album,year,status)
+          VALUES (?,?,?,?,?,?,?,?,?)
+          ON CONFLICT(path) DO UPDATE SET
+             size=excluded.size, extension=excluded.extension, mtime_ns=excluded.mtime_ns,
+             title=excluded.title, artist=excluded.artist, album=excluded.album,
+             year=excluded.year, status=excluded.status
+        ''', rows)
 
     def counts(self) -> dict[str,int]:
         result = {'total':0,'tagged':0,'review':0,'unidentified':0}
@@ -33,16 +40,71 @@ class LibraryRepository:
                 result['total'] += row['n']
         return result
 
-    def list_tracks(self, *, limit:int=60, offset:int=0, query:str='') -> list[dict]:
+    @classmethod
+    def _track_filter(cls, query: str, status: str) -> tuple[str, list]:
+        clauses, values = [], []
+        if query:
+            clauses.append("(t.title LIKE ? ESCAPE '\\' OR t.artist LIKE ? ESCAPE '\\' OR t.path LIKE ? ESCAPE '\\')")
+            values += [cls._like(query)] * 3
+        if status:
+            clauses.append('t.status=?')
+            values.append(status)
+        return (' WHERE ' + ' AND '.join(clauses) if clauses else ''), values
+
+    def list_tracks(self, *, limit:int=60, offset:int=0, query:str='', status:str='') -> list[dict]:
+        """One page of tracks, each with its identification state for the current file version."""
         limit = min(300, max(1, limit))
+        where, values = self._track_filter(query, status)
         with self.database.read() as connection:
-            if query:
-                rows = connection.execute('''SELECT * FROM tracks
-                  WHERE title LIKE ? ESCAPE '\\' OR artist LIKE ? ESCAPE '\\' OR path LIKE ? ESCAPE '\\'
-                  ORDER BY path LIMIT ? OFFSET ?''', (self._like(query),)*3 + (limit,offset))
-            else:
-                rows = connection.execute('SELECT * FROM tracks ORDER BY path LIMIT ? OFFSET ?', (limit,offset))
-            return [dict(row) for row in rows]
+            rows = connection.execute(f'''SELECT t.*, m.status AS match_status, m.decision AS decision
+              FROM tracks t {self._CURRENT_MATCH}{where} ORDER BY t.path LIMIT ? OFFSET ?''', (*values, limit, offset))
+            tracks = []
+            for row in rows:
+                track = dict(row)
+                match = track.pop('match_status')
+                track['identification'] = {'review': 'proposal', 'unmatched': 'unknown'}.get(match, 'awaiting')
+                track['decision'] = track['decision'] or ''
+                tracks.append(track)
+            return tracks
+
+    def count_tracks(self, *, query:str='', status:str='') -> int:
+        where, values = self._track_filter(query, status)
+        with self.database.read() as connection:
+            return connection.execute(f'SELECT COUNT(*) FROM tracks t{where}', values).fetchone()[0]
+
+    def artists(self, *, limit:int=60, offset:int=0, query:str='') -> tuple[list[dict], int]:
+        """Artists across the whole index (not one page of tracks), most tracks first."""
+        where, values = "WHERE artist<>''", []
+        if query:
+            where += " AND artist LIKE ? ESCAPE '\\'"
+            values.append(self._like(query))
+        with self.database.read() as connection:
+            total = connection.execute(f'SELECT COUNT(DISTINCT artist) FROM tracks {where}', values).fetchone()[0]
+            rows = connection.execute(f'''SELECT artist AS name, COUNT(*) AS tracks,
+                COUNT(DISTINCT NULLIF(album,'')) AS albums FROM tracks {where}
+                GROUP BY artist ORDER BY tracks DESC, artist COLLATE NOCASE LIMIT ? OFFSET ?''',
+                (*values, min(300, max(1, limit)), offset))
+            return [dict(row) for row in rows], total
+
+    _ALBUM_ORDER = {'tracks': 'tracks DESC, title COLLATE NOCASE', 'title': 'title COLLATE NOCASE, artist COLLATE NOCASE',
+                    'artist': 'artist COLLATE NOCASE, title COLLATE NOCASE', 'year': 'year DESC, title COLLATE NOCASE'}
+
+    def albums(self, *, limit:int=60, offset:int=0, query:str='', artist:str='', sort:str='tracks') -> tuple[list[dict], int]:
+        where, values = "WHERE album<>''", []
+        if query:
+            where += " AND (album LIKE ? ESCAPE '\\' OR artist LIKE ? ESCAPE '\\')"
+            values += [self._like(query)] * 2
+        if artist:
+            where += ' AND artist=?'
+            values.append(artist)
+        order = self._ALBUM_ORDER.get(sort, self._ALBUM_ORDER['tracks'])
+        with self.database.read() as connection:
+            total = connection.execute(
+                f'SELECT COUNT(*) FROM (SELECT 1 FROM tracks {where} GROUP BY album, artist)', values).fetchone()[0]
+            rows = connection.execute(f'''SELECT album AS title, artist, MAX(year) AS year, COUNT(*) AS tracks
+                FROM tracks {where} GROUP BY album, artist ORDER BY {order} LIMIT ? OFFSET ?''',
+                (*values, min(300, max(1, limit)), offset))
+            return [dict(row) for row in rows], total
 
     def for_recognition(self, limit: int = 50) -> list[dict]:
         """Prioritize unidentified tags across the entire indexed collection."""
@@ -52,6 +114,54 @@ class LibraryRepository:
               ORDER BY CASE status WHEN 'unidentified' THEN 0 WHEN 'review' THEN 1 ELSE 2 END, path
               LIMIT ?""",(limit,))
             return [dict(row) for row in rows]
+
+    _CURRENT_MATCH = '''LEFT JOIN match_results m
+          ON m.path=t.path AND m.file_size=t.size AND m.file_mtime_ns=t.mtime_ns'''
+
+    def get_many(self, paths: list[str]) -> dict[str, dict]:
+        with self.database.read() as connection:
+            marks = ','.join('?' * len(paths))
+            rows = connection.execute(f'SELECT * FROM tracks WHERE path IN ({marks})', paths)
+            return {row['path']: dict(row) for row in rows}
+
+    def identification_summary(self) -> dict[str, int]:
+        """Counts over the whole index; a result only counts for the file version it was made for."""
+        with self.database.read() as connection:
+            row = connection.execute(f'''SELECT
+                COALESCE(SUM(m.path IS NULL),0) AS awaiting,
+                COALESCE(SUM(m.status='review'),0) AS identified,
+                COALESCE(SUM(m.status='unmatched'),0) AS unknown
+              FROM tracks t {self._CURRENT_MATCH}''').fetchone()
+        return dict(row)
+
+    def awaiting_identification(self, limit: int, *, skip_codes: Iterable[str] = ()) -> list[str]:
+        """Paths without a current result, unknown tags first. Files whose last attempt ended
+        with one of ``skip_codes`` (permanent failures) are left out."""
+        codes = list(skip_codes)
+        marks = ','.join('?' * len(codes)) or "''"
+        with self.database.read() as connection:
+            rows = connection.execute(f'''SELECT t.path FROM tracks t {self._CURRENT_MATCH}
+              WHERE m.path IS NULL AND NOT EXISTS (
+                SELECT 1 FROM job_items i JOIN jobs j ON j.id=i.job_id
+                WHERE i.path=t.path AND i.state='error' AND j.kind='identify' AND i.code IN ({marks}))
+              ORDER BY CASE t.status WHEN 'unidentified' THEN 0 WHEN 'review' THEN 1 ELSE 2 END, t.path
+              LIMIT ?''', (*codes, max(1, int(limit))))
+            return [row['path'] for row in rows]
+
+    def paths_not_in_job(self, root: str, job_id: str) -> list[str]:
+        """Indexed paths under ``root`` that a completed discovery did not find."""
+        prefix = root.rstrip('\\/')
+        with self.database.read() as connection:
+            rows = connection.execute('''SELECT path FROM tracks t
+              WHERE (path LIKE ? ESCAPE '\\' OR path LIKE ? ESCAPE '\\')
+                AND NOT EXISTS (SELECT 1 FROM job_items i WHERE i.job_id=? AND i.path=t.path)''',
+              (self._like(prefix + '\\')[1:], self._like(prefix + '/')[1:], job_id))
+            return [row['path'] for row in rows]
+
+    def remove(self, paths: list[str]) -> None:
+        """Forget index rows. Only the index is touched; files are never deleted."""
+        with self.database.write() as connection:
+            connection.executemany('DELETE FROM tracks WHERE path=?', [(p,) for p in paths])
 
     @staticmethod
     def _like(query:str) -> str:

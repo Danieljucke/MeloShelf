@@ -19,7 +19,6 @@ from pathlib import Path
 
 log = logging.getLogger(__name__)
 
-SCHEMA_VERSION = 1
 _JOURNAL_SWITCH_ATTEMPTS = 6
 
 _registry_guard = threading.Lock()
@@ -75,8 +74,40 @@ def _create_tables(connection: sqlite3.Connection) -> None:
             connection.execute(f"ALTER TABLE match_results ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
 
 
+def _create_job_tables(connection: sqlite3.Connection) -> None:
+    connection.execute('''
+        CREATE TABLE jobs (
+            id TEXT PRIMARY KEY,
+            kind TEXT NOT NULL,
+            state TEXT NOT NULL,
+            stage TEXT NOT NULL DEFAULT '',
+            root TEXT NOT NULL DEFAULT '',
+            params TEXT NOT NULL DEFAULT '{}',
+            message TEXT NOT NULL DEFAULT '',
+            error_code TEXT NOT NULL DEFAULT '',
+            current_path TEXT NOT NULL DEFAULT '',
+            discovery_done INTEGER NOT NULL DEFAULT 0,
+            summary TEXT NOT NULL DEFAULT '',
+            active_seconds REAL NOT NULL DEFAULT 0,
+            created_at REAL NOT NULL,
+            updated_at REAL NOT NULL
+        )''')
+    connection.execute('''
+        CREATE TABLE job_items (
+            job_id TEXT NOT NULL,
+            path TEXT NOT NULL,
+            state TEXT NOT NULL DEFAULT 'pending',
+            code TEXT NOT NULL DEFAULT '',
+            detail TEXT NOT NULL DEFAULT '',
+            PRIMARY KEY (job_id, path)
+        ) WITHOUT ROWID''')
+    connection.execute('CREATE INDEX ix_job_items_state ON job_items(job_id, state)')
+    connection.execute('CREATE INDEX ix_job_items_path ON job_items(path, state)')
+
+
 # Ordered migrations: index N upgrades user_version N to N+1.
-MIGRATIONS = (_create_tables,)
+MIGRATIONS = (_create_tables, _create_job_tables)
+SCHEMA_VERSION = len(MIGRATIONS)
 
 
 class Database:
