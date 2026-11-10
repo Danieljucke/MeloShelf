@@ -295,3 +295,14 @@ def test_review_cards_show_a_cover_only_for_an_approved_unambiguous_release_and_
     assert 'release_details' in card and 'length===1' in card, 'only a single, unambiguous release is shown'
     assert 'AUTO_APPROVED' in card.split('/api/artwork')[0][-600:] or 'AUTO_APPROVED' in card
     assert 'class="state ${verdict[0]}"' not in card, 'the verdict badge duplicates the status badge'
+
+
+def test_review_table_labels_automatic_status_not_only_the_user_decision():
+    # Real case: auto-approved recordings were listed as "Awaiting your decision", and unidentified files too.
+    from pathlib import Path
+    page = (Path(__file__).parents[1] / 'src' / 'meloshelf' / 'presentation' / 'web' / 'index.html').read_text(encoding='utf-8')
+    row = [line for line in page.splitlines() if 'decisionLabel(m)' in line]
+    assert row, 'review table row does not use the decision label'
+    label = page.split('function decisionLabel(m){')[1].split('\n  }')[0]
+    assert "m.recording_status" in label and "m.decision" in label
+    assert 'Auto-approved by MeloShelf' in page and 'In QA' in page and 'No identity found' in page

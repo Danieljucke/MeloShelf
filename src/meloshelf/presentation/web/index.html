@@ -413,7 +413,7 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
       $('matchesList').innerHTML=data.matches.map(matchCard).join('')||empty('◎','Nothing to review yet','Scan a folder, then analyze fingerprints to fill this list.');
       pager('matches',data.total,data.matches.length);
       $('rv').innerHTML=data.matches.map(m=>{const best=(m.candidates||[])[0];const e=best&&best.evidence||{};
-        return `<tr><td title="${esc(m.path)}">${esc(baseName(m.path))}</td><td>${best?`<b>${esc(best.title)}</b> — ${esc(best.artist)}`:'<span class="m">No match</span>'}</td><td class="m">${best?`score ${e.score??'—'}/100 · AcoustID ${Math.round((best.acoustid_score||0)*100)}%`:esc(m.reason||'')}</td><td>${esc({accepted:'Accepted by you',rejected:'Rejected by you',pending:'Awaiting your decision'}[m.decision]||m.decision)}</td></tr>`}).join('')||'<tr><td colspan="4" class="m">No proposals yet. Run identification first.</td></tr>';
+        return `<tr><td title="${esc(m.path)}">${esc(baseName(m.path))}</td><td>${best?`<b>${esc(best.title)}</b> — ${esc(best.artist)}`:'<span class="m">No match</span>'}</td><td class="m">${best?`score ${e.score??'—'}/100 · AcoustID ${Math.round((best.acoustid_score||0)*100)}%`:esc(m.reason||'')}</td><td>${esc(decisionLabel(m))}</td></tr>`}).join('')||'<tr><td colspan="4" class="m">No proposals yet. Run identification first.</td></tr>';
       $('rc').textContent=`${num(data.total)} proposal${data.total===1?'':'s'} recorded · file changes disabled`;
     }catch(err){report(err)}
   }
@@ -534,8 +534,8 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
     const line=(ok,title,text)=>`<li><span class="tag ${ok?'ok':'un'}">${ok?'Ready':'Missing'}</span><span><b>${title}</b> <small>${text}</small></span></li>`;
     $('setupList').innerHTML=demo?'<li><span class="tag rv">Demo</span><span><small>Identification runs only in the MeloShelf application.</small></span></li>':
       line(config.fpcalc_available,'Chromaprint (fpcalc)',config.fpcalc_available?'found on this computer.':'not found. Install Chromaprint so that “fpcalc -version” works in a terminal, then restart MeloShelf.')+
-      line(config.acoustid_configured,'AcoustID key',config.acoustid_configured?'configured.':'not set. Set MELOSHELF_ACOUSTID_KEY and restart; without it only cached results can be used.')+
-      line(config.musicbrainz_configured,'MusicBrainz contact',config.musicbrainz_configured?'configured.':'not set (optional). Set MELOSHELF_MUSICBRAINZ_USER_AGENT to load release details.');
+      line(config.acoustid_configured,'AcoustID key',config.acoustid_configured?'configured.':'not set. Save your key in Settings → Identification services; without it only cached results can be used.')+
+      line(config.musicbrainz_configured,'MusicBrainz contact',config.musicbrainz_configured?'configured.':'not set (optional). Save a contact in Settings to load release details.');
     const blocked=!demo&&!config.fpcalc_available;
     $('startRecognize').disabled=blocked;
     $('recognizeConfig').textContent=blocked?'Disabled until fpcalc is installed.':(!demo&&!config.acoustid_configured?'Without a key, tick “Use cached results only”.':'');
@@ -586,6 +586,16 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
   // Last result of the AcoustID test, as the server reported it. Labels follow the server's state, never guesses.
   const ACOUSTID_LABEL={valid:'Configured · tested',invalid_key:'Invalid',unreachable:'Unreachable',rate_limited:'Rate limited',provider_error:'Provider error',request_rejected:'Request rejected',store_unavailable:'Store unavailable',fingerprint_unavailable:'Test unavailable',provider_rejected:'Rejected'};
   let lastConfig=null, lastAcoustid=null;
+  // What the Review table says about a recording: the user's decision first, then the automatic status.
+  function decisionLabel(m){
+    if(m.decision==='accepted')return 'Accepted by you';
+    if(m.decision==='rejected')return 'Rejected by you';
+    const status=m.recording_status||'';
+    if(status==='AUTO_APPROVED')return 'Auto-approved by MeloShelf. The recording only; you can reject it.';
+    if(status==='NEEDS_REVIEW')return 'In QA: the evidence is not conclusive. Review before accepting.';
+    if(status==='UNIDENTIFIED')return 'No identity found yet. Nothing to decide.';
+    return m.decision==='pending'?'Awaiting your decision':(m.decision||'');
+  }
   function renderSetup(){
     const c=lastConfig;if(!c)return;
     const keyBase=c.acoustid.configured?`Configured · ${SOURCE[c.acoustid.source]||c.acoustid.source}`:'Missing · identification needs your own key.';
@@ -604,7 +614,11 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
     }catch(err){report(err)}
   }
   async function saveSetup(body,done){
-    try{await api('/api/config',body);toast(done);await loadSetup()}catch(err){report(err)}
+    try{
+      await api('/api/config',body);toast(done);await loadSetup();
+      // The Identify page keeps its own copy of the configuration: refresh it so both pages agree.
+      config=await api('/api/config');renderConfig();
+    }catch(err){report(err)}
   }
   $('saveAcoustid').onclick=()=>{const v=$('cfgAcoustid').value;$('cfgAcoustid').value='';if(!v)return toast('Enter the key first. It is not shown again after saving.');saveSetup({acoustid_key:v},'AcoustID key saved to your credential store.')};
   $('clearAcoustid').onclick=()=>saveSetup({acoustid_key:''},'AcoustID key removed from MeloShelf.');
