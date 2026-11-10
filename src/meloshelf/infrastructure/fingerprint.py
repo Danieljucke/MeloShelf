@@ -11,6 +11,36 @@ class FingerprintError(RuntimeError):
     pass
 
 
+@dataclass(frozen=True)
+class FpcalcLocation:
+    path: str | None
+    source: str      # setting | environment | PATH | none
+    problem: str = ''
+
+
+def locate_fpcalc(*, configured: str | None = None, env=None, which: Callable = shutil.which) -> FpcalcLocation:
+    """Find the Chromaprint executable: explicit setting, then MELOSHELF_FPCALC, then PATH.
+
+    A configured location that does not exist is reported, never silently replaced.
+    """
+    import os
+    env = os.environ if env is None else env
+    for source, candidate in (('setting', (configured or '').strip()),
+                              ('environment', (env.get('MELOSHELF_FPCALC') or '').strip())):
+        if not candidate:
+            continue
+        if Path(candidate).is_file():
+            return FpcalcLocation(str(Path(candidate)), source)
+        return FpcalcLocation(None, 'none',
+                              f'Configured Chromaprint path does not exist: {candidate}')
+    found = which('fpcalc')
+    if found:
+        return FpcalcLocation(found, 'PATH')
+    return FpcalcLocation(None, 'none',
+                          'fpcalc was not found. Set MELOSHELF_FPCALC to the full path of fpcalc.exe '
+                          'or add its folder to PATH.')
+
+
 class FingerprintUnavailable(FingerprintError):
     """The fpcalc executable itself cannot be started."""
 

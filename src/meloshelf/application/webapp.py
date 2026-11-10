@@ -16,7 +16,7 @@ from meloshelf.domain.outcomes import describe
 from meloshelf.infrastructure.database import Database, DatabaseBusyError
 from meloshelf.infrastructure.repository import LibraryRepository
 from meloshelf.infrastructure.match_store import MatchStore
-from meloshelf.infrastructure.fingerprint import Fingerprinter
+from meloshelf.infrastructure.fingerprint import Fingerprinter, locate_fpcalc
 from meloshelf.infrastructure.music_api import AcoustIDClient, MusicBrainzClient
 
 log=logging.getLogger(__name__)
@@ -67,7 +67,11 @@ class MeloShelfServer(ThreadingHTTPServer):
         self.database.initialize()
         self.repo=LibraryRepository(self.database)
         self.store=MatchStore(self.database)
-        self.fingerprinter=fingerprinter or Fingerprinter()
+        if fingerprinter is None:
+            location=locate_fpcalc(configured=self.store.get_setting('fpcalc_path',''))
+            self.fpcalc_location=location
+            fingerprinter=Fingerprinter(executable=location.path or 'fpcalc')
+        self.fingerprinter=fingerprinter
         factory,check=default_recognition(self.database,self.fingerprinter)
         self.jobs=JobService(self.database,recognition_factory=recognition_factory or factory,
                              preflight=preflight or check)
