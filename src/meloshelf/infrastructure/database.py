@@ -115,7 +115,21 @@ def _add_decision_state(connection: sqlite3.Connection) -> None:
         )''')
 
 
-MIGRATIONS = (_create_tables, _create_job_tables, _add_decision_state)
+def _create_artwork(connection: sqlite3.Connection) -> None:
+    connection.execute('''
+        CREATE TABLE artwork (
+            key TEXT PRIMARY KEY,
+            release_id TEXT NOT NULL,
+            status TEXT NOT NULL,
+            content_type TEXT NOT NULL DEFAULT '',
+            path TEXT NOT NULL DEFAULT '',
+            bytes INTEGER NOT NULL DEFAULT 0,
+            fetched_at REAL NOT NULL
+        )''')
+    connection.execute('CREATE INDEX ix_artwork_fetched ON artwork(status, fetched_at)')
+
+
+MIGRATIONS = (_create_tables, _create_job_tables, _add_decision_state, _create_artwork)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 

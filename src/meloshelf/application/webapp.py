@@ -19,6 +19,7 @@ from meloshelf.infrastructure.match_store import MatchStore
 from meloshelf.infrastructure.fingerprint import Fingerprinter
 from meloshelf.application.config import AppConfig, ConfigError, check_fpcalc
 from meloshelf.infrastructure.secrets import KeyringSecretStore, SecretStoreError
+from meloshelf.infrastructure.artwork import ArtworkCache, ArtworkError
 from meloshelf.infrastructure.music_api import AcoustIDClient, MusicBrainzClient
 
 log=logging.getLogger(__name__)
@@ -59,7 +60,7 @@ class MeloShelfServer(ThreadingHTTPServer):
     request_queue_size=128
 
     def __init__(self, address, db_path, html_path, *, fingerprinter=None, recognition_factory=None, preflight=None,
-                 secret_store=None, environ=None, connection_tester=None):
+                 secret_store=None, environ=None, connection_tester=None, artwork_fetch=None):
         super().__init__(address,ApiHandler)
         self.db_path=Path(db_path)
         self.html_path=Path(html_path)
@@ -76,6 +77,7 @@ class MeloShelfServer(ThreadingHTTPServer):
             fingerprinter=Fingerprinter(executable=location.path or 'fpcalc')
         self.fingerprinter=fingerprinter
         self.connection_tester=connection_tester or run_connection_test
+        self.artwork=ArtworkCache(self.database,self.db_path.parent/'artwork',fetch=artwork_fetch)
         factory,check=default_recognition(self.database,self.fingerprinter,self.config)
         self.jobs=JobService(self.database,recognition_factory=recognition_factory or factory,
                              preflight=preflight or check)
@@ -174,6 +176,14 @@ class ApiHandler(BaseHTTPRequestHandler):
             limit,offset=_paging(q)
             artists,total=server.repo.artists(limit=limit,offset=offset,query=_text(q,'q'))
             return handler_json(self,200,{'artists':artists,'total':total,'offset':offset,'limit':limit})
+        if route=='/api/artwork':
+            try:cover=server.artwork.cover(_text(q,'release'))
+            except ArtworkError:return handler_json(self,400,{'error':'Invalid release identifier'})
+            if cover is None:return handler_json(self,404,{'error':'No cover is available for this release'})
+            content_type,data=cover
+            self.send_response(200);self.send_header('Content-Type',content_type)
+            self.send_header('Cache-Control','max-age=86400');self.send_header('X-Content-Type-Options','nosniff')
+            self.send_header('Content-Length',str(len(data)));self.end_headers();self.wfile.write(data);return
         if route=='/api/settings':
             return handler_json(self,200,server.store.automation_settings())
         if route=='/api/artist-identities':
