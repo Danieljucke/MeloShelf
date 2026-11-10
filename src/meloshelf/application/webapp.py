@@ -16,7 +16,9 @@ from meloshelf.domain.outcomes import describe
 from meloshelf.infrastructure.database import Database, DatabaseBusyError
 from meloshelf.infrastructure.repository import LibraryRepository
 from meloshelf.infrastructure.match_store import MatchStore
-from meloshelf.infrastructure.fingerprint import Fingerprinter, locate_fpcalc
+from meloshelf.infrastructure.fingerprint import Fingerprinter
+from meloshelf.application.config import AppConfig, ConfigError, check_fpcalc
+from meloshelf.infrastructure.secrets import KeyringSecretStore, SecretStoreError
 from meloshelf.infrastructure.music_api import AcoustIDClient, MusicBrainzClient
 
 log=logging.getLogger(__name__)
@@ -28,23 +30,22 @@ TRACK_STATUSES=('tagged','review','unidentified')
 DEMO_BLOCK=re.compile(r'<!--DEMO-DATA-->.*?<!--/DEMO-DATA-->',re.S)
 
 
-def acoustid_key():return os.environ.get('MELOSHELF_ACOUSTID_KEY','').strip()
-def musicbrainz_agent():return os.environ.get('MELOSHELF_MUSICBRAINZ_USER_AGENT','').strip()
 
 
-def default_recognition(database: Database, fingerprinter: Fingerprinter):
+def default_recognition(database: Database, fingerprinter: Fingerprinter, config: AppConfig):
     """Build the recognition factory and preflight check used by identification jobs."""
     store=MatchStore(database)
 
     def factory(offline, should_cancel):
-        acoustid=AcoustIDClient(acoustid_key(),should_cancel=should_cancel) if acoustid_key() and not offline else None
-        musicbrainz=(MusicBrainzClient(musicbrainz_agent(),should_cancel=should_cancel)
-                     if musicbrainz_agent() and not offline else None)
+        key=config.acoustid_key()[0]
+        agent=config.musicbrainz_user_agent()[0]
+        acoustid=AcoustIDClient(key,should_cancel=should_cancel) if key and not offline else None
+        musicbrainz=MusicBrainzClient(agent,should_cancel=should_cancel) if agent and not offline else None
         return RecognitionService(fingerprinter,acoustid,musicbrainz,store,offline=offline)
 
     def preflight(offline):
         if not fingerprinter.available():return 'fpcalc_unavailable'
-        if not offline and not acoustid_key():return 'acoustid_key_missing'
+        if not offline and not config.acoustid_key()[0]:return 'acoustid_key_missing'
         return ''
 
     return factory,preflight
@@ -57,7 +58,8 @@ class MeloShelfServer(ThreadingHTTPServer):
     # the surplus connections wait for a TCP retry.
     request_queue_size=128
 
-    def __init__(self, address, db_path, html_path, *, fingerprinter=None, recognition_factory=None, preflight=None):
+    def __init__(self, address, db_path, html_path, *, fingerprinter=None, recognition_factory=None, preflight=None,
+                 secret_store=None, environ=None, connection_tester=None):
         super().__init__(address,ApiHandler)
         self.db_path=Path(db_path)
         self.html_path=Path(html_path)
@@ -67,12 +69,14 @@ class MeloShelfServer(ThreadingHTTPServer):
         self.database.initialize()
         self.repo=LibraryRepository(self.database)
         self.store=MatchStore(self.database)
+        self.config=AppConfig(self.store,secret_store or KeyringSecretStore(),env=environ)
         if fingerprinter is None:
-            location=locate_fpcalc(configured=self.store.get_setting('fpcalc_path',''))
+            location=self.config.fpcalc_location()
             self.fpcalc_location=location
             fingerprinter=Fingerprinter(executable=location.path or 'fpcalc')
         self.fingerprinter=fingerprinter
-        factory,check=default_recognition(self.database,self.fingerprinter)
+        self.connection_tester=connection_tester or run_connection_test
+        factory,check=default_recognition(self.database,self.fingerprinter,self.config)
         self.jobs=JobService(self.database,recognition_factory=recognition_factory or factory,
                              preflight=preflight or check)
 
@@ -150,11 +154,13 @@ class ApiHandler(BaseHTTPRequestHandler):
         if route=='/api/status':return handler_json(self,200,server.jobs.status())
         if route=='/api/activity':return handler_json(self,200,server.jobs.activity())
         if route=='/api/config':
+            summary=self.server.config.summary()
             return handler_json(self,200,{'mode':'local','read_only':True,'version':__version__,
               'database':str(server.db_path),
-              'fpcalc_available':server.fingerprinter.available(),
-              'acoustid_configured':bool(acoustid_key()),
-              'musicbrainz_configured':bool(musicbrainz_agent()),
+              'fpcalc_available':summary['fpcalc']['configured'],
+              'acoustid_configured':summary['acoustid']['configured'],
+              'musicbrainz_configured':summary['musicbrainz']['configured'],
+              'configuration':summary,
               'max_identify_batch':MAX_IDENTIFY_BATCH})
         if route=='/api/stats':return handler_json(self,200,server.repo.counts())
         if route=='/api/tracks':
@@ -215,8 +221,8 @@ class ApiHandler(BaseHTTPRequestHandler):
                 return handler_json(self,400,{'error':f'Limit must be 1–{MAX_IDENTIFY_BATCH}'})
             offline=payload.get('offline',False)
             if not isinstance(offline,bool):return handler_json(self,400,{'error':'offline must be boolean'})
-            if not offline and not acoustid_key():
-                return handler_json(self,409,{'error':'Set MELOSHELF_ACOUSTID_KEY first or choose offline mode'})
+            if not offline and not self.server.config.acoustid_key()[0]:
+                return handler_json(self,409,{'error':'Save your AcoustID key in Settings or set MELOSHELF_ACOUSTID_KEY, or choose offline mode'})
             result=jobs.start_identify(limit,offline)
             accepted=result['started'] or result.get('nothing_to_do',False)  # an empty queue is not a conflict
             return handler_json(self,202 if accepted else 409,{**result,'error':result.get('reason','')})
@@ -224,6 +230,21 @@ class ApiHandler(BaseHTTPRequestHandler):
             try:reevaluated=self.server.store.update_automation_settings(payload)
             except ValueError as exc:return handler_json(self,400,{'error':str(exc)})
             return handler_json(self,200,{'settings':self.server.store.automation_settings(),'reevaluated':reevaluated})
+        if path=='/api/config':
+            try:
+                for name,value in payload.items():
+                    if name=='acoustid_key':
+                        if value in (None,''):self.server.config.clear_acoustid_key()
+                        else:self.server.config.set_acoustid_key(str(value))
+                    elif name=='musicbrainz_contact':self.server.config.set_musicbrainz_contact(str(value or ''))
+                    elif name=='fpcalc_path':self.server.config.set_fpcalc_path(str(value or ''))
+                    else:return handler_json(self,400,{'error':f'Unknown setting: {name}'})
+            except ConfigError as exc:return handler_json(self,400,{'error':str(exc)})
+            return handler_json(self,200,{'configuration':self.server.config.summary()})
+        if path=='/api/config/test':
+            target=payload.get('target')
+            if target not in ('acoustid','musicbrainz','fpcalc'):return handler_json(self,400,{'error':'target must be acoustid, musicbrainz or fpcalc'})
+            return handler_json(self,200,self.server.connection_tester(target,self.server.config))
         if path=='/api/stop':
             jobs.pause_all();return handler_json(self,200,{'stopping':True})
         if path.startswith('/api/jobs/'):
@@ -242,6 +263,32 @@ class ApiHandler(BaseHTTPRequestHandler):
             except ValueError as exc:return handler_json(self,400,{'error':str(exc)})
             return handler_json(self,200 if ok else 404,{'saved':ok,'note':'Recording decision only: album edition unresolved, audio unchanged'})
         return handler_json(self,404,{'error':'Not found'})
+
+
+def run_connection_test(target: str, config: AppConfig) -> dict:
+    """Check one requirement with the real service. Returns a message that never contains a secret."""
+    from meloshelf.infrastructure.music_api import APIError, MusicBrainzClient as _MB, _request_json
+    if target=='fpcalc':
+        location=config.fpcalc_location()
+        if not location.path:return {'ok':False,'message':location.problem or 'fpcalc was not found.'}
+        ok=check_fpcalc(location.path)
+        return {'ok':ok,'message':'fpcalc runs.' if ok else 'fpcalc was found but did not run.'}
+    if target=='acoustid':
+        key=config.acoustid_key()[0]
+        if not key:return {'ok':False,'message':'No AcoustID key is configured.'}
+        try:AcoustIDClient(key,retry=None).lookup('AQAAAA==',10)
+        except APIError as exc:
+            if exc.status in (401,403):return {'ok':False,'message':'AcoustID rejected the key.'}
+            return {'ok':False,'message':f'AcoustID could not be reached ({type(exc).__name__}).'}
+        return {'ok':True,'message':'AcoustID accepted the key.'}
+    agent=config.musicbrainz_user_agent()[0]
+    if not agent:return {'ok':False,'message':'No MusicBrainz contact is configured.'}
+    try:
+        payload=_request_json('https://musicbrainz.org/ws/2/recording/?query=recording:meloshelf&limit=1&fmt=json',
+                              headers={'User-Agent':agent,'Accept':'application/json'},timeout=20)
+    except APIError as exc:return {'ok':False,'message':f'MusicBrainz could not be reached ({exc.status or type(exc).__name__}).'}
+    ok=isinstance(payload,dict) and 'recordings' in payload
+    return {'ok':ok,'message':'MusicBrainz answered.' if ok else 'MusicBrainz answered with an unexpected response.'}
 
 
 def create_server(*, db_path: Path | None=None, html_path: Path | None=None, port=0, **options):
