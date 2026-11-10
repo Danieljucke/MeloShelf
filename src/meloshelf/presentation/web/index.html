@@ -392,7 +392,7 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
       $('suggestCount').textContent=data.suggestions.length?`${num(data.suggestions.length)} open`:'';
       $('suggestList').innerHTML=data.suggestions.map(s=>{
         const offered=(s.candidates||[]).map(c=>`<li><button class="mini-btn" type="button" data-decide="accept" data-credit="${esc(s.credit)}" data-mb="${esc(c.mb_artist_id)}">Accept “${esc(c.name)}”</button> <small class="m">${esc(c.mb_artist_id)} · score ${num(c.score)}${c.aliases&&c.aliases.length?' · aliases: '+esc(c.aliases.slice(0,4).join(', ')):''}${c.disambiguation?' · '+esc(c.disambiguation):''}</small></li>`).join('');
-        const recs=(s.recordings||[]).map(r=>`<li><label><input type="checkbox" class="track-pick" value="${esc(r.path)}"> ${esc(r.title)} <small class="m">${esc(r.album)}</small></label></li>`).join('');
+        const recs=`<div class="rec-panel" data-credit="${esc(s.credit)}"><button class="mini-btn" type="button" data-rec-open="${esc(s.credit)}" aria-controls="rec-panel-${esc(s.key)}">Choose recordings (${num(s.tracks)} in total)</button></div>`;
         const historical=s.legacy_accept?`<p class="m" style="font-size:13px"><strong>A decision from before album scopes existed is kept but is not applied. Choose the albums or recordings again to use it.</strong></p>`:'';
         const evidence=(s.evidence||[]).map(e=>`<li>${esc(e)}</li>`).join('');
         return `<article class="match" data-credit="${esc(s.credit)}"><div class="match-top"><div><strong>${esc(s.credit)}</strong><small>${esc(SUGGEST_LABEL[s.status]||s.status)} · ${num(s.tracks)} affected track${s.tracks===1?'':'s'}${s.review_later?' · marked for later review':''}</small></div></div>
@@ -404,7 +404,73 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
       }).join('')||empty('♪','No open suggestions','Every artist that the provider could not confirm has been decided.');
     }catch(err){report(err)}
   }
+  // ── recording selector: paged, searchable, explicit counts, nothing silently selected ──
+  const recSel={};   // credit -> Map(path -> title): the person's explicit selection, kept across pages and searches
+  const recState={}; // credit -> {q, offset, focusSearch}
+  const REC_PAGE=50;
+  const recPanelFor=credit=>document.querySelector(`.rec-panel[data-credit="${CSS.escape(credit)}"]`);
+  async function renderRecPanel(credit){
+    const panel=recPanelFor(credit);if(!panel)return;
+    const st=recState[credit]||(recState[credit]={q:'',offset:0,focusSearch:false});
+    const sel=recSel[credit]||(recSel[credit]=new Map());
+    try{
+      const d=await api(`/api/artist-recordings?credit=${encodeURIComponent(credit)}&q=${encodeURIComponent(st.q)}&offset=${st.offset}&limit=${REC_PAGE}`);
+      const first=d.total?st.offset+1:0,last=Math.min(st.offset+REC_PAGE,d.total);
+      const rows=d.recordings.map(r=>`<li><label><input type="checkbox" class="track-pick" value="${esc(r.path)}" data-title="${esc(r.title)}"${sel.has(r.path)?' checked':''}> ${esc(r.title)} <small class="m">${esc(r.album)} · ${esc(r.artist)}</small></label></li>`).join('');
+      panel.innerHTML=`<div id="rec-panel-${esc(credit)}" style="margin-top:8px">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:6px"><label style="font-size:13px">Search recordings, albums or file paths <input type="search" class="rec-search" data-credit="${esc(credit)}" value="${esc(st.q)}"></label></div>
+        <p class="m" role="status" aria-live="polite" style="font-size:13px;margin:4px 0">${d.total?`${num(first)}–${num(last)} of ${num(d.total)} matching`:'No recordings match this search'} · <strong class="rec-selected">${num(sel.size)}</strong> selected${st.q?'. Selected recordings hidden by the search stay selected.':'.'}</p>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px"><button class="mini-btn" type="button" data-rec-act="page" data-credit="${esc(credit)}">Select this page</button><button class="mini-btn" type="button" data-rec-act="all" data-credit="${esc(credit)}">Select all ${num(d.total)} matching…</button><button class="mini-btn" type="button" data-rec-act="clear" data-credit="${esc(credit)}">Clear selection</button></div>
+        <ul class="list" style="font-size:13px;max-height:18rem;overflow:auto" aria-label="Recordings for ${esc(credit)}">${rows}</ul>
+        <div style="display:flex;gap:6px;margin-top:6px"><button class="mini-btn" type="button" data-rec-act="prev" data-credit="${esc(credit)}"${st.offset===0?' disabled':''}>Previous page</button><button class="mini-btn" type="button" data-rec-act="next" data-credit="${esc(credit)}"${st.offset+REC_PAGE>=d.total?' disabled':''}>Next page</button></div>
+      </div>`;
+      if(st.focusSearch){const input=panel.querySelector('.rec-search');st.focusSearch=false;if(input){input.focus();input.setSelectionRange(input.value.length,input.value.length)}}
+    }catch(err){report(err)}
+  }
+  function updateRecCount(credit){
+    const panel=recPanelFor(credit);const count=panel&&panel.querySelector('.rec-selected');
+    if(count)count.textContent=num((recSel[credit]||new Map()).size);
+  }
+  function previewRecordingChoice(credit,tracks,action){
+    // Shows the exact recordings a decision will cover, and waits for an explicit confirmation.
+    return new Promise(resolve=>{
+      const sel=recSel[credit]||new Map();
+      // Titles can repeat across files, so every entry also shows its file path.
+      const names=tracks.slice(0,25).map(p=>`<li>${esc(sel.get(p)||'')} <small class="m">${esc(p)}</small></li>`).join('');
+      $('artistConfirm').innerHTML=`<div class="card" role="alertdialog" aria-labelledby="recConfirmTitle"><strong id="recConfirmTitle">${action==='reject'?'Reject':'Accept'} for ${num(tracks.length)} selected recording${tracks.length===1?'':'s'}</strong>
+        <p class="m" style="font-size:13px">Only these recordings change. Every other recording with this name keeps its current identity.</p>
+        <ul class="list" style="font-size:13px;max-height:12rem;overflow:auto">${names}</ul>${tracks.length>25?`<p class="m" style="font-size:13px">…and ${num(tracks.length-25)} more.</p>`:''}
+        <div style="display:flex;gap:8px;margin-top:8px"><button class="mini-btn" type="button" id="recConfirmYes">Confirm ${num(tracks.length)}</button><button class="mini-btn" type="button" id="recConfirmNo">Cancel</button></div></div>`;
+      $('recConfirmYes').onclick=()=>{$('artistConfirm').innerHTML='';resolve(true)};
+      $('recConfirmNo').onclick=()=>{$('artistConfirm').innerHTML='';resolve(false)};
+      $('recConfirmYes').focus();
+    });
+  }
   $('suggestList').addEventListener('click',async e=>{
+    const open=e.target.closest('[data-rec-open]');
+    if(open){renderRecPanel(open.dataset.recOpen);return}
+    const act=e.target.closest('[data-rec-act]');
+    if(act){
+      const credit=act.dataset.credit,st=recState[credit]||(recState[credit]={q:'',offset:0,focusSearch:false});
+      const sel=recSel[credit]||(recSel[credit]=new Map());
+      try{
+        if(act.dataset.recAct==='prev'){st.offset=Math.max(0,st.offset-REC_PAGE);return renderRecPanel(credit)}
+        if(act.dataset.recAct==='next'){st.offset+=REC_PAGE;return renderRecPanel(credit)}
+        if(act.dataset.recAct==='clear'){sel.clear();return renderRecPanel(credit)}
+        if(act.dataset.recAct==='page'){
+          const d=await api(`/api/artist-recordings?credit=${encodeURIComponent(credit)}&q=${encodeURIComponent(st.q)}&offset=${st.offset}&limit=${REC_PAGE}`);
+          d.recordings.forEach(r=>sel.set(r.path,r.title));return renderRecPanel(credit)
+        }
+        if(act.dataset.recAct==='all'){
+          const d=await api(`/api/artist-recordings/paths?credit=${encodeURIComponent(credit)}&q=${encodeURIComponent(st.q)}`);
+          if(!confirm(`Select all ${num(d.total)} matching recordings? Only these ${num(d.paths.length)} are added; nothing else is selected.`))return;
+          d.paths.forEach(p=>sel.set(p,p));
+          if(d.capped)toast(`Only the first ${num(d.paths.length)} of ${num(d.total)} were selected. Narrow the search to choose the rest.`);
+          return renderRecPanel(credit)
+        }
+      }catch(err){report(err)}
+      return;
+    }
     const b=e.target.closest('[data-decide]');if(!b)return;
     try{
       const body={action:b.dataset.decide,credit:b.dataset.credit};
@@ -412,17 +478,37 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
         // Only what the person ticked is covered: a recording-level choice if any recording is ticked, else albums.
         // Nothing is decided for anything left unticked.
         const card=b.closest('article');
-        const tracks=[...card.querySelectorAll('.track-pick:checked')].map(i=>i.value);
+        const tracks=[...(recSel[b.dataset.credit]||new Map()).keys()];
         const picks=[...card.querySelectorAll('.album-pick:checked')].map(i=>i.value);
-        if(tracks.length){body.tracks=tracks}
+        if(tracks.length){
+          // Exact preview first: the person sees the count and the recordings before anything is saved.
+          if(!await previewRecordingChoice(b.dataset.credit,tracks,b.dataset.decide))return;
+          body.tracks=tracks;
+        }
         else if(picks.length){body.albums=picks}
         else{toast('Tick the albums or recordings this choice applies to first.');return}
       }
       if(b.dataset.mb)body.mb_artist_id=b.dataset.mb;
       await api('/api/artist-suggestions/decide',body);
+      if(body.tracks)delete recSel[b.dataset.credit];  // the decision now stands; the next choice starts empty
       toast('Saved. Undo is available below the suggestions.');
       await Promise.all([loadSuggestions(),loadArtists()]);
     }catch(err){report(err)}
+  });
+  $('suggestList').addEventListener('change',e=>{
+    const box=e.target.closest('.track-pick');if(!box)return;
+    const credit=box.closest('article').dataset.credit;
+    const sel=recSel[credit]||(recSel[credit]=new Map());
+    if(box.checked)sel.set(box.value,box.dataset.title||box.value);else sel.delete(box.value);
+    updateRecCount(credit);
+  });
+  let recSearchTimer=null;
+  $('suggestList').addEventListener('input',e=>{
+    const input=e.target.closest('.rec-search');if(!input)return;
+    const credit=input.dataset.credit;
+    const st=recState[credit]||(recState[credit]={q:'',offset:0,focusSearch:false});
+    clearTimeout(recSearchTimer);
+    recSearchTimer=setTimeout(()=>{st.q=input.value;st.offset=0;st.focusSearch=true;renderRecPanel(credit)},300);
   });
   $('suggestUndo').addEventListener('click',async()=>{
     if(!lastSuggestionEvent)return;

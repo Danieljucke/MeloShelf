@@ -102,6 +102,61 @@ class LibraryRepository:
         from meloshelf.infrastructure.artist_corrections import ArtistCorrections
         return ArtistCorrections(self.database).state()
 
+    def _credit_strings_for(self, connection, name:str) -> list:
+        """Every stored credit string in which this name is a primary or featured artist."""
+        from meloshelf.domain.artists import canonical_key, is_standalone, parse_credit
+        credits=[r[0] for r in connection.execute("SELECT DISTINCT artist FROM tracks WHERE artist<>''").fetchall()]
+        known={canonical_key(c) for c in credits if is_standalone(c)}
+        wanted=canonical_key(name)
+        out=[]
+        for credit_text in credits:
+            parsed=parse_credit(credit_text,known)
+            if wanted in {canonical_key(x) for x in parsed.primary+parsed.featured}:
+                out.append(credit_text)
+        return out
+
+    @staticmethod
+    def _search_clause(query:str):
+        """A case-insensitive match on title, album or file path. Empty query matches everything."""
+        text=' '.join((query or '').split()).casefold()
+        if not text:
+            return '',[]
+        like=f"%{text}%"
+        return ("AND (lower(title) LIKE ? ESCAPE '\\' OR lower(album) LIKE ? ESCAPE '\\' OR lower(path) LIKE ? ESCAPE '\\')",
+                [like,like,like])
+
+    def credit_recordings(self, name:str, *, query:str='', offset:int=0, limit:int=50) -> tuple[list[dict], int]:
+        """One page of the recordings a name appears on, with the filtered total. Paths are the current file key;
+        the stable identity layer will sit beside them."""
+        limit=max(1,min(int(limit),200)); offset=max(0,int(offset))
+        with self.database.read() as connection:
+            matching=self._credit_strings_for(connection,name)
+            if not matching:
+                return [],0
+            marks=','.join('?'*len(matching))
+            clause,extra=self._search_clause(query)
+            total=connection.execute(f'SELECT COUNT(*) FROM tracks WHERE artist IN ({marks}) {clause}',
+                                     [*matching,*extra]).fetchone()[0]
+            rows=connection.execute(f"""SELECT path,title,artist,album FROM tracks WHERE artist IN ({marks}) {clause}
+                ORDER BY album COLLATE NOCASE, path LIMIT ? OFFSET ?""",
+                [*matching,*extra,limit,offset]).fetchall()
+        return [dict(r) for r in rows],total
+
+    def credit_recording_paths(self, name:str, *, query:str='', cap:int=5000) -> tuple[list[str], int]:
+        """Every matching path, up to cap, for an explicit 'select all matching' action. Reports the true total."""
+        cap=max(1,min(int(cap),5000))
+        with self.database.read() as connection:
+            matching=self._credit_strings_for(connection,name)
+            if not matching:
+                return [],0
+            marks=','.join('?'*len(matching))
+            clause,extra=self._search_clause(query)
+            total=connection.execute(f'SELECT COUNT(*) FROM tracks WHERE artist IN ({marks}) {clause}',
+                                     [*matching,*extra]).fetchone()[0]
+            rows=connection.execute(f"""SELECT path FROM tracks WHERE artist IN ({marks}) {clause}
+                ORDER BY album COLLATE NOCASE, path LIMIT ?""",[*matching,*extra,cap]).fetchall()
+        return [r[0] for r in rows],total
+
     def artist_albums(self, name:str) -> dict:
         """Album names this name appears on (primary or featured), keyed by normalised album name."""
         from meloshelf.domain.artists import canonical_key, is_standalone, parse_credit

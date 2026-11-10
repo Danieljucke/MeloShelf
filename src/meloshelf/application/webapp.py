@@ -260,6 +260,20 @@ class ApiHandler(BaseHTTPRequestHandler):
             memory=CorrectionMemory(server.database)
             memory.reconcile(groups)  # a confirmed correction whose proposal changed is recorded as a conflict
             return handler_json(self,200,{'groups':memory.annotate(groups)})
+        if route=='/api/artist-recordings':
+            credit=_text(q,'credit')
+            if not credit:return handler_json(self,400,{'error':'credit is required'})
+            try:
+                offset=int(_text(q,'offset') or 0);limit=int(_text(q,'limit') or 50)
+            except ValueError:return handler_json(self,400,{'error':'offset and limit must be integers'})
+            if not 1<=limit<=200 or offset<0:return handler_json(self,400,{'error':'limit must be 1 to 200 and offset 0 or more'})
+            rows,total=server.repo.credit_recordings(credit,query=_text(q,'q'),offset=offset,limit=limit)
+            return handler_json(self,200,{'credit':credit,'total':total,'offset':offset,'limit':limit,'recordings':rows})
+        if route=='/api/artist-recordings/paths':
+            credit=_text(q,'credit')
+            if not credit:return handler_json(self,400,{'error':'credit is required'})
+            paths,total=server.repo.credit_recording_paths(credit,query=_text(q,'q'),cap=5000)
+            return handler_json(self,200,{'credit':credit,'total':total,'paths':paths,'capped':total>len(paths)})
         if route=='/api/artist-suggestions':
             from meloshelf.application import suggestion_api
             return handler_json(self,200,suggestion_api.list_open(server.database))
