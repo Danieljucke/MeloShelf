@@ -362,10 +362,16 @@ def test_the_page_script_parses_as_javascript():
 
 
 def test_the_validate_page_shows_text_suggestions_without_any_approve_control():
+    import re
     from pathlib import Path
     page = (Path(__file__).parents[1] / 'src' / 'meloshelf' / 'presentation' / 'web' / 'index.html').read_text(encoding='utf-8')
     assert 'id="fallbackPanel"' in page and '/api/fallback/results' in page
     assert 'not acoustically verified' in page
-    block = page.split('async function loadFallback(){')[1].split('\n  }\n')[0]
+    # The suggestions themselves are listed by renderFallbackList: no control of any kind may be offered on them.
+    block = page.split('async function renderFallbackList(){')[1].split('\n  }\n')[0]
     # Explanatory copy may say "approved"; the test guards against controls, not words.
     assert '<button' not in block and 'data-' not in block and 'onclick' not in block
+    # The panel's own controls only start or stop the search; none of them accepts, approves or confirms anything.
+    panel = page.split('async function loadFallback(){')[1].split('\n  }\n')[0]
+    labels = re.findall(r'<button[^>]*>([^<]*)</button>', panel)
+    assert labels == ['Search by text', 'Stop after this file']

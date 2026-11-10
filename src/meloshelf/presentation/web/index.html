@@ -1432,8 +1432,28 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
     await loadMeta();
   }
   // ── text-only suggestions: shown for review, never approved here; they are not acoustic matches ──
+  // ── text-only fallback search: a background run with visible progress. Only filename and tag text is sent to
+  //    MusicBrainz; no audio, no acoustic result is touched, and a person must confirm any suggestion ──
+  let fbTimer=null;
   async function loadFallback(){
     if(!live){$('fallbackPanel').innerHTML='<p class="m">Demo mode: text suggestions are produced by the MeloShelf application.</p>';return}
+    const panel=$('fallbackPanel');
+    if(!panel.dataset.ready){
+      panel.dataset.ready='1';
+      panel.innerHTML=`<div class="job-head"><div class="op-content"><strong>Text-only suggestions</strong><small id="fbCount"></small></div></div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin:8px 0">
+          <label class="small-label">Files per run <select id="fbLimit"><option>10</option><option selected>25</option><option>50</option><option>100</option><option>200</option></select></label>
+          <label class="small-label" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="fbOffline"> Offline: send nothing</label>
+          <button class="btn pri" id="fbStart">Search by text</button><button class="btn" id="fbCancel" hidden>Stop after this file</button></div>
+        <div id="fbProgress" aria-live="polite"></div>
+        <ul class="list" id="fbList"></ul>`;
+      $('fbStart').addEventListener('click',startFallback);
+      $('fbCancel').addEventListener('click',async()=>{$('fbCancel').disabled=true;try{await api('/api/fallback/cancel',{})}catch(err){report(err)}});
+    }
+    await renderFallbackList();
+    await pollFallback();
+  }
+  async function renderFallbackList(){
     try{
       const r=await api('/api/fallback/results');
       const rows=r.results.filter(x=>x.level==='METADATA_SUGGESTED');
@@ -1442,8 +1462,32 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
         const why=(x.evidence||[]).map(e=>`<li>${esc(e)}</li>`).join('');
         return `<li style="padding:10px 0;border-top:1px solid var(--ln)"><div><span class="tag rv">Text suggestion</span> <b>${esc(c.artist||'')}</b> — ${esc(c.title||'')}</div><small class="m">${esc(baseName(x.path))} · not acoustically verified · a person must confirm</small><ul class="m" style="font-size:13px">${why}</ul></li>`;
       }).join('');
-      $('fallbackPanel').innerHTML=`<div class="job-head"><div class="op-content"><strong>Text-only suggestions</strong><small>${num(rows.length)} suggestion${rows.length===1?'':'s'} from filename and catalogue text, checked against length. These never count as acoustic matches and are not approved here.</small></div></div><ul class="list">${items||'<li class="m">No text suggestions yet. Run the fallback search from Identify.</li>'}</ul>`;
+      $('fbCount').textContent=`${num(rows.length)} suggestion${rows.length===1?'':'s'} from filename and catalogue text, checked against length. These never count as acoustic matches and are not approved here.`;
+      $('fbList').innerHTML=items||'<li class="m">No text suggestions yet. Choose “Search by text” to look for some.</li>';
     }catch(err){report(err)}
+  }
+  async function startFallback(){
+    $('fbStart').disabled=true;
+    try{
+      await api('/api/fallback/start',{limit:Number($('fbLimit').value),offline:$('fbOffline').checked});
+      await pollFallback();
+    }catch(err){report(err);$('fbStart').disabled=false}
+  }
+  const FB_STATE={idle:'',running:'Searching…',done:'Finished',cancelled:'Stopped',failed:'Stopped by an error',interrupted:'Interrupted'};
+  async function pollFallback(){
+    clearTimeout(fbTimer);
+    let s;try{s=await api('/api/fallback/status')}catch(err){report(err);return}
+    const running=s.state==='running';
+    $('fbStart').disabled=running;$('fbCancel').hidden=!running;if(running)$('fbCancel').disabled=false;
+    const shown=s.state==='idle'&&s.last_run?s.last_run:s;
+    const state=s.state==='idle'&&s.last_run?s.last_run.state:s.state;
+    if(shown.planned){
+      const done=shown.examined,total=shown.planned,pctDone=Math.min(100,Math.round(done/total*100));
+      $('fbProgress').innerHTML=`<div role="progressbar" aria-label="Text search progress" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}" style="height:8px;border-radius:4px;background:var(--ln);overflow:hidden"><div style="height:100%;width:${pctDone}%;background:var(--ac)"></div></div>
+        <p class="m" style="font-size:13px;margin-top:6px"><b>${esc(FB_STATE[state]||state)}</b> ${num(done)} of ${num(total)} searched · ${num(shown.suggested)} suggested · ${num(shown.unidentified)} no clear answer${shown.provider_failed?` · ${num(shown.provider_failed)} could not be searched (will be retried)`:''}${shown.offline_skipped?` · ${num(shown.offline_skipped)} skipped offline`:''}. ${num(s.remaining)} file${s.remaining===1?'':'s'} without an acoustic match still have no answer.${shown.error?' '+esc(shown.error):''}</p>`;
+    }else $('fbProgress').innerHTML=`<p class="m" style="font-size:13px">${num(s.remaining)} file${s.remaining===1?'':'s'} without an acoustic match have no text answer yet.</p>`;
+    if(running){fbTimer=setTimeout(async()=>{await pollFallback();if($('fbCancel').hidden)renderFallbackList()},1000)}
+    else if(state==='done'||state==='cancelled')renderFallbackList();
   }
   // ── automation settings: every control is read from and saved to the API ──
   // ── identification setup: values are write-only; the page only ever shows presence and source ──
