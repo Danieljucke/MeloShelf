@@ -54,6 +54,22 @@ class MetadataStore:
                 'status': row['status'], 'history': json.loads(row['history']),
                 'stale': row['current_proposed'] != row['proposed']}
 
+    def list_all(self, current_groups) -> list[dict]:
+        """Every stored decision, with staleness judged against the current proposals (nothing is written)."""
+        current = {g['key']: g['proposed'] for g in current_groups}
+        with self.database.read() as db:
+            keys = [r['key'] for r in db.execute('SELECT key FROM metadata_decisions ORDER BY decided_at DESC')]
+        out = []
+        for key in keys:
+            stored = self.get(key)
+            if key in current:
+                stored['current_proposed'] = current[key]
+                stored['stale'] = current[key] != stored['proposed']
+            else:
+                stored['stale'] = True  # the group no longer appears in the library
+            out.append(stored)
+        return out
+
     def reconcile(self, groups) -> int:
         """Record the proposals the latest analysis produced. Statuses are untouched; changes are flagged."""
         flagged = 0

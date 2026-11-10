@@ -17,6 +17,8 @@ from meloshelf.infrastructure.database import Database, DatabaseBusyError
 from meloshelf.infrastructure.repository import LibraryRepository
 from meloshelf.infrastructure.match_store import MatchStore
 from meloshelf.infrastructure.qa_store import QaStore
+from meloshelf.application.metadata_service import MetadataService
+from meloshelf.infrastructure.metadata_store import MetadataStore
 from meloshelf.infrastructure.fingerprint import Fingerprinter
 from meloshelf.application.config import AppConfig, ConfigError, check_fpcalc
 from meloshelf.infrastructure.secrets import KeyringSecretStore, SecretStoreError
@@ -238,6 +240,12 @@ class ApiHandler(BaseHTTPRequestHandler):
             return handler_json(self,200,item) if item else handler_json(self,404,{'error':'No proposal for this file'})
         if route=='/api/qa/export':return self._csv_export()
         if route=='/api/qa/report':return handler_json(self,200,server.qa.report())
+        if route=='/api/metadata/groups':
+            groups=MetadataService(server.database).groups(folder=_text(q,'folder') or None)
+            return handler_json(self,200,{'groups':groups})
+        if route=='/api/metadata/decisions':
+            current=MetadataService(server.database).groups()
+            return handler_json(self,200,{'decisions':MetadataStore(server.database).list_all(current)})
         if route=='/api/audio':return self._audio(q.get('path',[''])[0])
         if route=='/api/tracks':
             limit,offset=_paging(q,default=50,maximum=200)
@@ -329,6 +337,19 @@ class ApiHandler(BaseHTTPRequestHandler):
             target=payload.get('target')
             if target not in ('acoustid','musicbrainz','fpcalc'):return handler_json(self,400,{'error':'target must be acoustid, musicbrainz or fpcalc'})
             return handler_json(self,200,self.server.connection_tester(target,self.server.config))
+        if path=='/api/metadata/decision':
+            from meloshelf.infrastructure.metadata_store import MetadataError
+            key=payload.get('key');action=payload.get('action')
+            if not isinstance(key,str) or not key:return handler_json(self,400,{'error':'key is required'})
+            # The proposal comes from the server's own analysis; anything the browser sends besides key and action is ignored.
+            group=next((g for g in MetadataService(self.server.database).groups() if g['key']==key),None)
+            if group is None:return handler_json(self,404,{'error':'No correction group with this key in the library'})
+            try:
+                MetadataStore(self.server.database).decide(key,action,folder=group['folder'],field=group['field'],
+                    original=group['original'],proposed=group['proposed'],classification=group['classification'],
+                    paths=group['paths'])
+            except MetadataError as exc:return handler_json(self,400,{'error':str(exc)})
+            return handler_json(self,200,{'saved':True,'decision':MetadataStore(self.server.database).get(key)})
         if path=='/api/qa/label':
             from meloshelf.infrastructure.qa_store import QaError
             if not isinstance(payload.get('path'),str):return handler_json(self,400,{'error':'path is required'})
