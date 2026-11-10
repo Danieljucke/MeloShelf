@@ -16,6 +16,7 @@ from meloshelf.domain.outcomes import describe
 from meloshelf.infrastructure.database import Database, DatabaseBusyError
 from meloshelf.infrastructure.repository import LibraryRepository
 from meloshelf.infrastructure.match_store import MatchStore
+from meloshelf.infrastructure.qa_store import QaStore
 from meloshelf.infrastructure.fingerprint import Fingerprinter
 from meloshelf.application.config import AppConfig, ConfigError, check_fpcalc
 from meloshelf.infrastructure.secrets import KeyringSecretStore, SecretStoreError
@@ -70,6 +71,7 @@ class MeloShelfServer(ThreadingHTTPServer):
         self.database.initialize()
         self.repo=LibraryRepository(self.database)
         self.store=MatchStore(self.database)
+        self.qa=QaStore(self.database)
         self.config=AppConfig(self.store,secret_store or KeyringSecretStore(),env=environ)
         if fingerprinter is None:
             location=self.config.fpcalc_location()
@@ -136,6 +138,58 @@ class ApiHandler(BaseHTTPRequestHandler):
             log.exception('database error method=%s path=%s',self.command,self.path)
             return handler_json(self,500,{'error':f'Library database error: {type(exc).__name__}: {exc}'})
 
+    def _csv_export(self):
+        import csv, io
+        rows=self.server.qa.export_rows()
+        columns=[c for c in (rows[0].keys() if rows else ['path']) if c!='candidates']+['candidates']
+        buffer=io.StringIO()
+        writer=csv.DictWriter(buffer,fieldnames=columns)
+        writer.writeheader()
+        for row in rows:
+            writer.writerow({**row,'candidates':json.dumps(row['candidates'],ensure_ascii=False)})
+        raw=buffer.getvalue().encode('utf-8-sig')
+        self.send_response(200);self.send_header('Content-Type','text/csv; charset=utf-8')
+        self.send_header('Content-Disposition','attachment; filename="meloshelf-qa.csv"')
+        self.send_header('Cache-Control','no-store');self.send_header('Content-Length',str(len(raw)))
+        self.end_headers();self.wfile.write(raw)
+
+    def _audio(self,requested):
+        """Read-only playback of an indexed library file. Anything outside the index is refused."""
+        AUDIO_TYPES={'.mp3':'audio/mpeg','.flac':'audio/flac','.m4a':'audio/mp4','.aac':'audio/aac',
+                     '.ogg':'audio/ogg','.opus':'audio/ogg','.wav':'audio/wav','.aiff':'audio/aiff','.aif':'audio/aiff'}
+        wanted=requested.replace('\\','/')
+        with self.server.database.read() as db:
+            row=db.execute("SELECT path FROM tracks WHERE replace(path,'\\','/')=?",(wanted,)).fetchone()
+        if row is None:return handler_json(self,404,{'error':'Not an indexed library file'})
+        path=Path(row['path'])
+        if not path.is_file():return handler_json(self,404,{'error':'The file is no longer on disk'})
+        size=path.stat().st_size
+        start,end,status=0,size-1,200
+        spec=self.headers.get('Range','')
+        if spec.startswith('bytes='):
+            first,_,last=spec[6:].partition('-')
+            try:
+                if first=='' :start=max(0,size-int(last));
+                else:start=int(first)
+                if last and first!='':end=min(size-1,int(last))
+            except ValueError:return handler_json(self,416,{'error':'Invalid range'})
+            if start>end or start>=size:
+                self.send_response(416);self.send_header('Content-Range',f'bytes */{size}');self.end_headers();return
+            status=206
+        length=end-start+1
+        self.send_response(status)
+        self.send_header('Content-Type',AUDIO_TYPES.get(path.suffix.lower(),'application/octet-stream'))
+        self.send_header('Accept-Ranges','bytes');self.send_header('Cache-Control','no-store')
+        self.send_header('X-Content-Type-Options','nosniff');self.send_header('Content-Length',str(length))
+        if status==206:self.send_header('Content-Range',f'bytes {start}-{end}/{size}')
+        self.end_headers()
+        with path.open('rb') as handle:
+            handle.seek(start);remaining=length
+            while remaining>0:
+                chunk=handle.read(min(1<<16,remaining))
+                if not chunk:break
+                self.wfile.write(chunk);remaining-=len(chunk)
+
     def do_GET(self):return self._guarded(self._get)
     def do_POST(self):return self._guarded(self._post)
 
@@ -166,6 +220,16 @@ class ApiHandler(BaseHTTPRequestHandler):
               'instance':{'process':os.getpid(),'port':server.server_address[1]},
               'max_identify_batch':MAX_IDENTIFY_BATCH})
         if route=='/api/stats':return handler_json(self,200,server.repo.counts())
+        if route=='/api/qa/progress':return handler_json(self,200,server.qa.progress())
+        if route=='/api/qa/next':
+            path=server.qa.next_item(status=_text(q,'status'),skip=[x[:4096] for x in q.get('skip',[])[:500]])
+            return handler_json(self,200,server.qa.item(path) if path else {'path':None})
+        if route=='/api/qa/item':
+            item=server.qa.item(q.get('path',[''])[0])
+            return handler_json(self,200,item) if item else handler_json(self,404,{'error':'No proposal for this file'})
+        if route=='/api/qa/export':return self._csv_export()
+        if route=='/api/qa/report':return handler_json(self,200,server.qa.report())
+        if route=='/api/audio':return self._audio(q.get('path',[''])[0])
         if route=='/api/tracks':
             limit,offset=_paging(q,default=50,maximum=200)
             status=_text(q,'status')
@@ -256,6 +320,17 @@ class ApiHandler(BaseHTTPRequestHandler):
             target=payload.get('target')
             if target not in ('acoustid','musicbrainz','fpcalc'):return handler_json(self,400,{'error':'target must be acoustid, musicbrainz or fpcalc'})
             return handler_json(self,200,self.server.connection_tester(target,self.server.config))
+        if path=='/api/qa/label':
+            from meloshelf.infrastructure.qa_store import QaError
+            if not isinstance(payload.get('path'),str):return handler_json(self,400,{'error':'path is required'})
+            try:
+                server_qa=self.server.qa
+                server_qa.set_label(payload['path'],payload.get('label'),
+                                    corrected_recording_id=str(payload.get('corrected_recording_id') or ''),
+                                    corrected_title=str(payload.get('corrected_title') or ''),
+                                    corrected_artist=str(payload.get('corrected_artist') or ''))
+            except QaError as exc:return handler_json(self,400,{'error':str(exc)})
+            return handler_json(self,200,{'saved':True,'progress':self.server.qa.progress()})
         if path=='/api/stop':
             jobs.pause_all();return handler_json(self,200,{'stopping':True})
         if path.startswith('/api/jobs/'):
