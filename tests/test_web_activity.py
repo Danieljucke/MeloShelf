@@ -354,3 +354,13 @@ def test_the_page_script_parses_as_javascript():
         path = handle.name
     result = subprocess.run([node, '--check', path], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
+
+
+def test_the_validate_page_shows_text_suggestions_without_any_approve_control():
+    from pathlib import Path
+    page = (Path(__file__).parents[1] / 'src' / 'meloshelf' / 'presentation' / 'web' / 'index.html').read_text(encoding='utf-8')
+    assert 'id="fallbackPanel"' in page and '/api/fallback/results' in page
+    assert 'not acoustically verified' in page
+    block = page.split('async function loadFallback(){')[1].split('\n  }\n')[0]
+    # Explanatory copy may say "approved"; the test guards against controls, not words.
+    assert '<button' not in block and 'data-' not in block and 'onclick' not in block

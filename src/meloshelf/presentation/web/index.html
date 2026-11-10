@@ -185,7 +185,7 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
 <section data-v="genres"><div class="eyebrow">EXPLORE</div><h1>Genres</h1><p class="m" style="margin-top:8px" id="genreIntro">Genres are not read from your files yet.</p><div class="gn" id="lG"></div></section>
 
 <section data-v="qa"><div class="eyebrow">HUMAN CHECK</div><h1>Validate</h1><p class="intro m">Listen to a short section, then judge the proposal. Your judgements are saved apart from MeloShelf's automatic decisions, and nothing here changes a file. Shortcuts: C correct, I incorrect, U unsure, N next.</p>
-<div class="card" id="qaProgress" aria-live="polite"></div><div class="card qa-stage" id="qaStage" aria-live="polite"></div><div class="card" id="qaReport"></div><div class="card" id="metaCleanup" aria-live="polite"></div></section>
+<div class="card" id="qaProgress" aria-live="polite"></div><div class="card qa-stage" id="qaStage" aria-live="polite"></div><div class="card" id="qaReport"></div><div class="card" id="fallbackPanel" aria-live="polite"></div><div class="card" id="metaCleanup" aria-live="polite"></div></section>
 <section data-v="identify"><div class="eyebrow">ACOUSTIC DISCOVERY</div><h1>Give every song a name.</h1><p class="intro m">We analyze fingerprints locally and request candidate identities from AcoustID and MusicBrainz. You choose what is correct.</p>
 <div class="identify-layout"><div class="card identify-main"><div class="identify-icon">♫ <span>∿∿</span></div><h2>Find the music behind the filename</h2><p class="m">Results are proposals, never automatically verified album editions. Files that already have a result are not analysed again.</p>
 <ul class="setup" id="setupList"></ul>
@@ -603,7 +603,7 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
     if(!live){$('qaStage').textContent='Demo mode: validation runs in the MeloShelf application.';return}
     try{
       const [p,item,r]=await Promise.all([api('/api/qa/progress'),api(qaQuery()),api('/api/qa/report')]);
-      renderQaProgress(p);renderQaReport(r);renderQaItem(item);loadMeta();
+      renderQaProgress(p);renderQaReport(r);renderQaItem(item);loadMeta();loadFallback();
     }catch(err){report(err)}
   }
   function renderQaItem(item){
@@ -734,6 +734,20 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
     for(const g of bulk){try{await api('/api/metadata/decision',{key:g.key,action:'approve'});done++}catch(err){report(err);break}}
     toast(`Approved ${done} proposal${done===1?'':'s'}. No tags were written.`);
     await loadMeta();
+  }
+  // ── text-only suggestions: shown for review, never approved here; they are not acoustic matches ──
+  async function loadFallback(){
+    if(!live){$('fallbackPanel').innerHTML='<p class="m">Demo mode: text suggestions are produced by the MeloShelf application.</p>';return}
+    try{
+      const r=await api('/api/fallback/results');
+      const rows=r.results.filter(x=>x.level==='METADATA_SUGGESTED');
+      const items=rows.map(x=>{
+        const c=x.chosen||{};
+        const why=(x.evidence||[]).map(e=>`<li>${esc(e)}</li>`).join('');
+        return `<li style="padding:10px 0;border-top:1px solid var(--ln)"><div><span class="tag rv">Text suggestion</span> <b>${esc(c.artist||'')}</b> — ${esc(c.title||'')}</div><small class="m">${esc(baseName(x.path))} · not acoustically verified · a person must confirm</small><ul class="m" style="font-size:13px">${why}</ul></li>`;
+      }).join('');
+      $('fallbackPanel').innerHTML=`<div class="job-head"><div class="op-content"><strong>Text-only suggestions</strong><small>${num(rows.length)} suggestion${rows.length===1?'':'s'} from filename and catalogue text, checked against length. These never count as acoustic matches and are not approved here.</small></div></div><ul class="list">${items||'<li class="m">No text suggestions yet. Run the fallback search from Identify.</li>'}</ul>`;
+    }catch(err){report(err)}
   }
   // ── automation settings: every control is read from and saved to the API ──
   // ── identification setup: values are write-only; the page only ever shows presence and source ──
