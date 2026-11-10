@@ -125,3 +125,19 @@ def test_disabling_automation_reevaluates_existing_automatic_approvals(server):
         'reason': 'r'}, recording_status=AUTO_APPROVED)
     call(running, base, 'POST', '/api/settings', {'auto_approve_enabled': False})
     assert running.store.recording_status('auto.mp3') == NEEDS_REVIEW
+
+
+def test_duration_agreement_alone_does_not_auto_approve_in_strict_mode():
+    """A matching length is common to many recordings; only a tag agreement confirms the identity."""
+    duration_only = ev(92, title='unknown', artist='unknown', duration='match')
+    assert status_for([duration_only], strict=True) == NEEDS_REVIEW
+    tag_agreement = ev(92, title='match', artist='unknown', duration='unknown')
+    assert status_for([tag_agreement], strict=True) == AUTO_APPROVED
+
+
+def test_artist_alone_does_not_identify_a_recording_in_strict_mode():
+    """An artist's name matches every track they made; it needs a matching length to narrow it."""
+    artist_only = ev(92, title='unknown', artist='match', duration='unknown')
+    assert status_for([artist_only], strict=True) == NEEDS_REVIEW
+    artist_and_length = ev(92, title='unknown', artist='match', duration='match')
+    assert status_for([artist_and_length], strict=True) == AUTO_APPROVED

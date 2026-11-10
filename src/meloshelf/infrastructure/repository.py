@@ -100,6 +100,7 @@ class LibraryRepository:
         known={canonical_key(artist) for artist,_,_ in rows if is_standalone(artist)}
         tracks,albums,featured=Counter(),defaultdict(set),Counter()
         displays=defaultdict(Counter)
+        credits=defaultdict(Counter)
         display_of={}
         for artist,album,n in rows:
             credit=parse_credit(artist,known)
@@ -107,6 +108,7 @@ class LibraryRepository:
             tracks[primary]+=n
             albums[primary].add(canonical_key(album))
             displays[primary][credit.primary[0]]+=n
+            credits[primary][credit.display]+=n
             for name in credit.featured:
                 key=canonical_key(name)
                 featured[key]+=n
@@ -117,7 +119,8 @@ class LibraryRepository:
                 display_of[key]=max(displays[key].items(),key=lambda item:(item[1],item[0]))[0]
             else:
                 display_of[key]=key
-        records=[dict(name=display_of[k],tracks=tracks[k],albums=len(albums[k]),featured_tracks=featured[k]) for k in keys
+        records=[dict(name=display_of[k],tracks=tracks[k],albums=len(albums[k]),featured_tracks=featured[k],
+                      variants=[dict(credit=c,tracks=n) for c,n in credits[k].most_common()]) for k in keys
                  if not query or query.casefold() in display_of[k].casefold()]
         records.sort(key=lambda r:(-r['tracks'],-r['featured_tracks'],r['name'].casefold()))
         return records[offset:offset+min(300,max(1,limit))], len(records)

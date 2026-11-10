@@ -88,3 +88,18 @@ def test_migration_keeps_raw_tags_and_does_not_rewrite_them(tmp_path):
     artists, _ = LibraryRepository(database).artist_identities(limit=60)
     assert LibraryRepository(database).list_tracks(limit=5)[0]['artist'] == 'tauren wells feat. jenn johnson'
     assert [a['name'] for a in artists if canonical_key(a['name']) == 'tauren wells'] == ['tauren wells'], artists
+
+
+def test_each_canonical_artist_keeps_its_original_credit_strings_for_the_cleanup_view(tmp_path):
+    database = Database(tmp_path / 'lib.sqlite3')
+    database.initialize()
+    repo = LibraryRepository(database)
+    repo.save_many([
+        Track('/a.mp3', 1, '.mp3', 1, 'T', 'Tauren Wells', 'A', '', 'tagged'),
+        Track('/b.mp3', 1, '.mp3', 1, 'T', 'Tauren wells', 'A', '', 'tagged'),
+        Track('/c.mp3', 1, '.mp3', 1, 'T', 'Tauren Wells Feat. Jenn Johnson', 'B', '', 'tagged'),
+    ])
+    artists, _ = repo.artist_identities(limit=60)
+    tauren = next(a for a in artists if canonical_key(a['name']) == 'tauren wells')
+    assert {v['credit'] for v in tauren['variants']} == {'Tauren Wells', 'Tauren wells', 'Tauren Wells Feat. Jenn Johnson'}
+    assert sum(v['tracks'] for v in tauren['variants']) == 3

@@ -27,8 +27,9 @@ DEFAULT_POLICY = {'threshold': DEFAULT_THRESHOLD, 'auto_enabled': True, 'strict'
 
 
 def _corroborated(top: Evidence) -> bool:
-    """At least one independent signal agrees: the fingerprint alone is never enough in strict mode."""
-    return 'match' in (top.title, top.artist, top.duration)
+    """Strict approval needs a title that agrees, or an artist that agrees together with a matching length.
+    A length alone, or an artist name alone, does not single out one recording."""
+    return top.title == 'match' or (top.artist == 'match' and top.duration == 'match')
 
 
 def decide(top: Evidence | None, verdict: str, *, threshold: int = DEFAULT_THRESHOLD,

@@ -166,7 +166,8 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
 <section data-v="artists"><div class="eyebrow">YOUR COLLECTION</div><h1>Artists</h1><p class="intro m">The voices behind your library, taken from the tags of every indexed file.</p>
 <div class="tb"><input type="search" id="qArtists" placeholder="Search artists" aria-label="Search artists"></div>
 <p class="cnt" id="cA"></p><div class="ar" id="lA"></div>
-<div class="pager"><span class="cnt" id="pgArtists"></span><div><button type="button" class="mini-btn" data-page="artists" data-step="-1">← Previous</button><button type="button" class="mini-btn" data-page="artists" data-step="1">Next →</button></div></div></section>
+<div class="pager"><span class="cnt" id="pgArtists"></span><div><button type="button" class="mini-btn" data-page="artists" data-step="-1">← Previous</button><button type="button" class="mini-btn" data-page="artists" data-step="1">Next →</button></div></div>
+<div class="sec"><div><h2>Artist cleanup</h2><span class="m" id="cleanupCount"></span></div><p class="m" style="margin-bottom:14px">Spellings and collaborations that MeloShelf grouped under one artist. Your original tags are never rewritten.</p><div id="cleanupList" class="match-list"></div></div></section>
 
 <section data-v="albums"><div class="eyebrow">YOUR COLLECTION</div><h1>Albums</h1><p class="intro m">Every album named in your tags. Editions are not verified yet.</p>
 <div class="tb"><input type="search" id="qAlbums" placeholder="Search albums or artists" aria-label="Search albums"><select id="sAlbums" aria-label="Sort albums"><option value="tracks">Most tracks</option><option value="title">Title A to Z</option><option value="artist">Artist</option><option value="year">Year, newest</option></select></div>
@@ -292,6 +293,19 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
     document.querySelectorAll(`[data-page="${name}"]`).forEach(b=>{b.disabled=b.dataset.step==='-1'?v.offset===0:v.offset+shown>=total});
   }
 
+  // ── artist cleanup: shows how identities were grouped; corrections are not saved yet ──
+  async function loadCleanup(){
+    try{
+      const data=await api('/api/artist-identities?limit=300');
+      const items=data.artists.filter(a=>(a.variants&&a.variants.length>1)||a.featured_tracks>0).slice(0,60);
+      $('cleanupCount').textContent=items.length?`${num(items.length)} to check`:'';
+      $('cleanupList').innerHTML=items.map(a=>`<article class="match"><div class="match-top"><div><strong>${esc(a.name)}</strong><small>${num(a.tracks)} track${a.tracks===1?'':'s'} · ${num(a.featured_tracks)} as featured artist</small></div></div>
+        <ul class="setup">${(a.variants||[]).map(v=>`<li><span class="tag">${num(v.tracks)}</span><span>${esc(v.credit)}</span></li>`).join('')}</ul>
+        <div class="match-foot"><span>Credits as tagged.</span><span style="display:flex;gap:6px"><button class="mini-btn" type="button" disabled title="Manual merge is not available yet: corrections need a saved correction store">Merge</button><button class="mini-btn" type="button" disabled title="Manual split is not available yet">Split</button></span></div></article>`).join('')
+        ||empty('♪','Nothing to check','Each artist appears under one spelling and has no featured credits.');
+    }catch(err){report(err)}
+  }
+
   // ── library views ──
   async function loadHome(){
     try{
@@ -305,7 +319,7 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
     try{
       const data=await api(`/api/artist-identities?limit=${v.limit}&offset=${v.offset}&q=${encodeURIComponent(v.q)}`);
       $('lA').innerHTML=data.artists.map(artistCard).join('')||empty('♪',v.q?'No artist matches':'No artists yet',v.q?'Try another search.':'Scan a folder to see the artists named in your files.');
-      $('cA').textContent=`${num(data.total)} artist${data.total===1?'':'s'}`;pager('artists',data.total,data.artists.length);
+      $('cA').textContent=`${num(data.total)} artist${data.total===1?'':'s'}`;pager('artists',data.total,data.artists.length);loadCleanup();
     }catch(err){report(err)}
   }
   async function loadAlbums(){
