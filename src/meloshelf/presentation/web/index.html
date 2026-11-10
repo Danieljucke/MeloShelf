@@ -93,56 +93,103 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
 @media(max-width:540px){.pl{grid-template-columns:1fr 1fr}.hero{padding:22px}.hero h1{font-size:35px}.st strong{font-size:22px}.match-row{grid-template-columns:38px minmax(0,1fr)}.match-actions{grid-column:2}.top-left{max-width:100%}.top-actions .btn{padding:8px 12px}.path-small{display:none}.identify-main{padding:20px}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important}}
 </style>
+<style id="meloshelf-activity">
+.activity{display:grid;gap:12px;margin-bottom:21px}
+.job{background:var(--sf);border:1px solid var(--ln);border-radius:17px;padding:14px 18px;box-shadow:var(--shadow)}
+.job-head{display:flex;align-items:center;gap:13px}
+.job-head .op-content strong{font-size:14px}.job-head .op-content small{overflow-wrap:anywhere}
+.job-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.state{font-size:10px;font-weight:800;letter-spacing:1.2px;padding:3px 10px;border-radius:99px;background:var(--sf2);color:var(--mu);white-space:nowrap}
+.state.run{background:var(--acs);color:var(--ac)}.state.good{background:var(--oks);color:var(--ok)}.state.warn{background:var(--rvs);color:var(--rv)}.state.bad{background:var(--uns);color:var(--un)}
+.progress{height:7px;border-radius:9px;background:var(--ln);margin-top:12px;overflow:hidden}
+.progress i{display:block;height:100%;background:var(--ac);border-radius:9px;transition:width .3s}
+.progress.wait i{width:30%;animation:slide 1.4s ease-in-out infinite}
+@keyframes slide{0%{margin-left:-30%}100%{margin-left:100%}}
+.facts{display:flex;flex-wrap:wrap;gap:6px 8px;margin-top:11px}
+.fact{font-size:12px;color:var(--mu);background:var(--sf2);border-radius:99px;padding:3px 11px}.fact b{color:var(--ink);font-variant-numeric:tabular-nums}
+.now{font-size:12px;color:var(--mu);margin-top:9px;overflow-wrap:anywhere}
+.problem{margin-top:12px;padding:11px 14px;border-radius:13px;background:var(--uns);color:var(--un);font-size:13px}.problem b{display:block}
+.problem.soft{background:var(--rvs);color:var(--rv)}
+.errs{list-style:none;margin:11px 0 0;padding:0;display:grid;gap:6px}
+.errs li{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:13px;border-top:1px solid var(--ln);padding-top:8px}
+.errs small{display:block;color:var(--mu);font-size:12px}
+.lib-line{font-size:13px;margin-top:14px;overflow-wrap:anywhere}.lib-line b{font-weight:600}
+.pager{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:16px;flex-wrap:wrap}.pager>div{display:flex;gap:6px}
+.match{background:var(--sf);border:1px solid var(--ln);border-radius:16px;padding:16px;display:grid;gap:12px}
+.match-top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.match-top strong{font-size:14px;overflow-wrap:anywhere}.match-top small{display:block;color:var(--mu);font-size:12px;overflow-wrap:anywhere}
+.cmp{display:grid;grid-template-columns:minmax(150px,.8fr) minmax(0,2fr);gap:12px}
+.cmp>div{background:var(--sf2);border-radius:13px;padding:12px 14px;min-width:0}
+.cmp h4{margin:0 0 8px;font:800 10px Figtree,sans-serif;letter-spacing:1.6px;color:var(--mu)}
+.cmp dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:3px 10px;font-size:13px}.cmp dt{color:var(--mu)}.cmp dd{margin:0;overflow-wrap:anywhere}
+.cand{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;padding:9px 0;border-top:1px solid var(--ln);font-size:13px;cursor:pointer}
+.cand:first-of-type{border-top:0;padding-top:0}.cand input{accent-color:var(--ac);margin-top:3px}
+.cand small{color:var(--mu);font-size:12px;display:block}
+.ev{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.ev span{font-size:11px;font-weight:600;border-radius:99px;padding:1px 9px;background:var(--sf);color:var(--mu)}
+.ev .y{background:var(--oks);color:var(--ok)}.ev .x{background:var(--uns);color:var(--un)}.ev .p{background:var(--rvs);color:var(--rv)}
+.match-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.match-foot>span{font-size:12px;color:var(--mu)}
+.setup{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:7px;font-size:13px}.setup li{display:flex;gap:9px;align-items:baseline}.setup small{color:var(--mu)}
+.detail-list{list-style:none;margin:14px 0 0;padding:0;max-height:46vh;overflow:auto;display:grid;gap:9px;font-size:13px}
+.detail-list li{border-top:1px solid var(--ln);padding-top:9px;overflow-wrap:anywhere}.detail-list small{display:block;color:var(--mu);font-size:12px}
+.demo-flag{background:var(--rvs)!important;color:var(--rv)!important}
+@media(max-width:700px){.cmp{grid-template-columns:1fr}.job-head{flex-wrap:wrap}.job-actions{width:100%;justify-content:flex-start}}
+@media(prefers-reduced-motion:reduce){.progress.wait i{animation:none;width:100%;opacity:.4}}
+</style>
 </head>
 <body>
 <nav aria-label="Main">
 <div class="logo">Melo<i>Shelf</i><span class="brand-sub">MUSIC LIBRARY STUDIO</span></div>
-<a href="#home">Home</a><a href="#artists">Artists</a><a href="#albums">Albums</a><a href="#songs">Songs</a><a href="#genres">Genres</a><a href="#identify">Identify <b>NEW</b></a><a href="#review">Review</a><a href="#safety">Safety</a>
+<a href="#home">Home</a><a href="#artists">Artists</a><a href="#albums">Albums</a><a href="#songs">Songs</a><a href="#genres">Genres</a><a href="#identify">Identify</a><a href="#review">Review</a><a href="#safety">Safety</a>
 <div class="foot"><span class="local-dot"></span> LOCAL-FIRST WORKSPACE<br><span class="foot-copy">No audio is edited or moved in this release.</span></div>
 </nav>
 <main>
-<div class="top"><div class="top-left"><span class="workspace-dot"></span><span class="pill" id="mode-pill">DESIGN PREVIEW · SAMPLE LIBRARY</span><span class="path-small" id="source-path">Your collection, thoughtfully organized</span></div><div class="top-actions"><button class="btn g" id="th" type="button" aria-label="Switch theme">☾ <span>Theme</span></button><button class="btn" id="scanLaunch" type="button">＋ Scan folder</button></div></div>
-<div class="operation-banner" id="operationBanner" aria-live="polite"><div class="pulse-icon">◌</div><div class="op-content"><strong id="operationTitle">Ready to organize your music</strong><small id="operationMessage">Open the scanner to index files locally. Recognition proposes matches; it never changes your audio.</small></div><button class="mini-btn" id="stopTask" type="button" hidden>Stop</button></div>
+<div class="top"><div class="top-left"><span class="workspace-dot"></span><span class="pill" id="mode-pill">CONNECTING…</span><span class="path-small" id="source-path"></span></div><div class="top-actions"><button class="btn g" id="th" type="button" aria-label="Switch theme">☾ <span>Theme</span></button><button class="btn" id="scanLaunch" type="button">＋ Scan folder</button></div></div>
+<div class="activity" id="activity" aria-live="polite"></div>
 
 <section data-v="home">
 <div class="hero"><div class="eyebrow">WELCOME TO YOUR LIBRARY</div><h1>Your music, <em>in harmony.</em></h1>
-<p class="m">From mystery files to a beautiful collection. Discover missing identities, reconnect albums and keep every decision in your hands.</p><div class="hero-actions"><button class="btn" type="button" onclick="document.getElementById('scanLaunch').click()">Explore my music <span aria-hidden="true">↗</span></button><a href="#identify" class="text-link">How recognition works <span aria-hidden="true">→</span></a></div>
+<p class="m">From mystery files to a beautiful collection. Discover missing identities, reconnect albums and keep every decision in your hands.</p><div class="hero-actions"><button class="btn" type="button" id="heroScan">Explore my music <span aria-hidden="true">↗</span></button><a href="#identify" class="text-link">How recognition works <span aria-hidden="true">→</span></a></div>
+<p class="lib-line m" id="libLine"></p>
 <div class="pl">
-<div class="st"><strong class="n">12,480</strong><small>Analysed</small><div class="bar"><i style="width:100%"></i></div></div>
-<div class="st"><strong class="n">9,102</strong><small>Identified</small><div class="bar"><i style="width:73%"></i></div></div>
-<div class="st"><strong class="n">7,340</strong><small>Validated</small><div class="bar"><i style="width:59%"></i></div></div>
-<div class="st"><strong class="n">6,915</strong><small>Organised</small><div class="bar"><i style="width:55%"></i></div></div></div></div>
+<div class="st"><strong class="n" id="stIndexed">—</strong><small>Files indexed</small><div class="bar"><i id="barIndexed" style="width:0"></i></div></div>
+<div class="st"><strong class="n" id="stAwaiting">—</strong><small>Awaiting identification</small><div class="bar"><i id="barAwaiting" style="width:0"></i></div></div>
+<div class="st"><strong class="n" id="stIdentified">—</strong><small>Recordings proposed</small><div class="bar"><i id="barIdentified" style="width:0"></i></div></div>
+<div class="st"><strong class="n" id="stUnknown">—</strong><small>Unknown recordings</small><div class="bar"><i id="barUnknown" style="width:0"></i></div></div></div></div>
 <div class="sec"><div><h2>Meet your artists</h2><a class="m" href="#artists">See all</a></div><div class="ar" id="hA"></div></div>
 <div class="sec"><div><h2>On your shelf</h2><a class="m" href="#albums">See all</a></div><div class="al" id="hB"></div></div>
 </section>
 
-<section data-v="artists"><div class="eyebrow">YOUR COLLECTION</div><h1>Artists</h1><p class="intro m">The voices behind your library, grouped in one place.</p>
-<div class="tb"><input type="search" data-q placeholder="Search artists" aria-label="Search artists"><select data-s="artists" aria-label="Sort artists"></select></div><div class="chips" data-ch></div>
-<p class="cnt" id="cA"></p><div class="ar" id="lA"></div></section>
+<section data-v="artists"><div class="eyebrow">YOUR COLLECTION</div><h1>Artists</h1><p class="intro m">The voices behind your library, taken from the tags of every indexed file.</p>
+<div class="tb"><input type="search" id="qArtists" placeholder="Search artists" aria-label="Search artists"></div>
+<p class="cnt" id="cA"></p><div class="ar" id="lA"></div>
+<div class="pager"><span class="cnt" id="pgArtists"></span><div><button type="button" class="mini-btn" data-page="artists" data-step="-1">← Previous</button><button type="button" class="mini-btn" data-page="artists" data-step="1">Next →</button></div></div></section>
 
-<section data-v="albums"><div class="eyebrow">YOUR COLLECTION</div><h1>Albums</h1><p class="intro m">Every release with its own place on the shelf.</p>
-<div class="tb"><input type="search" data-q placeholder="Search albums or artists" aria-label="Search albums"><select data-s="albums" aria-label="Sort albums"></select></div><div class="chips" data-ch></div>
-<p class="cnt" id="cB"></p><div class="al" id="lB"></div></section>
+<section data-v="albums"><div class="eyebrow">YOUR COLLECTION</div><h1>Albums</h1><p class="intro m">Every album named in your tags. Editions are not verified yet.</p>
+<div class="tb"><input type="search" id="qAlbums" placeholder="Search albums or artists" aria-label="Search albums"><select id="sAlbums" aria-label="Sort albums"><option value="tracks">Most tracks</option><option value="title">Title A to Z</option><option value="artist">Artist</option><option value="year">Year, newest</option></select></div>
+<p class="cnt" id="cB"></p><div class="al" id="lB"></div>
+<div class="pager"><span class="cnt" id="pgAlbums"></span><div><button type="button" class="mini-btn" data-page="albums" data-step="-1">← Previous</button><button type="button" class="mini-btn" data-page="albums" data-step="1">Next →</button></div></div></section>
 
 <section data-v="songs"><div class="eyebrow">YOUR COLLECTION</div><h1>Songs</h1><p class="intro m">Explore your tracks, even those still waiting for a name.</p>
-<div class="tb"><input type="search" data-q placeholder="Search title, artist or file name" aria-label="Search songs"><select data-s="songs" aria-label="Sort songs"></select></div><div class="chips" data-ch></div>
+<div class="tb"><input type="search" id="qSongs" placeholder="Search title, artist or file name" aria-label="Search songs"></div>
+<div class="chips" id="songChips" role="group" aria-label="Filter by tag state"><button type="button" class="chip on" data-status="">All</button><button type="button" class="chip" data-status="tagged">Tagged</button><button type="button" class="chip" data-status="review">Incomplete tags</button><button type="button" class="chip" data-status="unidentified">No usable tags</button></div>
 <p class="cnt" id="cS"></p>
-<div class="tw"><table><thead><tr><th>Title</th><th>Artist</th><th>Album</th><th>Genre</th><th>Year</th><th>Time</th><th>State</th></tr></thead><tbody id="lS"></tbody></table></div>
-<div class="list-footer"><p class="cnt" id="pageCaption">Sample rows · scan a folder to explore your real files</p><div><button type="button" class="mini-btn" id="pagePrev" disabled>← Previous</button><button type="button" class="mini-btn" id="pageNext" disabled>Next →</button></div></div></section>
+<div class="tw"><table><thead><tr><th>Title</th><th>Artist</th><th>Album</th><th>Year</th><th>Tags</th><th>Identification</th></tr></thead><tbody id="lS"></tbody></table></div>
+<div class="pager"><span class="cnt" id="pgSongs"></span><div><button type="button" class="mini-btn" data-page="songs" data-step="-1">← Previous</button><button type="button" class="mini-btn" data-page="songs" data-step="1">Next →</button></div></div></section>
 
-<section data-v="genres"><div class="eyebrow">EXPLORE</div><h1>Genres</h1><p class="m" style="margin-top:8px">Circle size shows how many songs you have. Choose one to filter your albums.</p><div class="gn" id="lG"></div></section>
-
+<section data-v="genres"><div class="eyebrow">EXPLORE</div><h1>Genres</h1><p class="m" style="margin-top:8px" id="genreIntro">Genres are not read from your files yet.</p><div class="gn" id="lG"></div></section>
 
 <section data-v="identify"><div class="eyebrow">ACOUSTIC DISCOVERY</div><h1>Give every song a name.</h1><p class="intro m">We analyze fingerprints locally and request candidate identities from AcoustID and MusicBrainz. You choose what is correct.</p>
-<div class="identify-layout"><div class="card identify-main"><div class="identify-icon">♫ <span>∿∿</span></div><h2>Find the music behind the filename</h2><p class="m">Real fingerprint recognition is available when you run the local application, install fpcalc, and configure your own API key. Results are proposals, never automatically verified album editions.</p><div class="identify-tools"><label class="small-label">Tracks in this batch<select id="batchLimit" aria-label="Recognition batch size"><option value="5">5 tracks</option><option value="20">20 tracks</option><option value="50">50 tracks</option><option value="100">100 tracks</option></select></label><label class="check-line"><input id="offlineMode" type="checkbox"> Use cached results only</label></div><div class="hero-actions"><button class="btn" id="startRecognize" type="button">Analyze fingerprints ↗</button><span class="m" id="recognizeConfig">Connect to the local application to run recognition</span></div></div>
-<div class="card info-card"><h3>How it works</h3><ol class="identify-explain"><li><span>01</span><div><strong>Listen without uploading</strong><small>Chromaprint calculates a compact fingerprint on your device.</small></div></li><li><span>02</span><div><strong>Compare recordings</strong><small>AcoustID returns possible matches, with raw match scores.</small></div></li><li><span>03</span><div><strong>Rebuild context</strong><small>MusicBrainz provides recording and release candidates.</small></div></li><li><span>04</span><div><strong>You review</strong><small>Ambiguities are never silently resolved.</small></div></li></ol></div></div>
-<div class="sec"><div><h2>Identification results</h2><span class="m" id="matchesCount">No live results yet</span></div><div id="matchesList" class="match-list"><div class="empty-work"><span>◎</span><h3>Discovery starts here</h3><p class="m">Scan a folder, then start recognition to populate this queue.</p></div></div></div></section>
-<dialog id="scanDialog" aria-labelledby="scanDialogTitle"><form method="dialog" id="scanForm" class="modal-inner"><div class="modal-head"><span class="eyebrow">ADD TO YOUR SHELF</span><button type="button" id="closeDialog" class="close-x" aria-label="Close">×</button></div><h2 id="scanDialogTitle">Where does your music live?</h2><p class="m" style="margin-top:10px">Choose a local folder path. MeloShelf will read audio filenames and metadata without touching the original files.</p><label for="folderPath" class="small-label" style="margin-top:22px">Folder path<input id="folderPath" type="text" placeholder="/home/you/Music or C:\Users\you\Music" autocomplete="off" spellcheck="false"></label><div class="modal-actions"><button class="btn g" type="button" id="cancelScan">Cancel</button><button class="btn" type="submit" id="startScan">Start read-only scan →</button></div><p class="modal-hint" id="scanHint">Use the app locally to grant folder access; the standalone HTML is a design demonstration.</p></form></dialog>
-<div id="toast" class="toast" aria-live="polite" role="status"></div>
+<div class="identify-layout"><div class="card identify-main"><div class="identify-icon">♫ <span>∿∿</span></div><h2>Find the music behind the filename</h2><p class="m">Results are proposals, never automatically verified album editions. Files that already have a result are not analysed again.</p>
+<ul class="setup" id="setupList"></ul>
+<div class="identify-tools"><label class="small-label">Tracks in this batch<select id="batchLimit" aria-label="Recognition batch size"><option value="5">5 tracks</option><option value="20">20 tracks</option><option value="100" selected>100 tracks</option><option value="500">500 tracks</option><option value="100000">All remaining</option></select></label><label class="check-line"><input id="offlineMode" type="checkbox"> Use cached results only</label></div><div class="hero-actions"><button class="btn" id="startRecognize" type="button">Analyze fingerprints ↗</button><span class="m" id="recognizeConfig"></span></div></div>
+<div class="card info-card"><h3>How it works</h3><ol class="identify-explain"><li><span>01</span><div><strong>Listen without uploading</strong><small>Chromaprint calculates a compact fingerprint on your device.</small></div></li><li><span>02</span><div><strong>Compare recordings</strong><small>AcoustID returns possible matches, with raw match scores.</small></div></li><li><span>03</span><div><strong>Weigh the evidence</strong><small>Duration and your existing tags are compared with each candidate. The MeloShelf score is a ranking aid, not a probability.</small></div></li><li><span>04</span><div><strong>You review</strong><small>Ambiguities and album editions are never silently resolved.</small></div></li></ol></div></div>
+<div class="sec"><div><h2>Identification results</h2><span class="m" id="matchesCount"></span></div><div id="matchesList" class="match-list"></div>
+<div class="pager"><span class="cnt" id="pgMatches"></span><div><button type="button" class="mini-btn" data-page="matches" data-step="-1">← Previous</button><button type="button" class="mini-btn" data-page="matches" data-step="1">Next →</button></div></div></div></section>
 
-<section data-v="review"><div class="eyebrow">YOUR DECISIONS</div><h1>Review</h1><p class="m" style="margin-top:8px">Untick any change you do not want. Unticked fields stay exactly as they are.</p>
-<div class="tw" style="margin-top:20px"><table><thead><tr><th></th><th>File</th><th>Field</th><th>Before</th><th>After</th></tr></thead><tbody id="rv"></tbody></table></div>
-<div class="act"><span id="rc"></span><span style="display:flex;gap:8px"><button class="btn g" id="postponeDemo" type="button">Postpone</button><button class="btn" id="approveDemo" type="button" disabled title="File changes are disabled">Approve plan · unavailable</button></span></div>
+<section data-v="review"><div class="eyebrow">YOUR DECISIONS</div><h1>Review</h1><p class="m" style="margin-top:8px">Every proposal and the decision you recorded for it. Nothing here changes a file.</p>
+<div class="tw" style="margin-top:20px"><table><thead><tr><th>File</th><th>Proposed recording</th><th>Evidence</th><th>Decision</th></tr></thead><tbody id="rv"></tbody></table></div>
+<div class="act"><span id="rc"></span><span style="display:flex;gap:8px"><button class="btn" id="approveDemo" type="button" disabled title="Writing tags and moving files are not available in this release">Apply to files · unavailable</button></span></div>
 <p class="note">This phase supports review decisions only. Changes to audio tags and file locations are not enabled.</p></section>
 
 <section data-v="safety"><div class="eyebrow">PROTECT WHAT MATTERS</div><h1>Safety</h1><p class="intro m">This release is strictly read-only. Moving, tagging and recovery are not yet enabled.</p>
@@ -156,157 +203,293 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
 <div class="g2"><div class="card"><h3>Checks</h3><ul class="list"><li><span>Paths and permissions</span><span class="tag rv">Pending</span></li><li><span>Collisions</span><span class="tag rv">Pending</span></li><li><span>Free space</span><span class="tag rv">Pending</span></li></ul></div>
 <div class="card"><h3>Backups</h3><ul class="list"><li><span>Originals kept for</span><span class="tag rv">Not enabled</span></li><li><span>Raw audio sent online</span><span>Only acoustic fingerprints sent for matching</span></li><li><span>Open transactions</span><span class="tag rv">Not enabled</span></li></ul></div></div></section>
 </main>
-<script>
-const esc = value => String(value ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
-const V=["home","artists","albums","songs","genres","identify","review","safety"];
-const A=[["Adele","Pop"],["The Weeknd","R&B"],["Dua Lipa","Pop"],["Daft Punk","Electronic"],["Nina Simone","Jazz"],["Miles Davis","Jazz"],["Burna Boy","Afrobeats"],["Fela Kuti","Afrobeats"],["Frank Ocean","R&B"]].map((a,i)=>({t:a[0],g:a[1],i,p:0}));
-const B=[["25","Adele",2015,"Pop"],["30","Adele",2021,"Pop"],["After Hours","The Weeknd",2020,"R&B"],["Future Nostalgia","Dua Lipa",2020,"Pop"],["Random Access Memories","Daft Punk",2013,"Electronic"],["Pastel Blues","Nina Simone",1965,"Jazz"],["Kind of Blue","Miles Davis",1959,"Jazz"],["Twice as Tall","Burna Boy",2020,"Afrobeats"],["Zombie","Fela Kuti",1976,"Afrobeats"],["Blonde","Frank Ocean",2016,"R&B"]].map((a,i)=>({t:a[0],a:a[1],y:a[2],g:a[3],i,p:i===1||i===7?1:0}));
-const S=[["Hello","Adele","25",2015,"4:55",0],["Easy On Me","Adele","30",2021,"3:44",1],["Blinding Lights","The Weeknd","After Hours",2020,"3:20",0],["Save Your Tears","The Weeknd","After Hours",2020,"3:35",0],["Levitating","Dua Lipa","Future Nostalgia",2020,"3:23",0],["Don’t Start Now","Dua Lipa","Future Nostalgia",2020,"3:03",0],["Get Lucky","Daft Punk","Random Access Memories",2013,"6:09",0],["Instant Crush","Daft Punk","Random Access Memories",2013,"5:37",0],["Sinnerman","Nina Simone","Pastel Blues",1965,"10:20",0],["So What","Miles Davis","Kind of Blue",1959,"9:22",0],["Zombie","Fela Kuti","Zombie",1976,"12:17",1],["Wonderful","Burna Boy","Twice as Tall",2020,"3:30",0],["Nights","Frank Ocean","Blonde",2016,"5:07",0],["Pink + White","Frank Ocean","Blonde",2016,"3:04",0],["000147.mp3","Unknown artist","",0,"3:41",2],["track_0039.mp3","Unknown artist","",0,"4:12",2]].map((s,i)=>{const b=B.find(x=>x.t===s[2]);return{t:s[0],a:s[1],b:s[2],y:s[3],d:s[4],p:s[5],g:b?b.g:"",i}});
-const ST=[["ok","Tagged · unverified"],["rv","Review"],["un","Unknown"]];
-const O={t:["Title A to Z",(a,b)=>a.t.localeCompare(b.t,undefined,{numeric:true})],z:["Title Z to A",(a,b)=>b.t.localeCompare(a.t,undefined,{numeric:true})],a:["Artist",(a,b)=>(a.a||"").localeCompare(b.a||"")],y:["Year, newest",(a,b)=>b.y-a.y],o:["Year, oldest",(a,b)=>a.y-b.y],n:["Recently added",(a,b)=>b.i-a.i],r:["Needs review first",(a,b)=>b.p-a.p]};
-const SO={artists:["t","z","n"],albums:["t","z","a","y","o","n","r"],songs:["t","z","a","y","o","n","r"]};
-const U={g:"All",q:"",s:{artists:"t",albums:"t",songs:"t"}};
-const hue=s=>{let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))%360;return h};
-const GN=["All",...new Set(B.map(b=>b.g))];
-const f=(l,k)=>l.filter(x=>(U.g==="All"||x.g===U.g)&&(x.t+" "+(x.a||"")+(k?" "+(x.b||""):"")).toLowerCase().includes(U.q.toLowerCase()));
-const srt=(l,v)=>[...l].sort(O[U.s[v]][1]);
-const av=a=>`<a href="#albums" data-g="${esc(a.g)}"><div class="av" style="--h:${hue(a.t)}">${esc(a.t.split(" ").filter(w=>w!=="The").map(w=>w[0]).slice(0,2).join(""))}</div><div><b>${esc(a.t)}</b><div class="m" style="font-size:13px">${esc(a.g)}</div></div></a>`;
-const al=b=>`<div><div class="cv" style="--h:${hue(b.t)}"><i></i></div><b>${esc(b.t)}</b><small>${esc(b.a)}, ${b.y}</small></div>`;
-function draw(){
-const ar=srt(f(A),"artists"),ab=srt(f(B,1),"albums"),so=srt(f(S,1),"songs");
-const unk=U.g==="All"&&!U.q?`<a href="#songs"><div class="av q">?</div><div><b>Unidentified</b><div class="m" style="font-size:13px">2 files, kept as unknown</div></div></a>`:"";
-document.getElementById("lA").innerHTML=ar.map(av).join("")+unk;
-document.getElementById("cA").textContent=ar.length+" artists";
-document.getElementById("lB").innerHTML=ab.map(al).join("")||'<p class="m">No albums match. Clear the search or pick another genre.</p>';
-document.getElementById("cB").textContent=ab.length+" albums";
-document.getElementById("lS").innerHTML=so.map(s=>`<tr><td>${esc(s.t)}</td><td>${esc(s.a)}</td><td>${esc(s.b||"None")}</td><td>${esc(s.g||"None")}</td><td class="n">${s.y||""}</td><td class="n">${s.d}</td><td><span class="tag ${ST[s.p][0]}">${ST[s.p][1]}</span></td></tr>`).join("")||'<tr><td colspan="7" class="m">No songs match. Clear the search or pick another genre.</td></tr>';
-document.getElementById("cS").textContent=so.length+" songs";
-document.querySelectorAll("[data-ch]").forEach(c=>c.innerHTML=GN.map(g=>`<button type="button" class="chip${g===U.g?" on":""}" data-g="${esc(g)}">${esc(g)}</button>`).join(""));
-}
-document.querySelectorAll("[data-s]").forEach(s=>{const v=s.dataset.s;s.innerHTML=SO[v].map(k=>`<option value="${k}">${O[k][0]}</option>`).join("");s.onchange=()=>{U.s[v]=s.value;draw()}});
-document.querySelectorAll("[data-q]").forEach(i=>i.oninput=()=>{U.q=i.value;document.querySelectorAll("[data-q]").forEach(o=>o.value=U.q);draw()});
-document.addEventListener("click",e=>{const c=e.target.closest("[data-g]");if(c&&!c.matches("a")&&!c.closest(".gn")){U.g=c.dataset.g;draw()}});
-const GC={};S.forEach(s=>{if(s.g)GC[s.g]=(GC[s.g]||0)+1});
-document.getElementById("lG").innerHTML=Object.keys(GC).map(g=>`<button type="button" data-gen="${esc(g)}" style="--h:${hue(g)};width:${96+GC[g]*22}px;height:${96+GC[g]*22}px">${esc(g)}<small>${GC[g]} songs</small></button>`).join("");
-document.getElementById("lG").onclick=e=>{const b=e.target.closest("[data-gen]");if(b){U.g=b.dataset.gen;draw();location.hash="albums"}};
-document.getElementById("hA").innerHTML=A.slice(0,6).map(av).join("");
-document.getElementById("hB").innerHTML=[...B].sort(O.n[1]).slice(0,6).map(al).join("");
-document.getElementById("hA").onclick=e=>{const c=e.target.closest("[data-g]");if(c)U.g="All"};
-const R=[["Easy On Me","Album","(empty)","30"],["Easy On Me","Year","(empty)","2021"],["000147.mp3","Title","(empty)","Blinding Lights"],["000147.mp3","Artist","(empty)","The Weeknd"],["track_0039.mp3","Title","Unknown","Save Your Tears"]];
-document.getElementById("rv").innerHTML=R.map(r=>`<tr><td><input type="checkbox" checked aria-label="Apply this change"></td><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td class="m">${esc(r[2])}</td><td><b>${esc(r[3])}</b></td></tr>`).join("");
-const rc=()=>document.getElementById("rc").textContent=document.querySelectorAll("#rv input:checked").length+" of 5 tag changes selected";
-document.getElementById("rv").onchange=rc;rc();
-function route(){let h=location.hash.slice(1);if(!V.includes(h))h="home";
-document.querySelectorAll("[data-v]").forEach(s=>s.classList.toggle("on",s.dataset.v===h));
-document.querySelectorAll("nav a").forEach(a=>a.classList.toggle("on",a.getAttribute("href")==="#"+h));draw()}
-addEventListener("hashchange",route);route();
-document.getElementById("th").onclick=()=>{const r=document.documentElement,d=r.dataset.theme?r.dataset.theme==="dark":matchMedia("(prefers-color-scheme:dark)").matches;r.dataset.theme=d?"light":"dark"};
+
+<dialog id="scanDialog" aria-labelledby="scanDialogTitle"><form method="dialog" id="scanForm" class="modal-inner"><div class="modal-head"><span class="eyebrow">ADD TO YOUR SHELF</span><button type="button" class="close-x" data-close aria-label="Close">×</button></div><h2 id="scanDialogTitle">Where does your music live?</h2><p class="m" style="margin-top:10px">Enter the full path of a folder on this computer. MeloShelf reads file names and tags without touching the original files. Scanning the same folder again only reads new or changed files.</p><label for="folderPath" class="small-label" style="margin-top:22px">Folder path<input id="folderPath" type="text" placeholder="/home/you/Music or C:\Users\you\Music" autocomplete="off" spellcheck="false"></label><div class="modal-actions"><button class="btn g" type="button" data-close>Cancel</button><button class="btn" type="submit" id="startScan">Start read-only scan →</button></div><p class="modal-hint" id="scanHint">Files are only read. Nothing is renamed, edited, moved or deleted.</p></form></dialog>
+<dialog id="detailDialog" aria-labelledby="detailTitle"><div class="modal-inner"><div class="modal-head"><span class="eyebrow">WHAT WENT WRONG</span><button type="button" class="close-x" data-close aria-label="Close">×</button></div><h2 id="detailTitle"></h2><p class="m" style="margin-top:10px" id="detailHint"></p><ul class="detail-list" id="detailList"></ul></div></dialog>
+<div id="toast" class="toast" aria-live="polite" role="status"></div>
+
+<!--DEMO-DATA-->
+<script id="demo-data" type="application/json">
+{"library":{"root":"Sample library (not on this computer)","indexed":12480,"tagged":9102,"incomplete":2040,"unidentified_tags":1338,"awaiting_identification":3378,"identified":9102,"unknown":214,"failed":0},
+"artists":[["Adele",42,2],["The Weeknd",38,1],["Dua Lipa",27,1],["Daft Punk",25,1],["Nina Simone",19,1],["Miles Davis",17,1],["Burna Boy",15,1],["Fela Kuti",12,1],["Frank Ocean",11,1]],
+"albums":[["25","Adele","2015",11],["30","Adele","2021",12],["After Hours","The Weeknd","2020",14],["Future Nostalgia","Dua Lipa","2020",11],["Random Access Memories","Daft Punk","2013",13],["Pastel Blues","Nina Simone","1965",9],["Kind of Blue","Miles Davis","1959",5],["Twice as Tall","Burna Boy","2020",15],["Zombie","Fela Kuti","1976",4],["Blonde","Frank Ocean","2016",17]],
+"tracks":[["Hello","Adele","25","2015","tagged","proposal"],["Easy On Me","Adele","30","2021","review","proposal"],["Blinding Lights","The Weeknd","After Hours","2020","tagged","proposal"],["Save Your Tears","The Weeknd","After Hours","2020","tagged","awaiting"],["Levitating","Dua Lipa","Future Nostalgia","2020","tagged","awaiting"],["Get Lucky","Daft Punk","Random Access Memories","2013","tagged","proposal"],["Sinnerman","Nina Simone","Pastel Blues","1965","tagged","awaiting"],["So What","Miles Davis","Kind of Blue","1959","tagged","awaiting"],["000147.mp3","","","","unidentified","proposal"],["track_0039.mp3","","","","unidentified","unknown"]],
+"genres":[["Pop",5],["R&B",4],["Jazz",2],["Electronic",2],["Afrobeats",2]],
+"matches":[{"path":"sample/000147.mp3","status":"review","decision":"pending","selected_recording_id":"","assessment":"plausible","reason":"Acoustic match without enough supporting evidence; review before accepting","fingerprint_duration":200,"local_tags":{"title":"","artist":"","album":""},"warnings":[],"release_ambiguous":true,"candidates":[{"recording_id":"demo-1","title":"Blinding Lights","artist":"The Weeknd","acoustid_score":0.96,"duration":200,"releases":["After Hours","After Hours (Deluxe)","The Highlights"],"evidence":{"provider_score":0.96,"score":73,"title":"unknown","artist":"unknown","duration":"match","duration_delta":0,"notes":[]}}]}]}
 </script>
+<!--/DEMO-DATA-->
+
 <script id="meloshelf-app">
 (() => {
   const token='__MELOSHELF_TOKEN__';
-  const native=location.protocol==='http:' && ['127.0.0.1','localhost'].includes(location.hostname) && !token.startsWith('__');
+  const live=location.protocol==='http:' && ['127.0.0.1','localhost'].includes(location.hostname) && !token.startsWith('__');
+  const demoNode=document.getElementById('demo-data');
+  const demo=!live && demoNode ? JSON.parse(demoNode.textContent) : null;
   const $=id=>document.getElementById(id);
-  const safe=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  // Incoming tags and filenames are untrusted. Override rendering from the base design with escaped data.
-  const originalDraw=draw;
-  const state={live:false,offset:0,limit:60,lastCount:0,query:'',timer:null};
-  const toast=message=>{const el=$('toast');el.textContent=message;el.classList.add('show');clearTimeout(state.timer);state.timer=setTimeout(()=>el.classList.remove('show'),4300)};
-  async function api(path,body){
-    const options=body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-MeloShelf-Token':token},body:JSON.stringify(body)};
-    const response=await fetch(path,options);let value=await response.json();if(!response.ok)throw new Error(value.error||'Request failed');return value;
+  // Tags and file names are untrusted: everything rendered goes through esc().
+  const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const num=value=>Number(value||0).toLocaleString();
+  const baseName=path=>String(path||'').split(/[\\/]/).pop();
+  const hue=text=>{let h=0;for(const c of String(text))h=(h*31+c.charCodeAt(0))%360;return h};
+  const V=['home','artists','albums','songs','genres','identify','review','safety'];
+  const view={artists:{offset:0,limit:60,q:''},albums:{offset:0,limit:60,q:'',sort:'tracks'},songs:{offset:0,limit:50,q:'',status:''},matches:{offset:0,limit:20}};
+  let toastTimer=null,lastActivity=null,config=null,wasRunning=false,pollTimer=null;
+  const toast=message=>{const el=$('toast');el.textContent=message;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),5200)};
+
+  // ── data access: the local service, or the labelled sample set in demo mode ──
+  function demoApi(path){
+    const url=new URL(path,'http://demo');const q=(url.searchParams.get('q')||'').toLowerCase();
+    const page=(rows,key)=>{const o=Number(url.searchParams.get('offset')||0),l=Number(url.searchParams.get('limit')||60);return{[key]:rows.slice(o,o+l),total:rows.length,offset:o,limit:l}};
+    switch(url.pathname){
+      case '/api/activity':return{state:'IDLE',library:demo.library,jobs:[]};
+      case '/api/config':return{fpcalc_available:false,acoustid_configured:false,musicbrainz_configured:false,version:'demo'};
+      case '/api/artists':return page(demo.artists.map(a=>({name:a[0],tracks:a[1],albums:a[2]})).filter(a=>a.name.toLowerCase().includes(q)),'artists');
+      case '/api/albums':return page(demo.albums.map(a=>({title:a[0],artist:a[1],year:a[2],tracks:a[3]})).filter(a=>(a.title+' '+a.artist).toLowerCase().includes(q)),'albums');
+      case '/api/tracks':{const s=url.searchParams.get('status')||'';return page(demo.tracks.map(t=>({path:'sample/'+t[0],title:t[0],artist:t[1],album:t[2],year:t[3],status:t[4],identification:t[5],decision:''})).filter(t=>(!s||t.status===s)&&(t.title+' '+t.artist).toLowerCase().includes(q)),'tracks')}
+      case '/api/matches':return page(demo.matches,'matches');
+    }
+    return{};
   }
-  const dialog=$('scanDialog');$('scanLaunch').onclick=()=>dialog.showModal();$('closeDialog').onclick=()=>dialog.close();$('cancelScan').onclick=()=>dialog.close();
+  async function api(path,body){
+    if(!live){
+      if(body!==undefined)throw new Error('Demo mode: start the MeloShelf application to work with your own files.');
+      return demoApi(path);
+    }
+    const options=body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-MeloShelf-Token':token},body:JSON.stringify(body)};
+    const response=await fetch(path,options);
+    let value;try{value=await response.json()}catch(_){throw new Error('The MeloShelf service sent an unreadable answer.')}
+    if(!response.ok)throw new Error(value.error||value.reason||`Request failed (${response.status})`);
+    return value;
+  }
+  const report=err=>toast(err instanceof TypeError?'MeloShelf is not responding. Is the application still running?':err.message);
+
+  // ── shared pieces ──
+  const empty=(icon,title,text)=>`<div class="empty-work" style="grid-column:1/-1"><span aria-hidden="true">${icon}</span><h3>${esc(title)}</h3><p class="m">${esc(text)}</p></div>`;
+  const initials=name=>esc(String(name).split(/\s+/).filter(w=>w&&w.toLowerCase()!=='the').map(w=>w[0]).slice(0,2).join('').toUpperCase());
+  const artistCard=a=>`<a href="#albums" data-artist="${esc(a.name)}"><div class="av" style="--h:${hue(a.name)}">${initials(a.name)}</div><div><b>${esc(a.name)}</b><div class="m" style="font-size:13px">${num(a.tracks)} track${a.tracks===1?'':'s'}</div></div></a>`;
+  const albumCard=b=>`<div><div class="cv" style="--h:${hue(b.title)}"><i></i></div><b>${esc(b.title)}</b><small>${esc(b.artist||'Unknown artist')}${b.year?', '+esc(String(b.year).slice(0,4)):''} · ${num(b.tracks)} track${b.tracks===1?'':'s'}</small></div>`;
+  const noLibrary=()=>!lastActivity||!lastActivity.library.indexed;
+  function pager(name,total,shown){
+    const v=view[name];const label={artists:'pgArtists',albums:'pgAlbums',songs:'pgSongs',matches:'pgMatches'}[name];
+    $(label).textContent=total?`${num(v.offset+1)}–${num(v.offset+shown)} of ${num(total)}`:'';
+    document.querySelectorAll(`[data-page="${name}"]`).forEach(b=>{b.disabled=b.dataset.step==='-1'?v.offset===0:v.offset+shown>=total});
+  }
+
+  // ── library views ──
+  async function loadHome(){
+    try{
+      const [artists,albums]=await Promise.all([api('/api/artists?limit=6'),api('/api/albums?limit=6')]);
+      $('hA').innerHTML=artists.artists.map(artistCard).join('')||empty('♪','No artists yet',noLibrary()?'Scan a folder to see the artists named in your files.':'None of the indexed files has an artist tag.');
+      $('hB').innerHTML=albums.albums.map(albumCard).join('')||empty('◎','No albums yet',noLibrary()?'Scan a folder to see the albums named in your files.':'None of the indexed files has an album tag.');
+    }catch(err){report(err)}
+  }
+  async function loadArtists(){
+    const v=view.artists;
+    try{
+      const data=await api(`/api/artists?limit=${v.limit}&offset=${v.offset}&q=${encodeURIComponent(v.q)}`);
+      $('lA').innerHTML=data.artists.map(artistCard).join('')||empty('♪',v.q?'No artist matches':'No artists yet',v.q?'Try another search.':'Scan a folder to see the artists named in your files.');
+      $('cA').textContent=`${num(data.total)} artist${data.total===1?'':'s'}`;pager('artists',data.total,data.artists.length);
+    }catch(err){report(err)}
+  }
+  async function loadAlbums(){
+    const v=view.albums;
+    try{
+      const data=await api(`/api/albums?limit=${v.limit}&offset=${v.offset}&sort=${v.sort}&q=${encodeURIComponent(v.q)}`);
+      $('lB').innerHTML=data.albums.map(albumCard).join('')||empty('◎',v.q?'No album matches':'No albums yet',v.q?'Try another search.':'Scan a folder to see the albums named in your files.');
+      $('cB').textContent=`${num(data.total)} album${data.total===1?'':'s'}`;pager('albums',data.total,data.albums.length);
+    }catch(err){report(err)}
+  }
+  const TAGS={tagged:['ok','Tagged · unverified'],review:['rv','Incomplete tags'],unidentified:['un','No usable tags']};
+  const IDENT={proposal:['ok','Recording proposed'],unknown:['un','Unknown recording'],awaiting:['rv','Not analysed yet']};
+  async function loadSongs(){
+    const v=view.songs;
+    try{
+      const data=await api(`/api/tracks?limit=${v.limit}&offset=${v.offset}&status=${v.status}&q=${encodeURIComponent(v.q)}`);
+      $('lS').innerHTML=data.tracks.map(t=>{
+        const tag=TAGS[t.status]||TAGS.unidentified;const ident=IDENT[t.identification]||IDENT.awaiting;
+        const decided=t.decision&&t.decision!=='pending'?` · ${esc(t.decision)}`:'';
+        return `<tr><td title="${esc(t.path)}">${esc(t.title||baseName(t.path))}</td><td>${esc(t.artist||'—')}</td><td>${esc(t.album||'—')}</td><td class="n">${esc(String(t.year||'').slice(0,4))}</td><td><span class="tag ${tag[0]}">${tag[1]}</span></td><td><span class="tag ${ident[0]}">${ident[1]}${decided}</span></td></tr>`;
+      }).join('')||`<tr><td colspan="6" class="m">${v.q||v.status?'No song matches this search or filter.':'No songs yet. Scan a folder to index your files.'}</td></tr>`;
+      $('cS').textContent=`${num(data.total)} song${data.total===1?'':'s'}`;pager('songs',data.total,data.tracks.length);
+    }catch(err){report(err)}
+  }
+  function loadGenres(){
+    if(demo){
+      $('genreIntro').textContent='Sample genres. Circle size shows how many songs each has.';
+      $('lG').innerHTML=demo.genres.map(g=>`<button type="button" disabled style="--h:${hue(g[0])};width:${96+g[1]*22}px;height:${96+g[1]*22}px">${esc(g[0])}<small>${g[1]} songs</small></button>`).join('');
+    }else $('lG').innerHTML=empty('◌','No genre data','MeloShelf does not read genre tags yet, so this view stays empty rather than showing examples.');
+  }
+
+  // ── identification results ──
+  const VERDICT={strong:['good','Well supported'],plausible:['warn','Plausible'],ambiguous:['warn','Several candidates'],conflict:['bad','Conflicts with tags'],insufficient:['','Too weak'],none:['','No match']};
+  const mark=(state,label)=>({match:`<span class="y">${label} agrees</span>`,close:`<span class="p">${label} close</span>`,partial:`<span class="p">${label} similar</span>`,conflict:`<span class="x">${label} differs</span>`,mismatch:`<span class="x">${label} differs</span>`}[state]||'');
+  function candidateRow(m,c,index){
+    const e=c.evidence||{};const picked=m.selected_recording_id?m.selected_recording_id===c.recording_id:index===0;
+    const provider=`AcoustID ${Math.round((c.acoustid_score||0)*100)}%`;
+    const score=e.score===undefined?'':`<span title="MeloShelf ranking score: a heuristic, not a probability">MeloShelf score ${e.score}/100</span>`;
+    const delta=e.duration_delta===null||e.duration_delta===undefined?'':` (${e.duration_delta>0?'+':''}${Math.round(e.duration_delta)} s)`;
+    const releases=c.releases&&c.releases.length?`${c.releases.length} release${c.releases.length>1?'s':''}: ${esc(c.releases.slice(0,3).join(', '))}${c.releases.length>3?'…':''}`:'No release information';
+    return `<label class="cand"><input type="radio" name="cand-${esc(m.path)}" value="${esc(c.recording_id)}" ${picked?'checked':''}><span><b>${esc(c.title||'Unknown title')}</b> — ${esc(c.artist||'Unknown artist')}<small>${releases}</small><span class="ev">${score}<span>${provider}</span>${mark(e.duration,'Duration'+delta)}${mark(e.title,'Title')}${mark(e.artist,'Artist')}</span>${(e.notes||[]).map(n=>`<small>${esc(n)}</small>`).join('')}</span></label>`;
+  }
+  function matchCard(m){
+    const verdict=VERDICT[m.assessment]||['',m.status==='unmatched'?'No match':'Proposal'];const tags=m.local_tags||{};
+    const hasTags=tags.title||tags.artist||tags.album;
+    const decision={accepted:'<span class="tag ok">Accepted by you</span>',rejected:'<span class="tag un">Rejected by you</span>'}[m.decision]||'<span class="tag rv">Awaiting your decision</span>';
+    const candidates=(m.candidates||[]).slice(0,5);
+    const warnings=(m.warnings||[]).includes('metadata_lookup_failed')?'<div class="problem soft"><b>Release details incomplete</b>MusicBrainz could not be reached for some candidates.</div>':'';
+    return `<article class="match" data-path="${esc(m.path)}"><div class="match-top"><div><strong>${esc(baseName(m.path))}</strong><small>${esc(m.path)}</small></div><span class="state ${verdict[0]}">${esc(verdict[1].toUpperCase())}</span></div>
+      <div class="cmp"><div><h4>YOUR FILE</h4><dl><dt>Title</dt><dd>${esc(tags.title||'—')}</dd><dt>Artist</dt><dd>${esc(tags.artist||'—')}</dd><dt>Album</dt><dd>${esc(tags.album||'—')}</dd><dt>Length</dt><dd>${m.fingerprint_duration?Math.floor(m.fingerprint_duration/60)+':'+String(m.fingerprint_duration%60).padStart(2,'0'):'—'}</dd></dl>${hasTags?'':'<small class="m">No usable tags in the file.</small>'}</div>
+      <div><h4>${candidates.length?'CANDIDATE RECORDINGS':'NO CANDIDATE'}</h4>${candidates.map((c,i)=>candidateRow(m,c,i)).join('')||`<p class="m" style="font-size:13px">${esc(m.reason||'No reference recording matched this fingerprint.')}</p>`}</div></div>${warnings}
+      <div class="match-foot"><span>${esc(m.reason||'')}${m.release_ambiguous?' · Album edition is not chosen automatically.':''}</span><span class="match-actions" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">${decision}${candidates.length?`<button class="mini-btn" data-review="accepted">Accept recording</button>`:''}<button class="mini-btn" data-review="rejected">Reject</button></span></div></article>`;
+  }
+  async function loadMatches(){
+    const v=view.matches;
+    try{
+      const data=await api(`/api/matches?limit=${v.limit}&offset=${v.offset}`);
+      $('matchesCount').textContent=data.total?`${num(data.total)} result${data.total===1?'':'s'}`:'No results yet';
+      $('matchesList').innerHTML=data.matches.map(matchCard).join('')||empty('◎','Nothing to review yet','Scan a folder, then analyze fingerprints to fill this list.');
+      pager('matches',data.total,data.matches.length);
+      $('rv').innerHTML=data.matches.map(m=>{const best=(m.candidates||[])[0];const e=best&&best.evidence||{};
+        return `<tr><td title="${esc(m.path)}">${esc(baseName(m.path))}</td><td>${best?`<b>${esc(best.title)}</b> — ${esc(best.artist)}`:'<span class="m">No match</span>'}</td><td class="m">${best?`score ${e.score??'—'}/100 · AcoustID ${Math.round((best.acoustid_score||0)*100)}%`:esc(m.reason||'')}</td><td>${esc(m.decision)}</td></tr>`}).join('')||'<tr><td colspan="4" class="m">No proposals yet. Run identification first.</td></tr>';
+      $('rc').textContent=`${num(data.total)} proposal${data.total===1?'':'s'} recorded · file changes disabled`;
+    }catch(err){report(err)}
+  }
+  $('matchesList').addEventListener('click',async e=>{
+    const button=e.target.closest('button[data-review]');if(!button)return;
+    const card=button.closest('.match');const decision=button.dataset.review;
+    const recording_id=decision==='accepted'?(card.querySelector('input[type=radio]:checked')||{}).value||'':'';
+    try{await api('/api/decision',{path:card.dataset.path,decision,recording_id});toast('Decision saved. The audio file is unchanged.');loadMatches();loadSongs()}catch(err){report(err)}
+  });
+
+  // ── activity: everything below is rendered from persisted job state ──
+  const STATE={IDLE:['','Idle'],STARTING:['run','Starting'],DISCOVERING:['run','Discovering files'],INDEXING:['run','Indexing'],FINGERPRINTING:['run','Fingerprinting'],IDENTIFYING:['run','Identifying'],ENRICHING:['run','Loading details'],PAUSED:['warn','Paused'],INTERRUPTED:['warn','Interrupted'],COMPLETED:['good','Completed'],COMPLETED_WITH_ERRORS:['warn','Completed with problems'],FAILED:['bad','Could not run'],CANCELLED:['','Cancelled']};
+  const RUNNING=['STARTING','DISCOVERING','INDEXING','FINGERPRINTING','IDENTIFYING','ENRICHING'];
+  const duration=s=>{s=Math.round(s);return s<60?`${s} s`:s<3600?`${Math.floor(s/60)} min ${s%60} s`:`${Math.floor(s/3600)} h ${Math.floor(s%3600/60)} min`};
+  const fact=(label,value)=>`<span class="fact">${label} <b>${value}</b></span>`;
+  function jobCard(job){
+    const [tone,label]=STATE[job.state]||['',job.state];const c=job.counters;const scan=job.kind==='scan';const running=RUNNING.includes(job.state);
+    const title=scan?`Scan · ${esc(job.root)}`:`Identification${job.offline?' · cached results only':''}`;
+    const facts=scan
+      ?[fact('Discovered',num(c.total)),fact('Indexed',num(c.done)),fact('Unchanged',num(c.skipped)),fact('Waiting',num(c.pending)),fact('Failed',num(c.error))]
+      :[fact('Queued',num(c.total)),fact('Recordings proposed',num(c.done)),fact('Unknown',num(c.unmatched)),fact('Waiting',num(c.pending)),fact('Failed',num(c.error))];
+    if(c.cancelled)facts.push(fact('Cancelled',num(c.cancelled)));
+    if(job.removed_from_index)facts.push(fact('Removed from index (deleted files)',num(job.removed_from_index)));
+    if(job.elapsed_seconds>=1)facts.push(fact('Elapsed',duration(job.elapsed_seconds)));
+    if(running&&job.rate_per_second)facts.push(fact('Speed',`${num(job.rate_per_second)} files/s`));
+    const bar=job.percent===null?'<div class="progress wait" role="progressbar" aria-label="Discovering files"><i></i></div>'
+      :`<div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${job.percent}"><i style="width:${job.percent}%"></i></div>`;
+    const buttons=[job.can.pause?`<button class="mini-btn" data-job="pause">Pause</button>`:'',job.can.resume?`<button class="mini-btn" data-job="resume">Resume</button>`:'',job.can.retry?`<button class="mini-btn" data-job="retry">Retry failed</button>`:'',job.can.cancel?`<button class="mini-btn" data-job="cancel">Cancel</button>`:''].join('');
+    const problem=job.error?`<div class="problem"><b>${esc(job.error.label)}</b>${esc(job.error.hint)}${job.error.code==='internal_error'?`<br><small>${esc(job.message)}</small>`:''}</div>`:'';
+    const errors=job.errors.length?`<ul class="errs">${job.errors.map(e=>`<li><span><b>${num(e.count)}</b> · ${esc(e.label)}<small>${esc(e.hint)}${e.retryable?'':' Not retried automatically.'}</small></span><button class="mini-btn" data-errors="${esc(e.code)}">Details</button></li>`).join('')}</ul>`:'';
+    const folderErrors=job.folder_errors&&job.folder_errors.length?`<div class="problem soft"><b>${job.folder_errors.length} folder${job.folder_errors.length>1?'s':''} could not be opened</b>${esc(job.folder_errors[0])}</div>`:'';
+    return `<article class="job" data-id="${esc(job.id)}"><div class="job-head"><div class="pulse-icon" aria-hidden="true">${scan?'◌':'♫'}</div><div class="op-content"><strong>${title}</strong><small>${esc(job.message)}${job.percent!==null&&c.total?` · ${job.percent}%`:''}</small></div><span class="state ${tone}">${esc(label.toUpperCase())}</span><div class="job-actions">${buttons}</div></div>${running||job.state==='PAUSED'||job.state==='INTERRUPTED'?bar:''}${job.current_file?`<p class="now">Now: ${esc(job.current_file)}</p>`:''}<div class="facts">${facts.join('')}</div>${problem}${folderErrors}${errors}</article>`;
+  }
+  function renderActivity(activity){
+    lastActivity=activity;const lib=activity.library;
+    $('source-path').textContent=lib.root?`Folder: ${lib.root}`:(demo?'':'No folder selected yet');
+    $('source-path').title=lib.root;
+    $('libLine').innerHTML=lib.root?`Selected folder <b>${esc(lib.root)}</b>`:(demo?'Sample figures for demonstration only.':'No folder selected yet. Choose <b>Scan folder</b> to begin.');
+    const tiles=[['Indexed',lib.indexed],['Awaiting',lib.awaiting_identification],['Identified',lib.identified],['Unknown',lib.unknown]];
+    for(const [key,value] of tiles){$('st'+key).textContent=num(value);$('bar'+key).style.width=(lib.indexed?Math.round(value/lib.indexed*100):0)+'%'}
+    $('activity').innerHTML=activity.jobs.map(jobCard).join('')||(demo?'':`<article class="job"><div class="job-head"><div class="pulse-icon" aria-hidden="true">◌</div><div class="op-content"><strong>${lib.indexed?'Nothing is running':'Ready when you are'}</strong><small>${lib.indexed?`${num(lib.indexed)} files indexed from ${esc(lib.root||'your folder')}.`:'Scan a folder to index your music. Files are only read, never changed.'}</small></div><span class="state">IDLE</span></div></article>`);
+  }
+  async function poll(){
+    clearTimeout(pollTimer);let running=false;
+    try{
+      const activity=await api('/api/activity');renderActivity(activity);
+      running=activity.jobs.some(j=>RUNNING.includes(j.state));
+      if(running||wasRunning)refreshVisible(!running);
+      wasRunning=running;
+    }catch(err){$('activity').innerHTML=`<article class="job"><div class="problem"><b>MeloShelf is not responding</b>The page lost its connection to the local application. Check that it is still running, then reload.</div></article>`}
+    if(live)pollTimer=setTimeout(poll,document.hidden?8000:running?1200:5000);
+  }
+  let lastRefresh=0;
+  function refreshVisible(force){
+    const now=Date.now();if(!force&&now-lastRefresh<4000)return;lastRefresh=now;
+    const current=location.hash.slice(1)||'home';
+    ({home:loadHome,artists:loadArtists,albums:loadAlbums,songs:loadSongs,identify:loadMatches,review:loadMatches}[current]||(()=>{}))();
+  }
+  $('activity').addEventListener('click',async e=>{
+    const card=e.target.closest('.job');if(!card||!card.dataset.id)return;
+    const action=e.target.closest('button[data-job]');const details=e.target.closest('button[data-errors]');
+    if(action){
+      action.disabled=true;
+      try{const result=await api('/api/jobs/'+action.dataset.job,{job_id:card.dataset.id});
+        toast({pause:'Pausing after the current file.',resume:'Resumed where it stopped.',cancel:'Cancelled. Files already processed were kept.',retry:`Retrying ${num(result.requeued)} failed file${result.requeued===1?'':'s'}.`}[action.dataset.job])}
+      catch(err){report(err)}
+      poll();
+    }
+    if(details){
+      try{
+        const data=await api(`/api/jobs/errors?job_id=${encodeURIComponent(card.dataset.id)}&code=${encodeURIComponent(details.dataset.errors)}&limit=200`);
+        $('detailTitle').textContent=data.outcome.label;$('detailHint').textContent=data.outcome.hint+(data.outcome.retryable?' These files can be retried.':' These files are not retried automatically.');
+        $('detailList').innerHTML=data.items.map(i=>`<li><b>${esc(baseName(i.path))}</b><small>${esc(i.path)}</small><small>${esc(i.detail)}</small></li>`).join('')||'<li class="m">The per-file details of this older job are no longer kept.</li>';
+        $('detailDialog').showModal();
+      }catch(err){report(err)}
+    }
+  });
+
+  // ── setup status for identification ──
+  function renderConfig(){
+    if(!config)return;
+    const line=(ok,title,text)=>`<li><span class="tag ${ok?'ok':'un'}">${ok?'Ready':'Missing'}</span><span><b>${title}</b> <small>${text}</small></span></li>`;
+    $('setupList').innerHTML=demo?'<li><span class="tag rv">Demo</span><span><small>Identification runs only in the MeloShelf application.</small></span></li>':
+      line(config.fpcalc_available,'Chromaprint (fpcalc)',config.fpcalc_available?'found on this computer.':'not found. Install Chromaprint so that “fpcalc -version” works in a terminal, then restart MeloShelf.')+
+      line(config.acoustid_configured,'AcoustID key',config.acoustid_configured?'configured.':'not set. Set MELOSHELF_ACOUSTID_KEY and restart; without it only cached results can be used.')+
+      line(config.musicbrainz_configured,'MusicBrainz contact',config.musicbrainz_configured?'configured.':'not set (optional). Set MELOSHELF_MUSICBRAINZ_USER_AGENT to load release details.');
+    const blocked=!demo&&!config.fpcalc_available;
+    $('startRecognize').disabled=blocked;
+    $('recognizeConfig').textContent=blocked?'Disabled until fpcalc is installed.':(!demo&&!config.acoustid_configured?'Without a key, tick “Use cached results only”.':'');
+  }
+
+  // ── controls ──
+  const scanDialog=$('scanDialog');
+  const openScan=()=>{if(lastActivity&&lastActivity.library.root&&!$('folderPath').value)$('folderPath').value=lastActivity.library.root;scanDialog.showModal()};
+  $('scanLaunch').onclick=openScan;$('heroScan').onclick=openScan;
+  document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
   $('scanForm').onsubmit=async e=>{
-    e.preventDefault();if(!native)return toast('Open the local MeloShelf application to scan files.');
-    const folder=$('folderPath').value.trim();if(!folder)return toast('Enter a valid local folder path.');
-    try{await api('/api/scan',{folder});dialog.close();toast('Read-only scan started.');poll();}catch(err){toast(err.message)}
+    e.preventDefault();const folder=$('folderPath').value.trim();
+    if(!folder)return toast('Enter the full path of a folder.');
+    try{const result=await api('/api/scan',{folder});scanDialog.close();toast(result.resumed?'Resuming the unfinished scan of this folder.':'Scan started. Files are only read.');poll()}catch(err){report(err)}
   };
   $('startRecognize').onclick=async()=>{
-    if(!native)return toast('Start the MeloShelf local application to identify audio.');
-    try{await api('/api/identify',{limit:Number($('batchLimit').value),offline:$('offlineMode').checked});toast('Recognition started. No file will be changed.');poll();}
-    catch(err){toast(err.message)}
+    try{const result=await api('/api/identify',{limit:Number($('batchLimit').value),offline:$('offlineMode').checked});
+      toast(result.started?(result.resumed?'Resuming the unfinished identification.':'Identification started. No file will be changed.'):result.reason);poll()}
+    catch(err){report(err)}
   };
-  $('stopTask').onclick=async()=>{try{await api('/api/stop',{});toast('Stop requested.')}catch(err){toast(err.message)}};
-  $('pagePrev').onclick=()=>{state.offset=Math.max(0,state.offset-state.limit);refreshLibrary()};
-  $('pageNext').onclick=()=>{state.offset+=state.limit;refreshLibrary()};
-  $('postponeDemo').onclick=()=>toast('No files were changed. Decisions are only proposals in this phase.');
-  const renderMatches=matches=>{
-    $('matchesCount').textContent=`${matches.length} saved result${matches.length===1?'':'s'}`;
-    $('matchesList').innerHTML=matches.length?matches.map(m=>{
-      const c=m.candidates?.[0];const subtitle=c?`${safe(c.title||'Unknown title')} · ${safe(c.artist||'Unknown artist')}`:'No reference match';
-      const variants=c?.releases?.length?`${c.releases.length} release option${c.releases.length>1?'s':''}: ${safe(c.releases.slice(0,3).join(', '))}`:'Album edition unresolved';
-      return `<div class="match-row"><div class="match-avatar">♫</div><div><strong>${safe(m.path.split(/[\\/]/).pop())}</strong><small>${subtitle}<br>${variants} · ${safe(m.reason||m.status)} · ${safe(m.decision)}</small></div><div class="match-actions">${m.candidates?.length?`<select aria-label="Choose recording" class="candidate-picker">${m.candidates.map(x=>`<option value="${safe(x.recording_id)}" ${m.selected_recording_id===x.recording_id?'selected':''}>${safe(x.title||'Unknown')} · ${safe(x.artist||'Unknown')}</option>`).join('')}</select><button class="mini-btn" data-review="accepted" data-path="${safe(m.path)}">Accept recording</button>`:''}<button class="mini-btn" data-review="rejected" data-path="${safe(m.path)}">Reject</button></div></div>`
-    }).join(''):'<div class="empty-work"><span>◎</span><h3>Nothing to review yet</h3><p class="m">Start a local scan and fingerprint analysis.</p></div>';
-  };
-  $('matchesList').onclick=async e=>{
-    const btn=e.target.closest('button[data-review]');if(!btn)return;
-    const matchPath=btn.dataset.path;const decision=btn.dataset.review;
-    const recording_id=decision==='accepted'?btn.closest('.match-row').querySelector('.candidate-picker')?.value||'':'';
-    try{await api('/api/decision',{path:matchPath,decision,recording_id});toast('Review decision saved. Audio files unchanged.');loadMatches();}catch(err){toast(err.message)}
-  };
-  async function loadMatches(){if(!native)return;try{
-    const matches=(await api('/api/matches')).matches||[];renderMatches(matches);
-    $('rv').innerHTML=matches.length?matches.map(m=>{
-      const best=m.candidates?.[0];return `<tr><td>♫</td><td>${safe(m.path.split(/[\\/]/).pop())}</td><td>Recording</td><td class="m">${safe(m.status)}</td><td><b>${safe(best?best.title+' — '+best.artist:'Unmatched')}</b><span class="m"> · ${safe(m.decision)} · album not automatically chosen</span></td></tr>`;
-    }).join(''):'<tr><td colspan="5" class="m">No review proposals yet. Run recognition first.</td></tr>';
-    $('rc').textContent=`${matches.length} recorded proposal${matches.length===1?'':'s'} · changes disabled`;
-  }catch(err){toast(err.message)}}
-  function updateStats(stats){
-    const labels=['Indexed','Tags present · unverified','Incomplete tags','Unidentified'];
-    const nums=[stats.total,stats.tagged,stats.review,stats.unidentified];
-    document.querySelectorAll('.st').forEach((box,i)=>{
-      box.querySelector('strong').textContent=(nums[i]||0).toLocaleString();box.querySelector('small').textContent=labels[i];
-      box.querySelector('.bar i').style.width=(stats.total?Math.round((nums[i]||0)/stats.total*100):0)+'%';
-    });
+  const debounce=(fn,ms=250)=>{let t;return()=>{clearTimeout(t);t=setTimeout(fn,ms)}};
+  $('qArtists').oninput=debounce(()=>{view.artists.q=$('qArtists').value;view.artists.offset=0;loadArtists()});
+  $('qAlbums').oninput=debounce(()=>{view.albums.q=$('qAlbums').value;view.albums.offset=0;loadAlbums()});
+  $('qSongs').oninput=debounce(()=>{view.songs.q=$('qSongs').value;view.songs.offset=0;loadSongs()});
+  $('sAlbums').onchange=()=>{view.albums.sort=$('sAlbums').value;view.albums.offset=0;loadAlbums()};
+  $('songChips').onclick=e=>{const chip=e.target.closest('[data-status]');if(!chip)return;view.songs.status=chip.dataset.status;view.songs.offset=0;
+    document.querySelectorAll('#songChips .chip').forEach(c=>c.classList.toggle('on',c===chip));loadSongs()};
+  const loaders={artists:loadArtists,albums:loadAlbums,songs:loadSongs,matches:loadMatches};
+  document.addEventListener('click',e=>{
+    const step=e.target.closest('[data-page]');
+    if(step){const v=view[step.dataset.page];v.offset=Math.max(0,v.offset+Number(step.dataset.step)*v.limit);loaders[step.dataset.page]()}
+    const artist=e.target.closest('[data-artist]');
+    if(artist){view.albums.q=artist.dataset.artist;view.albums.offset=0;$('qAlbums').value=view.albums.q}
+  });
+  $('th').onclick=()=>{const r=document.documentElement,d=r.dataset.theme?r.dataset.theme==='dark':matchMedia('(prefers-color-scheme:dark)').matches;r.dataset.theme=d?'light':'dark'};
+  function route(){
+    let h=location.hash.slice(1);if(!V.includes(h))h='home';
+    document.querySelectorAll('[data-v]').forEach(s=>s.classList.toggle('on',s.dataset.v===h));
+    document.querySelectorAll('nav a').forEach(a=>{const on=a.getAttribute('href')==='#'+h;a.classList.toggle('on',on);on?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current')});
+    ({home:loadHome,artists:loadArtists,albums:loadAlbums,songs:loadSongs,genres:loadGenres,identify:loadMatches,review:loadMatches}[h]||(()=>{}))();
   }
-  async function refreshLibrary(){
-    if(!native)return;
-    try{
-      const [stats,data]=await Promise.all([api('/api/stats'),api(`/api/tracks?limit=${state.limit}&offset=${state.offset}&q=${encodeURIComponent(state.query)}`)]);
-      updateStats(stats);state.lastCount=data.tracks.length;
-      S.splice(0,S.length,...data.tracks.map((t,i)=>({t:t.title||t.path.split(/[\\/]/).pop(),a:t.artist||'Unknown artist',b:t.album||'',y:Number.parseInt(t.year,10)||0,d:'—',p:t.status==='tagged'?0:t.status==='review'?1:2,g:'',i:i,filename:t.path})));
-      const artistNames=[...new Set(data.tracks.map(t=>t.artist).filter(Boolean))];
-      A.splice(0,A.length,...artistNames.map((t,i)=>({t,g:'Uncategorized',i,p:0})));
-      const releases=[...new Map(data.tracks.filter(t=>t.album).map((t,i)=>[`${t.artist}::${t.album}`,{t:t.album,a:t.artist||'Unknown artist',y:Number.parseInt(t.year,10)||0,g:'Uncategorized',i,p:0}])).values()];
-      B.splice(0,B.length,...releases);
-      GN.splice(0,GN.length,'All','Uncategorized');U.g='All';U.q='';
-      document.querySelectorAll('[data-q]').forEach(el=>el.value=state.query);
-      // Temporarily disable client-side text filtering: the server already paginated its search.
-      originalDraw();
-      $('pageCaption').textContent=`Live library · ${state.offset+1}–${state.offset+data.tracks.length} of ${stats.total.toLocaleString()} indexed (search may narrow results)`;
-      $('pagePrev').disabled=state.offset===0;$('pageNext').disabled=data.tracks.length<state.limit;
-      $('mode-pill').textContent='LOCAL LIBRARY · READ ONLY';$('source-path').textContent='Indexed from this computer';
-      // Rebuild the songs table with escaped dynamic values to protect against malicious tags.
-      $('lS').innerHTML=S.map(song=>`<tr><td>${safe(song.t)}</td><td>${safe(song.a)}</td><td>${safe(song.b||'None')}</td><td>${safe(song.g||'—')}</td><td>${safe(song.y||'')}</td><td>${safe(song.d)}</td><td><span class="tag ${ST[song.p][0]}">${safe(ST[song.p][1])}</span></td></tr>`).join('')||'<tr><td colspan="7" class="m">No audio files found in this page.</td></tr>';
-      // The rest of the demo renderer uses strings from the same library. Replace HTML with safely escaped text.
-      for(const id of ['lA','hA','lB','hB']){const element=$(id);if(element){element.querySelectorAll('b,small').forEach(n=>{const plain=n.textContent;n.textContent=plain})}}
-    }catch(err){toast(err.message)}
-  }
-  const qInputs=document.querySelectorAll('[data-q]');
-  for(const el of qInputs){el.addEventListener('input',()=>{
-    if(!state.live)return;
-    state.query=el.value;state.offset=0;clearTimeout(state._searchTimer);state._searchTimer=setTimeout(refreshLibrary,220);
-  });}
-  async function poll(){
-    if(!native)return;
-    try{
-      const status=await api('/api/status');$('operationTitle').textContent=status.running?`${status.kind==='scan'?'Indexing':'Recognizing'} your collection…`:'MeloShelf is ready';
-      $('operationMessage').textContent=status.message;$('stopTask').hidden=!status.running;
-      if(!status.running){refreshLibrary();loadMatches();}
-    }catch(_err){}
-  }
-  if(native){
-    state.live=true;
-    $('scanHint').textContent='Files are only read locally. Nothing is renamed, edited, moved or deleted.';
-    $('recognizeConfig').textContent='Checking recognition settings…';
-    api('/api/config').then(config=>{$('recognizeConfig').textContent=config.acoustid_configured?'AcoustID configured · review only':'AcoustID key missing · offline cache available';}).catch(()=>{});
-    refreshLibrary();loadMatches();poll();setInterval(async()=>{
-      const wasRunning=$('stopTask').hidden===false;
-      await poll();
-      // Keep current UI responsive even for long scans.
-    },3200);
-  }else{$('recognizeConfig').textContent='Preview only · local app required';$('operationTitle').textContent='A preview of your future library';$('operationMessage').textContent='Sample tracks and visualizations · no audio file is accessed by this HTML preview.'}
+  addEventListener('hashchange',route);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&live)poll()});
+
+  // ── start ──
+  const pill=$('mode-pill');
+  if(live){pill.textContent='LOCAL LIBRARY · READ ONLY'}
+  else if(demo){pill.textContent='DEMO MODE · SAMPLE DATA';pill.classList.add('demo-flag');$('scanHint').textContent='Demo mode: start the MeloShelf application to scan your own files.'}
+  else{pill.textContent='NOT CONNECTED'}
+  (async()=>{
+    try{config=await api('/api/config');renderConfig()}catch(err){report(err)}
+    await poll();route();
+  })();
 })();
 </script>
 </body>

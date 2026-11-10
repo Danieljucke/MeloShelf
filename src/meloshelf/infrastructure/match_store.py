@@ -40,10 +40,15 @@ class MatchStore:
         with self.database.read() as db:
             return self._get_result(db,path)
 
-    def list_results(self,limit=100):
+    def list_results(self,limit=100,offset=0):
         with self.database.read() as db:
-            rows=db.execute('SELECT * FROM match_results ORDER BY created_at DESC,path LIMIT ?', (min(500,max(1,int(limit))),)).fetchall()
+            rows=db.execute('SELECT * FROM match_results ORDER BY created_at DESC,path LIMIT ? OFFSET ?',
+                            (min(500,max(1,int(limit))),max(0,int(offset)))).fetchall()
         return [dict(path=r['path'],status=r['status'],decision=r['decision'],selected_recording_id=r['selected_recording_id'],created_at=r['created_at'],**json.loads(r['data'])) for r in rows]
+
+    def count_results(self):
+        with self.database.read() as db:
+            return db.execute('SELECT COUNT(*) FROM match_results').fetchone()[0]
 
     def set_decision(self,path,decision,*,recording_id=''):
         if decision not in ('pending','accepted','rejected'):

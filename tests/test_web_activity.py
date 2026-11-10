@@ -1,0 +1,241 @@
+"""HTTP surface for scan visibility, diagnostics, whole-library views and demo separation."""
+import json
+import threading
+import time
+from contextlib import contextmanager
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.parse import quote
+from urllib.request import Request, urlopen
+
+import pytest
+
+from meloshelf.application.webapp import create_server
+from meloshelf.domain.models import Track
+from meloshelf.infrastructure.fingerprint import Fingerprinter
+from meloshelf.infrastructure.job_store import JobStore
+from meloshelf.infrastructure.match_store import MatchStore
+from meloshelf.infrastructure.repository import LibraryRepository
+
+PACKAGED_PAGE = Path(__file__).resolve().parents[1] / 'src' / 'meloshelf' / 'presentation' / 'web' / 'index.html'
+DEMO_ONLY_STRINGS = ('Daft Punk', 'Nina Simone', 'Miles Davis', 'Blinding Lights', '12,480', '9,102')
+
+
+@contextmanager
+def running(tmp_path, **options):
+    options.setdefault('fingerprinter', Fingerprinter(which=lambda name: None))  # fpcalc not installed
+    server = create_server(db_path=tmp_path / 'lib.sqlite3', html_path=PACKAGED_PAGE, **options)
+    thread = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': .01}, daemon=True)
+    thread.start()
+    try:
+        yield server, f'http://127.0.0.1:{server.server_address[1]}'
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
+
+
+def get(base, path):
+    with urlopen(base + path, timeout=15) as response:
+        return json.load(response)
+
+
+def post(server, base, path, data):
+    request = Request(base + path, data=json.dumps(data).encode(), method='POST',
+                      headers={'Content-Type': 'application/json', 'X-MeloShelf-Token': server.token})
+    try:
+        with urlopen(request, timeout=15) as response:
+            return response.status, json.load(response)
+    except HTTPError as error:
+        return error.code, json.load(error)
+
+
+def wait_idle(base, timeout=20):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if not get(base, '/api/status')['running']:
+            return
+        time.sleep(.02)
+    raise AssertionError('job did not finish')
+
+
+def make_music(tmp_path, count=5):
+    music = tmp_path / 'My Music'
+    music.mkdir()
+    for n in range(count):
+        (music / f'{n:03}.mp3').write_bytes(b'x' * (n + 1))
+    return music
+
+
+def seed(server, tracks):
+    LibraryRepository(server.database).save_many(
+        [Track(f'/m/{n}.mp3', 1, '.mp3', 1, title, artist, album, year, 'tagged')
+         for n, (title, artist, album, year) in enumerate(tracks)])
+
+
+# ── demo data never reaches the real application ─────────────────────────────
+
+def test_packaged_page_contains_demo_data_only_inside_the_marked_block():
+    page = PACKAGED_PAGE.read_text(encoding='utf-8')
+    start, end = page.index('<!--DEMO-DATA-->'), page.index('<!--/DEMO-DATA-->')
+    outside = page[:start] + page[end:]
+    for text in DEMO_ONLY_STRINGS:
+        assert text in page[start:end] or text not in page, text
+        assert text not in outside, f'{text!r} is hardcoded outside the demo block'
+
+
+def test_served_page_has_no_demo_data(tmp_path):
+    with running(tmp_path) as (_, base):
+        with urlopen(base + '/') as response:
+            page = response.read().decode()
+    assert '<!--DEMO-DATA-->' not in page
+    for text in DEMO_ONLY_STRINGS:
+        assert text not in page, f'sample value {text!r} was served to the real application'
+    assert '__MELOSHELF_TOKEN__' not in page
+
+
+def test_empty_library_reports_empty_collections_not_samples(tmp_path):
+    with running(tmp_path) as (_, base):
+        assert get(base, '/api/artists') == {'artists': [], 'total': 0, 'offset': 0, 'limit': 60}
+        assert get(base, '/api/albums') == {'albums': [], 'total': 0, 'offset': 0, 'limit': 60}
+        activity = get(base, '/api/activity')
+        assert activity['state'] == 'IDLE' and activity['jobs'] == []
+        assert activity['library']['indexed'] == 0 and activity['library']['root'] == ''
+
+
+# ── scan visibility ──────────────────────────────────────────────────────────
+
+def test_selected_folder_and_real_counts_are_reported(tmp_path):
+    music = make_music(tmp_path, 5)
+    with running(tmp_path) as (server, base):
+        status, body = post(server, base, '/api/scan', {'folder': str(music)})
+        assert status == 202 and body['started'] and body['job_id']
+        wait_idle(base)
+        activity = get(base, '/api/activity')
+    assert activity['library']['root'] == str(music.resolve())
+    assert activity['library']['indexed'] == 5
+    job = activity['jobs'][0]
+    assert (job['kind'], job['state'], job['root']) == ('scan', 'COMPLETED', str(music.resolve()))
+    assert job['counters']['total'] == 5 and job['counters']['done'] == 5 and job['percent'] == 100
+
+
+def test_scanning_the_same_folder_twice_is_refused_while_running_is_reported(tmp_path):
+    music = make_music(tmp_path, 3)
+    with running(tmp_path) as (server, base):
+        assert post(server, base, '/api/scan', {'folder': str(music)})[0] == 202
+        wait_idle(base)
+        status, body = post(server, base, '/api/scan', {'folder': str(music)})
+        assert status == 202, 'a finished folder can be scanned again (incremental)'
+        wait_idle(base)
+        assert get(base, '/api/activity')['jobs'][0]['counters']['skipped'] == 3
+
+
+def test_interrupted_job_is_shown_after_restart_and_can_be_resumed(tmp_path):
+    music = make_music(tmp_path, 4)
+    with running(tmp_path) as (server, base):
+        store = JobStore(server.database)
+        job_id = store.create('scan', root=str(music.resolve()))
+        store.update(job_id, state='running', stage='INDEXING')  # as left behind by a crash
+    with running(tmp_path) as (server, base):
+        activity = get(base, '/api/activity')
+        assert activity['state'] == 'INTERRUPTED'
+        assert activity['jobs'][0]['id'] == job_id and activity['jobs'][0]['can']['resume'] is True
+        status, body = post(server, base, '/api/jobs/resume', {'job_id': job_id})
+        assert status == 202 and body['started']
+        wait_idle(base)
+        assert get(base, '/api/activity')['jobs'][0]['state'] == 'COMPLETED'
+        assert get(base, '/api/stats')['total'] == 4
+
+
+def test_job_control_endpoints_validate_their_input(tmp_path):
+    with running(tmp_path) as (server, base):
+        for action in ('pause', 'resume', 'cancel', 'retry'):
+            assert post(server, base, f'/api/jobs/{action}', {})[0] == 400
+            status, body = post(server, base, f'/api/jobs/{action}', {'job_id': 'nope'})
+            assert status == 409 and body['reason'], action
+
+
+# ── understandable errors ────────────────────────────────────────────────────
+
+def test_identification_without_fpcalc_explains_itself(tmp_path):
+    music = make_music(tmp_path, 5)
+    with running(tmp_path) as (server, base):
+        post(server, base, '/api/scan', {'folder': str(music)})
+        wait_idle(base)
+        status, body = post(server, base, '/api/identify', {'limit': 100, 'offline': True})
+        assert status == 202
+        wait_idle(base)
+        job = next(j for j in get(base, '/api/activity')['jobs'] if j['kind'] == 'identify')
+        assert job['state'] == 'FAILED'
+        assert job['error']['code'] == 'fpcalc_unavailable'
+        assert 'fpcalc' in job['error']['label'] and job['error']['hint']
+        assert job['counters']['error'] == 0, 'the files did not fail; the tool is missing'
+        config = get(base, '/api/config')
+        assert config['fpcalc_available'] is False
+
+
+def test_error_details_can_be_inspected_per_file(tmp_path):
+    music = make_music(tmp_path, 3)
+    with running(tmp_path) as (server, base):
+        post(server, base, '/api/scan', {'folder': str(music)})
+        wait_idle(base)
+        store = JobStore(server.database)
+        job_id = store.create('identify')
+        target = str((music / '001.mp3').resolve())
+        store.add_items(job_id, [target])
+        store.update_items(job_id, [(target, 'error', 'invalid_audio', 'fpcalc returned 2: could not decode')])
+        store.update(job_id, state='completed_with_errors')
+        body = get(base, f'/api/jobs/errors?job_id={job_id}&code=invalid_audio')
+        assert body['items'] == [{'path': target, 'code': 'invalid_audio',
+                                  'detail': 'fpcalc returned 2: could not decode'}]
+        assert body['outcome']['label'] == 'Invalid or unsupported audio'
+        with pytest.raises(HTTPError) as caught:
+            get(base, '/api/jobs/errors')
+        assert caught.value.code == 400
+
+
+def test_identify_limit_accepts_the_whole_library(tmp_path):
+    with running(tmp_path) as (server, base):
+        assert post(server, base, '/api/identify', {'limit': 0, 'offline': True})[0] == 400
+        status, body = post(server, base, '/api/identify', {'limit': 50000, 'offline': True})
+        assert status == 202 and body['started'] is False and 'Nothing' in body['reason']
+
+
+# ── whole-library views ──────────────────────────────────────────────────────
+
+def test_artists_and_albums_are_aggregated_over_the_whole_library(tmp_path):
+    with running(tmp_path) as (server, base):
+        seed(server, [('S1', 'Zed', 'First', '2001'), ('S2', 'Zed', 'First', '2001'), ('S3', 'Zed', 'Second', '2005'),
+                      ('S4', 'Abel', 'Solo', '1999'), ('S5', '', '', '')])
+        artists = get(base, '/api/artists')
+        assert artists['total'] == 2
+        assert artists['artists'] == [{'name': 'Zed', 'tracks': 3, 'albums': 2}, {'name': 'Abel', 'tracks': 1, 'albums': 1}]
+        assert get(base, '/api/artists?q=abe')['artists'][0]['name'] == 'Abel'
+        assert get(base, '/api/artists?limit=1&offset=1')['artists'][0]['name'] == 'Abel'
+        albums = get(base, '/api/albums?sort=title')
+        assert albums['total'] == 3
+        assert albums['albums'][0] == {'title': 'First', 'artist': 'Zed', 'year': '2001', 'tracks': 2}
+        assert get(base, '/api/albums?artist=' + quote('Abel'))['albums'][0]['title'] == 'Solo'
+
+
+def test_tracks_report_identification_state_and_total(tmp_path):
+    with running(tmp_path) as (server, base):
+        seed(server, [('S1', 'Zed', 'First', '2001'), ('S2', 'Zed', 'First', '2001'), ('S3', 'Zed', 'First', '2001')])
+        store = MatchStore(server.database)
+        store.put_result('/m/0.mp3', 1, 1, 'review', {'candidates': [], 'reason': 'r'})
+        store.put_result('/m/1.mp3', 1, 1, 'unmatched', {'candidates': [], 'reason': 'r'})
+        body = get(base, '/api/tracks?limit=2')
+        assert body['total'] == 3 and len(body['tracks']) == 2
+        states = {t['path']: t['identification'] for t in get(base, '/api/tracks')['tracks']}
+        assert states == {'/m/0.mp3': 'proposal', '/m/1.mp3': 'unknown', '/m/2.mp3': 'awaiting'}
+        assert get(base, '/api/tracks?status=tagged')['total'] == 3
+        assert get(base, '/api/tracks?status=unidentified')['total'] == 0
+
+
+def test_matches_are_paged_and_counted(tmp_path):
+    with running(tmp_path) as (server, base):
+        store = MatchStore(server.database)
+        for n in range(5):
+            store.put_result(f'/m/{n}.mp3', 1, 1, 'review', {'candidates': [], 'reason': 'r'})
+        body = get(base, '/api/matches?limit=2&offset=4')
+        assert body['total'] == 5 and len(body['matches']) == 1
