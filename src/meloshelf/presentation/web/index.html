@@ -144,7 +144,7 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
 <body>
 <nav aria-label="Main">
 <div class="logo">Melo<i>Shelf</i><span class="brand-sub">MUSIC LIBRARY STUDIO</span></div>
-<a href="#home">Home</a><a href="#artists">Artists</a><a href="#albums">Albums</a><a href="#songs">Songs</a><a href="#genres">Genres</a><a href="#identify">Identify</a><a href="#review">Review</a><a href="#safety">Safety</a><a href="#settings">Settings</a>
+<a href="#home">Home</a><a href="#artists">Artists</a><a href="#albums">Albums</a><a href="#songs">Songs</a><a href="#genres">Genres</a><a href="#identify">Identify</a><a href="#review">Review</a><a href="#qa">Validate</a><a href="#safety">Safety</a><a href="#settings">Settings</a>
 <div class="foot"><span class="local-dot"></span> LOCAL-FIRST WORKSPACE<br><span class="foot-copy">No audio is edited or moved in this release.</span></div>
 </nav>
 <main>
@@ -184,6 +184,8 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
 
 <section data-v="genres"><div class="eyebrow">EXPLORE</div><h1>Genres</h1><p class="m" style="margin-top:8px" id="genreIntro">Genres are not read from your files yet.</p><div class="gn" id="lG"></div></section>
 
+<section data-v="qa"><div class="eyebrow">HUMAN CHECK</div><h1>Validate</h1><p class="intro m">Listen to a short section, then judge the proposal. Your judgements are saved apart from MeloShelf's automatic decisions, and nothing here changes a file. Shortcuts: C correct, I incorrect, U unsure, N next.</p>
+<div class="card" id="qaProgress" aria-live="polite"></div><div class="card qa-stage" id="qaStage" aria-live="polite"></div><div class="card" id="qaReport"></div></section>
 <section data-v="identify"><div class="eyebrow">ACOUSTIC DISCOVERY</div><h1>Give every song a name.</h1><p class="intro m">We analyze fingerprints locally and request candidate identities from AcoustID and MusicBrainz. You choose what is correct.</p>
 <div class="identify-layout"><div class="card identify-main"><div class="identify-icon">♫ <span>∿∿</span></div><h2>Find the music behind the filename</h2><p class="m">Results are proposals, never automatically verified album editions. Files that already have a result are not analysed again.</p>
 <ul class="setup" id="setupList"></ul>
@@ -261,7 +263,7 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
   const num=value=>Number(value||0).toLocaleString();
   const baseName=path=>String(path||'').split(/[\\/]/).pop();
   const hue=text=>{let h=0;for(const c of String(text))h=(h*31+c.charCodeAt(0))%360;return h};
-  const V=['home','artists','albums','songs','genres','identify','review','safety','settings'];
+  const V=['home','artists','albums','songs','genres','identify','review','qa','safety','settings'];
   const view={artists:{offset:0,limit:60,q:''},albums:{offset:0,limit:60,q:'',sort:'tracks'},songs:{offset:0,limit:50,q:'',status:''},matches:{offset:0,limit:20}};
   let toastTimer=null,lastActivity=null,config=null,lastSignature=null,pollTimer=null;
   const toast=message=>{const el=$('toast');el.textContent=message;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),5200)};
@@ -445,7 +447,10 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
     part('icon').textContent=scan?'◌':'♫';
     part('title').textContent=scan?`${running?'Scanning':'Scan of'} folder “${baseName(job.root)||job.root}”`:`Identification${job.offline?' · cached results only':''}`;
     part('path').textContent=scan?job.root:'';
-    part('msg').textContent=job.message+(job.percent!==null&&c.total?` · ${job.percent}%`:'');
+    // A finished scan's totals describe that scan only; the library size comes from the library count.
+    part('msg').textContent=scan&&!running
+      ?`Last scan read ${num(c.total)} files. The library now holds ${num(lastActivity?lastActivity.library.indexed:0)} indexed files.`
+      :job.message+(job.percent!==null&&c.total?` · ${job.percent}%`:'');
     part('state').className='state '+tone;part('state').textContent=label.toUpperCase();
     const names=['pause','resume','retry','cancel'].filter(n=>job.can[n]);
     if(part('actions').dataset.sig!==names.join()){
@@ -453,7 +458,7 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
       part('actions').innerHTML=names.map(n=>`<button type="button" class="mini-btn" data-job="${n}">${{pause:'Pause',resume:'Resume',retry:'Retry failed',cancel:'Cancel'}[n]}</button>`).join('');
     }
     const facts=scan
-      ?[fact('Discovered',num(c.total)),fact('Indexed',num(c.done)),fact('Unchanged',num(c.skipped)),fact('Waiting',num(c.pending)),fact('Failed',num(c.error))]
+      ?[fact('Files in this scan',num(c.total)),fact('Stored by this scan',num(c.done)),fact('Unchanged',num(c.skipped)),fact('Waiting',num(c.pending)),fact('Failed',num(c.error))]
       :[fact('Queued',num(c.total)),fact('Recordings proposed',num(c.done)),fact('Unknown',num(c.unmatched)),fact('Waiting',num(c.pending)),fact('Failed',num(c.error))];
     if(c.cancelled)facts.push(fact('Cancelled',num(c.cancelled)));
     if(job.removed_from_index)facts.push(fact('Removed from index (deleted files)',num(job.removed_from_index)));
@@ -575,10 +580,94 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
     let h=location.hash.slice(1);if(!V.includes(h))h='home';
     document.querySelectorAll('[data-v]').forEach(s=>s.classList.toggle('on',s.dataset.v===h));
     document.querySelectorAll('nav a').forEach(a=>{const on=a.getAttribute('href')==='#'+h;a.classList.toggle('on',on);on?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current')});
-    ({home:loadHome,artists:loadArtists,albums:loadAlbums,songs:loadSongs,genres:loadGenres,identify:loadMatches,review:loadMatches,settings:loadSettings}[h]||(()=>{}))();
+    ({home:loadHome,artists:loadArtists,albums:loadAlbums,songs:loadSongs,genres:loadGenres,identify:loadMatches,review:loadMatches,qa:loadQa,settings:loadSettings}[h]||(()=>{}))();
   }
   addEventListener('hashchange',route);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&live)poll()});
+
+  // ── validation workspace: judgements are saved by the server, so the queue resumes after a restart ──
+  let qaFilter='', qaItem=null, qaChoice='', qaSkipped=[];
+  const qaQuery=()=>'/api/qa/next?status='+encodeURIComponent(qaFilter)+qaSkipped.map(p=>'&skip='+encodeURIComponent(p)).join('');
+  const QA_LABEL={correct:'Correct',incorrect:'Incorrect',unsure:'Unsure'};
+  const pct=(v)=>v===null||v===undefined?'—':(Math.round(v*1000)/10)+'%';
+  function renderQaProgress(p){
+    const done=p.labelled, total=p.proposals;
+    $('qaProgress').innerHTML=`<div class="job-head"><div class="op-content"><strong>${num(done)} of ${num(total)} proposals judged</strong><small>${num(p.correct)} correct · ${num(p.incorrect)} incorrect · ${num(p.unsure)} unsure · ${num(p.remaining)} remaining${p.stale?` · ${num(p.stale)} need re-checking because the proposal changed`:''}</small></div><a class="mini-btn" href="/api/qa/export">Export CSV</a></div><div class="bar"><i style="width:${total?Math.round(done/total*100):0}%"></i></div>`;
+  }
+  function renderQaReport(r){
+    const a=r.auto,[lo,hi]=a.interval95||[0,1];
+    const note=a.sufficient_sample?'':' Sample too small for a production claim (needs at least 30 judged).';
+    $('qaReport').innerHTML=`<h3 style="font-size:17px">Accuracy from your labels</h3><p class="m" style="font-size:14px">Automatic approvals judged: ${num(a.judged)} · precision ${pct(a.precision)} (95% interval ${pct(lo)}–${pct(hi)}) · incorrect ${num(a.incorrect)}.${note} Review items judged: ${num(r.review.judged)} · precision ${pct(r.review.precision)}. Unsure: ${num(r.unsure)}. Automatic coverage ${pct(r.auto_coverage)}. Recall on identifiable tracks ${pct(r.recall_automatic)}.</p>`;
+  }
+  async function loadQa(){
+    if(!live){$('qaStage').textContent='Demo mode: validation runs in the MeloShelf application.';return}
+    try{
+      const [p,item,r]=await Promise.all([api('/api/qa/progress'),api(qaQuery()),api('/api/qa/report')]);
+      renderQaProgress(p);renderQaReport(r);renderQaItem(item);
+    }catch(err){report(err)}
+  }
+  function renderQaItem(item){
+    qaItem=item.path?item:null;qaChoice='';
+    const stage=$('qaStage');
+    const filter='<label class="small-label">Queue <select id="qaFilter"><option value="">Priority order</option><option value="AUTO_APPROVED">Automatic approvals first</option><option value="NEEDS_REVIEW">Needs QA</option></select></label>';
+    if(!item.path){stage.innerHTML=`${filter}<p class="m" style="margin-top:12px">Nothing left to judge in this queue.</p>`;bindQaFilter();return}
+    const best=(item.candidates||[])[0]||{};
+    const notes=(best.notes||[]).map(n=>`<li>${esc(n)}</li>`).join('');
+    const warn=best.version_conflict?'<div class="problem soft"><b>Version differs</b>The file and the candidate may be different versions (live, remix, standard). Check the audio.</div>':'';
+    const alts=(item.candidates||[]).slice(1).map(c=>`<li><button class="mini-btn" type="button" data-alt="${esc(c.recording_id)}">Use this instead</button> <b>${esc(c.title)}</b> — ${esc(c.artist)} <small class="m">(${pct(c.provider_score)} AcoustID)</small></li>`).join('');
+    const label=item.label?`<p class="m" style="font-size:13px">Your last judgement: <b>${QA_LABEL[item.label.label]}</b>${item.label.stale?' · the proposal has changed since you judged it':''}</p>`:'';
+    const seeks=[0,25,50,75].map(p=>`<button class="mini-btn" type="button" data-seek="${p/100}">${p===0?'Start':p+'%'}</button>`).join('');
+    stage.innerHTML=`${filter}
+      <h3 style="font-size:19px;margin-top:12px">${esc(item.filename)}</h3>
+      <small class="m">${esc(item.path)}</small>
+      <div class="m" style="font-size:14px;margin-top:8px">File tags: ${esc(item.tags.title||'(no title)')} · ${esc(item.tags.artist||'(no artist)')}${item.tags.album?' · '+esc(item.tags.album):''}</div>
+      <audio id="qaAudio" controls preload="metadata" src="/api/audio?path=${encodeURIComponent(item.path)}" style="width:100%;margin-top:12px"></audio>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px" aria-label="Listen to a section">${seeks}</div>
+      <div style="margin-top:14px"><b>Proposed recording</b><div>${best.title?`${esc(best.title)} — ${esc(best.artist)}`:'No proposal'}</div>
+        <small class="m">MeloShelf ${best.meloshelf_score??'—'}/100 (a ranking aid, not a probability) · AcoustID ${pct(best.provider_score)} · ${esc(item.status||'')}</small>
+        ${warn}${notes?`<ul class="list" style="margin-top:6px">${notes}</ul>`:''}
+        ${best.releases&&best.releases.length?`<small class="m">Releases: ${esc(best.releases.join(', '))}. Judging the recording does not confirm the album edition.</small>`:''}</div>
+      ${alts?`<div style="margin-top:12px"><b>Alternative candidates</b><ul class="list">${alts}</ul></div>`:''}
+      <div id="qaCorrection" style="margin-top:10px"><p class="m" style="font-size:13px">If the proposal is incorrect and you know the right recording, enter it here (optional).</p><label class="small-label">Correct title <input id="qaTitle" maxlength="200"></label> <label class="small-label">Correct artist <input id="qaArtist" maxlength="200"></label></div>
+      ${label}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
+        <button class="btn" type="button" data-qa="correct">Correct (C)</button>
+        <button class="mini-btn" type="button" data-qa="incorrect">Incorrect (I)</button>
+        <button class="mini-btn" type="button" data-qa="unsure">Unsure (U)</button>
+        <button class="mini-btn" type="button" data-qa="next">Next (N)</button>
+      </div>
+      <p class="m" id="qaStatus" role="status" style="font-size:13px;margin-top:8px"></p>`;
+    bindQaFilter();
+    stage.querySelectorAll('[data-seek]').forEach(b=>b.onclick=()=>seekQa(Number(b.dataset.seek)));
+    stage.querySelectorAll('[data-alt]').forEach(b=>b.onclick=()=>{qaChoice=b.dataset.alt;$('qaStatus').textContent='Alternative chosen. Mark it Incorrect to save it.'});
+    stage.querySelectorAll('[data-qa]').forEach(b=>b.onclick=()=>judgeQa(b.dataset.qa));
+  }
+  function bindQaFilter(){const f=$('qaFilter');if(f){f.value=qaFilter;f.onchange=()=>{qaFilter=f.value;qaSkipped=[];loadQa()}}}
+  function seekQa(fraction){
+    const audio=$('qaAudio');if(!audio)return;
+    const go=()=>{audio.currentTime=(audio.duration||0)*fraction;audio.play().catch(()=>{})};
+    if(audio.readyState>=1)go();else audio.addEventListener('loadedmetadata',go,{once:true});
+  }
+  async function judgeQa(action){
+    if(action==='next'){return loadQaNext()}
+    if(!qaItem)return;
+    const body={path:qaItem.path,label:action};
+    if(action==='incorrect'){
+      if(qaChoice)body.corrected_recording_id=qaChoice;
+      body.corrected_title=($('qaTitle')?$('qaTitle').value:'').trim();body.corrected_artist=($('qaArtist')?$('qaArtist').value:'').trim();
+    }
+    try{await api('/api/qa/label',body);toast(`Saved: ${QA_LABEL[action]}.`);await loadQa()}catch(err){report(err)}
+  }
+  // Next skips this item for the current visit only; it stays unjudged and returns on the next visit.
+  async function loadQaNext(){
+    if(qaItem)qaSkipped.push(qaItem.path);
+    try{const item=await api(qaQuery());renderQaItem(item)}catch(err){report(err)}
+  }
+  document.addEventListener('keydown',e=>{
+    if(location.hash!=='#qa'||e.target.closest('input,textarea,select')||e.ctrlKey||e.metaKey||e.altKey)return;
+    const key={c:'correct',i:'incorrect',u:'unsure',n:'next'}[e.key.toLowerCase()];
+    if(key&&qaItem!==undefined){e.preventDefault();judgeQa(key)}
+  });
 
   // ── automation settings: every control is read from and saved to the API ──
   // ── identification setup: values are write-only; the page only ever shows presence and source ──

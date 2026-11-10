@@ -306,3 +306,22 @@ def test_review_table_labels_automatic_status_not_only_the_user_decision():
     label = page.split('function decisionLabel(m){')[1].split('\n  }')[0]
     assert "m.recording_status" in label and "m.decision" in label
     assert 'Auto-approved by MeloShelf' in page and 'In QA' in page and 'No identity found' in page
+
+
+def test_a_completed_scan_card_does_not_present_its_old_total_as_the_library_size():
+    # Real case: the card said "5,140 files indexed" while the library held 40 rows. A finished scan's totals
+    # describe that scan only; the current library size must come from the library count.
+    from pathlib import Path
+    page = (Path(__file__).parents[1] / 'src' / 'meloshelf' / 'presentation' / 'web' / 'index.html').read_text(encoding='utf-8')
+    assert "The library now holds" in page
+    assert "fact('Files in this scan'" in page
+    assert "fact('Discovered'" not in page
+
+
+def test_the_correction_fields_are_available_without_choosing_an_alternative():
+    # Real case: the correction fields stayed hidden until an alternative candidate was chosen, so a reviewer
+    # who knew the right title could not enter it for an incorrect proposal.
+    from pathlib import Path
+    page = (Path(__file__).parents[1] / 'src' / 'meloshelf' / 'presentation' / 'web' / 'index.html').read_text(encoding='utf-8')
+    assert 'id="qaCorrection" style="margin-top:10px;display:none"' not in page
+    assert 'id="qaTitle"' in page and 'id="qaArtist"' in page
