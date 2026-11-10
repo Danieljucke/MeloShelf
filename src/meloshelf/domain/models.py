@@ -6,6 +6,16 @@ _GENERIC_TITLE = re.compile(r"^(?:\d{1,12}|(?:track|audio|song|file|unknown|unti
 _UNKNOWN = {'', 'unknown', 'unknown artist', 'various', 'n/a', 'none', 'untitled', 'null'}
 
 
+def is_generic_title(title: str) -> bool:
+    """True when a title carries no identity (empty, numeric, 'Track 01', …)."""
+    title = (title or '').strip().replace('_', ' ')
+    return not title or bool(_GENERIC_TITLE.fullmatch(title))
+
+
+def is_unknown_name(name: str) -> bool:
+    return (name or '').strip().lower() in _UNKNOWN
+
+
 def classify_track(*, title: str, artist: str, album: str) -> str:
     """Classification of tag completeness, NOT an identity confidence score."""
     title = title.strip()

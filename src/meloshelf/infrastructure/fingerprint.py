@@ -1,5 +1,6 @@
 """Generate acoustic fingerprints from locally decoded audio. Never modifies a file."""
 import json
+import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -10,6 +11,10 @@ class FingerprintError(RuntimeError):
     pass
 
 
+class FingerprintUnavailable(FingerprintError):
+    """The fpcalc executable itself cannot be started."""
+
+
 @dataclass(frozen=True)
 class Fingerprint:
     value: str
@@ -17,10 +22,15 @@ class Fingerprint:
 
 
 class Fingerprinter:
-    def __init__(self, *, executable: str = 'fpcalc', runner: Callable = subprocess.run, timeout: int = 240):
+    def __init__(self, *, executable: str = 'fpcalc', runner: Callable = subprocess.run, timeout: int = 240,
+                 which: Callable = shutil.which):
         self.executable = executable
         self.runner = runner
         self.timeout = timeout
+        self._which = which
+
+    def available(self) -> bool:
+        return self._which(self.executable) is not None
 
     def compute(self, path: Path) -> Fingerprint:
         path = Path(path)
@@ -29,6 +39,8 @@ class Fingerprinter:
         try:
             result = self.runner([self.executable, '-json', str(path)], capture_output=True, text=True,
                                  timeout=self.timeout, check=False)
+        except (FileNotFoundError, PermissionError) as exc:
+            raise FingerprintUnavailable(f'fpcalc failed: {type(exc).__name__}: "{self.executable}" cannot be started') from exc
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise FingerprintError(f'fpcalc failed: {type(exc).__name__}') from exc
         if result.returncode != 0:
