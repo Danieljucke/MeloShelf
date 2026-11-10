@@ -29,6 +29,7 @@ PERMANENT_CODES = tuple(code for code, outcome in OUTCOMES.items()
 MAX_CONSECUTIVE_NETWORK_FAILURES = 5
 DISCOVERY_BATCH = 1000
 IDENTIFY_BATCH = 20
+COMMIT_INTERVAL = 1.0  # seconds
 
 
 class _Control:
@@ -266,8 +267,10 @@ class JobService:
     def _index_batch(self, job_id: str, paths: list[str], scanner: LibraryScanner, control: _Control) -> None:
         known = {path: (row['size'], row['mtime_ns']) for path, row in self.repo.get_many(paths).items()}
         tracks, updates, last = [], [], ''
+        started = self._clock()
         for text in paths:
-            if control.stop_requested():
+            # Commit at least once per interval so slow drives still show steady progress.
+            if control.stop_requested() or (updates and self._clock() - started >= COMMIT_INTERVAL):
                 break
             last = text
             path = Path(text)

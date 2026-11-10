@@ -450,3 +450,20 @@ def test_legacy_status_shape_is_preserved(tmp_path, database):
     status = service.status()
     assert status['running'] is False and status['kind'] == 'scan'
     assert status['completed'] == 6 and status['errors'] == 0 and status['message']
+
+
+def test_slow_files_do_not_delay_progress_until_a_full_batch(tmp_path, database):
+    """Progress must be committed on a time budget, not only when a large batch fills up."""
+    root = make_library(tmp_path, 6)
+    now = [1000.0]
+    seen = []
+
+    def slow(path, n):
+        now[0] += 2.0  # each file takes two seconds on the injected clock
+        if n == 3:
+            seen.append(job_of(service)['counters']['done'])
+
+    service = make_service(database, reader=CountingReader(slow), batch_size=200, clock=lambda: now[0])
+    run_scan(service, root)
+    assert seen == [2], 'the first slow files were committed before the batch of 200 filled up'
+    assert job_of(service)['counters']['done'] == 6

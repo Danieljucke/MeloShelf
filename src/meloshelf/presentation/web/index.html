@@ -97,7 +97,8 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
 .activity{display:grid;gap:12px;margin-bottom:21px}
 .job{background:var(--sf);border:1px solid var(--ln);border-radius:17px;padding:14px 18px;box-shadow:var(--shadow)}
 .job-head{display:flex;align-items:center;gap:13px}
-.job-head .op-content strong{font-size:14px}.job-head .op-content small{overflow-wrap:anywhere}
+.job-head{flex-wrap:wrap}.job-head .op-content{min-width:min(100%,220px)}.job-head .op-content strong{font-size:14px;overflow-wrap:anywhere}.job-head .op-content small{overflow-wrap:anywhere}.job-path{font-size:12px;color:var(--mu);overflow-wrap:anywhere}
+.top-left{min-width:0}.path-small{min-width:0;overflow-wrap:anywhere}.activity,.job{min-width:0}
 .job-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .state{font-size:10px;font-weight:800;letter-spacing:1.2px;padding:3px 10px;border-radius:99px;background:var(--sf2);color:var(--mu);white-space:nowrap}
 .state.run{background:var(--acs);color:var(--ac)}.state.good{background:var(--oks);color:var(--ok)}.state.warn{background:var(--rvs);color:var(--rv)}.state.bad{background:var(--uns);color:var(--un)}
@@ -368,7 +369,7 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
   const fact=(label,value)=>`<span class="fact">${label} <b>${value}</b></span>`;
   function jobCard(job){
     const [tone,label]=STATE[job.state]||['',job.state];const c=job.counters;const scan=job.kind==='scan';const running=RUNNING.includes(job.state);
-    const title=scan?`Scan · ${esc(job.root)}`:`Identification${job.offline?' · cached results only':''}`;
+    const title=scan?`Scanning folder “${esc(baseName(job.root)||job.root)}”`:`Identification${job.offline?' · cached results only':''}`;
     const facts=scan
       ?[fact('Discovered',num(c.total)),fact('Indexed',num(c.done)),fact('Unchanged',num(c.skipped)),fact('Waiting',num(c.pending)),fact('Failed',num(c.error))]
       :[fact('Queued',num(c.total)),fact('Recordings proposed',num(c.done)),fact('Unknown',num(c.unmatched)),fact('Waiting',num(c.pending)),fact('Failed',num(c.error))];
@@ -382,7 +383,7 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
     const problem=job.error?`<div class="problem"><b>${esc(job.error.label)}</b>${esc(job.error.hint)}${job.error.code==='internal_error'?`<br><small>${esc(job.message)}</small>`:''}</div>`:'';
     const errors=job.errors.length?`<ul class="errs">${job.errors.map(e=>`<li><span><b>${num(e.count)}</b> · ${esc(e.label)}<small>${esc(e.hint)}${e.retryable?'':' Not retried automatically.'}</small></span><button class="mini-btn" data-errors="${esc(e.code)}">Details</button></li>`).join('')}</ul>`:'';
     const folderErrors=job.folder_errors&&job.folder_errors.length?`<div class="problem soft"><b>${job.folder_errors.length} folder${job.folder_errors.length>1?'s':''} could not be opened</b>${esc(job.folder_errors[0])}</div>`:'';
-    return `<article class="job" data-id="${esc(job.id)}"><div class="job-head"><div class="pulse-icon" aria-hidden="true">${scan?'◌':'♫'}</div><div class="op-content"><strong>${title}</strong><small>${esc(job.message)}${job.percent!==null&&c.total?` · ${job.percent}%`:''}</small></div><span class="state ${tone}">${esc(label.toUpperCase())}</span><div class="job-actions">${buttons}</div></div>${running||job.state==='PAUSED'||job.state==='INTERRUPTED'?bar:''}${job.current_file?`<p class="now">Now: ${esc(job.current_file)}</p>`:''}<div class="facts">${facts.join('')}</div>${problem}${folderErrors}${errors}</article>`;
+    return `<article class="job" data-id="${esc(job.id)}"><div class="job-head"><div class="pulse-icon" aria-hidden="true">${scan?'◌':'♫'}</div><div class="op-content"><strong>${title}</strong>${scan?`<span class="job-path">${esc(job.root)}</span>`:''}<small>${esc(job.message)}${job.percent!==null&&c.total?` · ${job.percent}%`:''}</small></div><span class="state ${tone}">${esc(label.toUpperCase())}</span><div class="job-actions">${buttons}</div></div>${running||job.state==='PAUSED'||job.state==='INTERRUPTED'?bar:''}${job.current_file?`<p class="now">Now: ${esc(job.current_file)}</p>`:''}<div class="facts">${facts.join('')}</div>${problem}${folderErrors}${errors}</article>`;
   }
   function renderActivity(activity){
     lastActivity=activity;const lib=activity.library;
