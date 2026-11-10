@@ -187,3 +187,63 @@ def test_file_instance_reconciliation_scales_and_a_repeat_scan_reads_nothing(tmp
     assert again['new'] == 0 and again['unchanged'] == total
     assert len(opened) <= 500, 'only the deferred fingerprints are read; unchanged files are not re-read'
     assert first_seconds < (60 if total == 50_000 else 15)
+
+
+@pytest.mark.parametrize('total', [10_000, 50_000])
+def test_artwork_lookups_for_a_page_stay_fast_at_scale(tmp_path, total):
+    """Cover state for a page of albums, thumbnails for a page of songs, photo summaries for 300 artists, and the count of
+    names still to look up. Synthetic data; nothing is fetched and no image is read."""
+    import json as _json
+    from types import SimpleNamespace
+    from meloshelf.application import album_cover_api, enrichment_api
+    from meloshelf.application.album_covers import AlbumCoverService
+    from meloshelf.application.artist_photos import ArtistPhotoService
+    from meloshelf.domain.artist_identity import LinkDecision
+    from meloshelf.infrastructure.artwork import ArtworkCache
+    from meloshelf.infrastructure.match_store import MatchStore
+
+    db = build(tmp_path / f'art{total}.sqlite3', total)
+    store = MatchStore(db)
+    group = 'e4174758-d333-4a8e-a31f-dd0edd51518e'
+    details = [{'id': f'00000000-0000-4000-8000-{n:012d}', 'title': 'x', 'group_id': group} for n in range(3)]
+    with db.read() as connection:
+        sample = connection.execute('SELECT path, album, artist FROM tracks LIMIT ?', (total // 4,)).fetchall()
+    with db.write() as connection:        # approved recognition results for a quarter of the library, in one transaction
+        for row in sample:
+            connection.execute(
+                """INSERT INTO match_results(path,file_size,file_mtime_ns,status,data,created_at,decision,recording_status,
+                   selected_recording_id,selected_release_id) VALUES(?,?,?,?,?,?, 'pending', 'AUTO_APPROVED', '', '')""",
+                (row['path'], 1, 1, 'matched', _json.dumps({'candidates': [{'recording_id': 'r', 'release_details': [
+                    {**d, 'title': row['album']} for d in details]}]}), 1))
+    covers = AlbumCoverService(db, ArtworkCache(db, tmp_path / 'art', fetch=lambda url: ('missing', '', b'')), tmp_path / 'c')
+    photos = ArtistPhotoService(db, tmp_path / 'p', None)
+    server = SimpleNamespace(covers=covers, photos=photos, database=db)
+
+    with db.read() as connection:
+        albums = [{'title': r['album'], 'artist': r['artist']} for r in connection.execute(
+            'SELECT DISTINCT album, artist FROM tracks ORDER BY album LIMIT 60')]
+        tracks = [dict(r) for r in connection.execute('SELECT path, album, artist FROM tracks ORDER BY path LIMIT 50')]
+    started = time.perf_counter()
+    album_cover_api.annotate(server, albums)
+    record(total, 'cover_state_60_albums_seconds', time.perf_counter() - started)
+    started = time.perf_counter()
+    album_cover_api.annotate_tracks(server, tracks)
+    record(total, 'thumbnails_50_songs_seconds', time.perf_counter() - started)
+
+    ids = [f'00000000-0000-4000-9000-{n:012d}' for n in range(300)]
+    for n, mb in enumerate(ids):
+        ArtistLinks(db).record(f'Linked {n}', LinkDecision('linked', mb_id=mb, name=f'Linked {n}', reason='fixture'),
+                               looked_up_at=1.0)
+    started = time.perf_counter()
+    photos.summaries(ids)
+    record(total, 'photo_summaries_300_seconds', time.perf_counter() - started)
+
+    started = time.perf_counter()
+    left = enrichment_api.remaining(SimpleNamespace(database=db))
+    record(total, 'remaining_names_seconds', time.perf_counter() - started)
+    assert left > 0
+    limits = {10_000: 2.0, 50_000: 6.0}[total]
+    assert RESULTS[total]['cover_state_60_albums_seconds'] < limits
+    assert RESULTS[total]['thumbnails_50_songs_seconds'] < limits
+    assert RESULTS[total]['photo_summaries_300_seconds'] < 1.0
+    assert RESULTS[total]['remaining_names_seconds'] < limits * 2
