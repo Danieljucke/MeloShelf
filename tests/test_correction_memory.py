@@ -104,9 +104,12 @@ def test_migration_seven_adds_the_correction_log_to_a_schema_six_library(tmp_pat
     db = Database(tmp_path / 'old.sqlite3')
     db.initialize()
     with db.write() as c:
+        # A schema-6 library has none of the tables added by later migrations.
+        c.execute('DROP TABLE fallback_results')
         c.execute('DROP TABLE correction_events')
         c.execute('PRAGMA user_version=6')
     db.initialize()
+    from meloshelf.infrastructure.database import SCHEMA_VERSION
     with db.read() as c:
-        assert c.execute('PRAGMA user_version').fetchone()[0] == 7
+        assert c.execute('PRAGMA user_version').fetchone()[0] == SCHEMA_VERSION
         assert c.execute("SELECT name FROM sqlite_master WHERE name='correction_events'").fetchone() is not None

@@ -121,6 +121,7 @@ def test_migration_six_adds_the_decision_table_to_an_existing_schema_five_librar
     db.initialize()
     with db.write() as c:
         # A schema-5 library has none of the tables added by later migrations.
+        c.execute('DROP TABLE fallback_results')
         c.execute('DROP TABLE correction_events')
         c.execute('DROP TABLE metadata_decisions')
         c.execute('PRAGMA user_version=5')
