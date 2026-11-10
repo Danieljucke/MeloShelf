@@ -109,12 +109,29 @@ def replace_block(page: str, start: str, end: str, body: str, anchor: str, befor
     return page.replace(anchor, block + anchor if before else anchor + block, 1)
 
 
+LANGUAGES = ['en', 'fr', 'es', 'pt', 'ja', 'zh-Hans', 'ko', 'hi']
+
+
+def build_i18n(directory: Path) -> str:
+    """One JSON script element holding every language catalog. '</' is escaped so no string can close the element."""
+    import json
+    catalogs = {}
+    for code in LANGUAGES:
+        data = json.loads((directory / f'{code}.json').read_text(encoding='utf-8'))
+        if not isinstance(data, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in data.items()):
+            raise SystemExit(f'{code}.json must map text keys to text values')
+        catalogs[code] = data
+    text = json.dumps(catalogs, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
+    return f'<script type="application/json" id="i18n-data">{text}</script>'
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument('--lucide', required=True, type=Path)
     parser.add_argument('--soundwave', required=True, type=Path)
     parser.add_argument('--html', required=True, type=Path)
     parser.add_argument('--brand-dir', required=True, type=Path)
+    parser.add_argument('--i18n-dir', type=Path, help='folder holding en.json, fr.json, ... for the eight languages')
     args = parser.parse_args(argv)
     sprite = build_sprite(args.lucide, args.soundwave)
     page = args.html.read_text(encoding='utf-8')
@@ -122,6 +139,9 @@ def main(argv=None) -> int:
     svg_text = args.soundwave.read_text(encoding='utf-8')
     favicon = f'<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,{quote(svg_text, safe="")}">'
     page = replace_block(page, '<!-- favicon:start -->', '<!-- favicon:end -->', favicon, '</head>', before=True)
+    if args.i18n_dir is not None:
+        page = replace_block(page, '<!-- i18n:start -->', '<!-- i18n:end -->', build_i18n(args.i18n_dir),
+                             '<script id="meloshelf-app">', before=True)
     args.html.write_text(page, encoding='utf-8')
     args.brand_dir.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(args.soundwave, args.brand_dir / 'MeloShelf-Soundwave.svg')

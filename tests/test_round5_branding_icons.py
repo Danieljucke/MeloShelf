@@ -62,7 +62,7 @@ def test_the_favicon_is_the_soundwave_icon_as_a_local_data_uri():
 
 
 def test_every_navigation_link_has_a_decorative_icon_and_a_text_label():
-    nav = re.search(r'<nav aria-label="Main">(.*?)</nav>', PAGE, re.S).group(1)
+    nav = re.search(r'<nav id="mainNav" aria-label="Main">(.*?)</nav>', PAGE, re.S).group(1)
     links = re.findall(r'<a href="#([a-z]+)"[^>]*>(.*?)</a>', nav, re.S)
     assert len(links) == 10
     for name, inner in links:
@@ -71,7 +71,7 @@ def test_every_navigation_link_has_a_decorative_icon_and_a_text_label():
 
 
 def test_the_icon_buttons_have_accessible_names():
-    for button_id in ('th', 'scanLaunch'):
+    for button_id in ('themeBtn', 'langBtn', 'navToggle', 'scanLaunch'):
         match = re.search(rf'<button[^>]*id="{button_id}"[^>]*>(.*?)</button>', PAGE, re.S)
         assert match, button_id
         assert re.search(r'[A-Za-z]{3,}', re.sub(r'<svg.*?</svg>', '', match.group(1), flags=re.S) + match.group(0)[:200])

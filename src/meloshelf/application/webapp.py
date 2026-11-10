@@ -292,6 +292,9 @@ class ApiHandler(BaseHTTPRequestHandler):
         if route=='/api/artist-suggestions':
             from meloshelf.application import suggestion_api
             return handler_json(self,200,suggestion_api.list_open(server.database))
+        if route=='/api/ui-preferences':
+            from meloshelf.application import ui_preferences
+            return handler_json(self,*ui_preferences.get_preferences(server))
         if route=='/api/artist-enrichment/settings':
             from meloshelf.application import enrichment_api
             return handler_json(self,*enrichment_api.get_settings(server))
@@ -453,6 +456,9 @@ class ApiHandler(BaseHTTPRequestHandler):
         if path=='/api/artist-suggestions/decide':
             from meloshelf.application import suggestion_api
             return handler_json(self,*suggestion_api.decide(self.server.database,payload))
+        if path=='/api/ui-preferences':
+            from meloshelf.application import ui_preferences
+            return handler_json(self,*ui_preferences.set_preferences(self.server,payload))
         if path=='/api/artist-enrichment/settings':
             from meloshelf.application import enrichment_api
             return handler_json(self,*enrichment_api.set_settings(self.server,payload))
