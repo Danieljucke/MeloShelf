@@ -34,8 +34,8 @@ class LibraryRepository:
 
     def save_many(self, tracks: Iterable[Track], *, connection=None) -> None:
         """Upsert tracks; pass ``connection`` to make it part of a larger transaction."""
-        rows = [(t.path, t.size, t.extension, t.mtime_ns, t.title, t.artist, t.album, t.year, t.status)
-                for t in tracks]
+        rows = [(t.path, t.size, t.extension, t.mtime_ns, t.title, t.artist, t.album, t.year, t.status,
+                 t.track_no, t.track_total, t.disc_no, t.disc_total, int(t.numbers_indexed)) for t in tracks]
         if connection is not None:
             return self._save(connection, rows)
         with self.database.write() as own:
@@ -44,12 +44,15 @@ class LibraryRepository:
     @staticmethod
     def _save(connection, rows) -> None:
         connection.executemany('''
-          INSERT INTO tracks(path,size,extension,mtime_ns,title,artist,album,year,status)
-          VALUES (?,?,?,?,?,?,?,?,?)
+          INSERT INTO tracks(path,size,extension,mtime_ns,title,artist,album,year,status,
+                             track_no,track_total,disc_no,disc_total,numbers_indexed)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
           ON CONFLICT(path) DO UPDATE SET
              size=excluded.size, extension=excluded.extension, mtime_ns=excluded.mtime_ns,
              title=excluded.title, artist=excluded.artist, album=excluded.album,
-             year=excluded.year, status=excluded.status
+             year=excluded.year, status=excluded.status, track_no=excluded.track_no,
+             track_total=excluded.track_total, disc_no=excluded.disc_no, disc_total=excluded.disc_total,
+             numbers_indexed=excluded.numbers_indexed
         ''', rows)
 
     def counts(self) -> dict[str,int]:
@@ -61,8 +64,14 @@ class LibraryRepository:
         return result
 
     @classmethod
-    def _track_filter(cls, query: str, status: str) -> tuple[str, list]:
+    def _track_filter(cls, query: str, status: str, album: str = '', artist: str = '') -> tuple[str, list]:
         clauses, values = [], []
+        if album:
+            clauses.append('t.album=?')
+            values.append(album)
+        if artist:
+            clauses.append('t.artist=?')
+            values.append(artist)
         if query:
             clauses.append("(t.title LIKE ? ESCAPE '\\' OR t.artist LIKE ? ESCAPE '\\' OR t.path LIKE ? ESCAPE '\\')")
             values += [cls._like(query)] * 3
@@ -71,24 +80,28 @@ class LibraryRepository:
             values.append(status)
         return (' WHERE ' + ' AND '.join(clauses) if clauses else ''), values
 
-    def list_tracks(self, *, limit:int=60, offset:int=0, query:str='', status:str='') -> list[dict]:
-        """One page of tracks, each with its identification state for the current file version."""
+    def list_tracks(self, *, limit:int=60, offset:int=0, query:str='', status:str='', album:str='', artist:str='') -> list[dict]:
+        """One page of tracks, each with its identification state for the current file version. Within one album the
+        order is disc, then track number (files without numbers last, by path); otherwise by path."""
         limit = min(300, max(1, limit))
-        where, values = self._track_filter(query, status)
+        where, values = self._track_filter(query, status, album, artist)
+        order = ('(t.track_no IS NULL AND t.disc_no IS NULL), COALESCE(t.disc_no,0), COALESCE(t.track_no,0), t.path'
+                 if album else 't.path')
         with self.database.read() as connection:
             rows = connection.execute(f'''SELECT t.*, m.status AS match_status, m.decision AS decision
-              FROM tracks t {self._CURRENT_MATCH}{where} ORDER BY t.path LIMIT ? OFFSET ?''', (*values, limit, offset))
+              FROM tracks t {self._CURRENT_MATCH}{where} ORDER BY {order} LIMIT ? OFFSET ?''', (*values, limit, offset))
             tracks = []
             for row in rows:
                 track = dict(row)
+                track.pop('numbers_indexed', None)
                 match = track.pop('match_status')
                 track['identification'] = {'review': 'proposal', 'unmatched': 'unknown'}.get(match, 'awaiting')
                 track['decision'] = track['decision'] or ''
                 tracks.append(track)
             return tracks
 
-    def count_tracks(self, *, query:str='', status:str='') -> int:
-        where, values = self._track_filter(query, status)
+    def count_tracks(self, *, query:str='', status:str='', album:str='', artist:str='') -> int:
+        where, values = self._track_filter(query, status, album, artist)
         with self.database.read() as connection:
             return connection.execute(f'SELECT COUNT(*) FROM tracks t{where}', values).fetchone()[0]
 

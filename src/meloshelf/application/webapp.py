@@ -349,9 +349,10 @@ class ApiHandler(BaseHTTPRequestHandler):
             if status and status not in TRACK_STATUSES:raise BadRequest('Invalid status')
             search=_text(q,'q')
             from meloshelf.application import album_cover_api
-            tracks=album_cover_api.annotate_tracks(server,server.repo.list_tracks(limit=limit,offset=offset,query=search,status=status))
+            album,artist=_text(q,'album'),_text(q,'artist')
+            tracks=album_cover_api.annotate_tracks(server,server.repo.list_tracks(limit=limit,offset=offset,query=search,status=status,album=album,artist=artist))
             return handler_json(self,200,{'tracks':tracks,
-                                          'total':server.repo.count_tracks(query=search,status=status),'offset':offset,'limit':limit})
+                                          'total':server.repo.count_tracks(query=search,status=status,album=album,artist=artist),'offset':offset,'limit':limit})
         if route=='/api/artists':
             limit,offset=_paging(q)
             artists,total=server.repo.artists(limit=limit,offset=offset,query=_text(q,'q'))

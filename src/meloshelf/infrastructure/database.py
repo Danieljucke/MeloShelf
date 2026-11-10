@@ -399,6 +399,18 @@ def _create_human_label_batches(connection: sqlite3.Connection) -> None:
         )""")
 
 
+def _add_track_numbers(connection: sqlite3.Connection) -> None:
+    # Track and disc positions read from the tags. numbers_indexed says the file's tags were read for them, so a file
+    # with no numbers is not read again and files indexed before this migration are backfilled a few at a time.
+    # Idempotent: a column that is already there is left alone.
+    have = {row[1] for row in connection.execute('PRAGMA table_info(tracks)')}
+    for name in ('track_no', 'track_total', 'disc_no', 'disc_total'):
+        if name not in have:
+            connection.execute(f'ALTER TABLE tracks ADD COLUMN {name} INTEGER')
+    if 'numbers_indexed' not in have:
+        connection.execute('ALTER TABLE tracks ADD COLUMN numbers_indexed INTEGER NOT NULL DEFAULT 0')
+
+
 def _create_human_version_labels(connection: sqlite3.Connection) -> None:
     # A person's judgement of whether the proposed recording is the same VERSION as the file (live, remix,
     # remaster...). Separate from the recording label and from every automatic decision; used only to measure
@@ -429,7 +441,7 @@ MIGRATIONS = (_create_tables, _create_job_tables, _add_decision_state, _create_a
               _create_artist_enrichment, _create_artist_link_decisions, _scope_artist_link_decisions,
               _scope_artist_link_decisions_to_recordings, _create_file_instances, _create_artwork_tables,
               _create_human_label_history, _create_human_label_batches,
-              _create_human_version_labels)
+              _create_human_version_labels, _add_track_numbers)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 

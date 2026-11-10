@@ -39,3 +39,8 @@ class Track:
     album: str
     year: str
     status: str
+    track_no: int | None = None
+    track_total: int | None = None
+    disc_no: int | None = None
+    disc_total: int | None = None
+    numbers_indexed: bool = False     # True once this file's tags have been read for track and disc numbers

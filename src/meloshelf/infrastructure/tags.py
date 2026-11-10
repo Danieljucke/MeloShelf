@@ -9,7 +9,7 @@ def read_tags(path: Path) -> dict[str, str]:
         if audio is None or not getattr(audio, 'tags', None):
             return {}
         result = {}
-        for tag in ('title', 'artist', 'album', 'date'):
+        for tag in ('title', 'artist', 'album', 'date', 'tracknumber', 'discnumber'):
             values = audio.tags.get(tag, [])
             if values:
                 result[tag] = str(values[0]).strip()

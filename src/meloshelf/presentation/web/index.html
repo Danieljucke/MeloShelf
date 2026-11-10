@@ -763,6 +763,13 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
   }
   const TAGS={tagged:['ok','Tagged · unverified'],review:['rv','Incomplete tags'],unidentified:['un','No usable tags']};
   const IDENT={proposal:['ok','Recording proposed'],unknown:['un','Unknown recording'],awaiting:['rv','Not analysed yet']};
+  // "Disc 2 · 3/12" from the numbers read out of the file tags; empty when the tags have none.
+  function positionLabel(t){
+    if(!t.track_no&&!t.disc_no)return '';
+    const disc=t.disc_no&&(t.disc_total||t.disc_no>1)?`Disc ${t.disc_no}${t.disc_total?'/'+t.disc_total:''}`:'';
+    const track=t.track_no?`${t.track_no}${t.track_total?'/'+t.track_total:''}`:'';
+    return [disc,track&&`Track ${track}`].filter(Boolean).join(' · ');
+  }
   async function loadSongs(){
     const v=view.songs;
     try{
@@ -773,7 +780,7 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
         const art=t.art;
         const artLabel=!art?'':art.source==='embedded'?'Picture from the file tags (not a verified release)':art.provenance==='user'?'Cover chosen by you':art.verified?'Album cover from the verified release':'Album cover';
         const thumb=art&&live?`<span class="thumb" title="${esc(artLabel)}"><img src="${esc(art.url)}" alt="" loading="lazy" decoding="async" width="36" height="36"></span>`:'<span class="thumb"></span>';
-        return `<tr><td title="${esc(t.path)}"><span class="song-cell">${thumb}${esc(t.title||baseName(t.path))}</span></td><td>${esc(t.artist||'—')}</td><td>${esc(t.album||'—')}</td><td class="n">${esc(String(t.year||'').slice(0,4))}</td><td><span class="tag ${tag[0]}">${tag[1]}</span></td><td><span class="tag ${ident[0]}">${ident[1]}${decided}</span></td></tr>`;
+        return `<tr><td title="${esc(t.path)}"><span class="song-cell">${thumb}${esc(t.title||baseName(t.path))}${positionLabel(t)?` <small class="m">${esc(positionLabel(t))}</small>`:''}</span></td><td>${esc(t.artist||'—')}</td><td>${esc(t.album||'—')}</td><td class="n">${esc(String(t.year||'').slice(0,4))}</td><td><span class="tag ${tag[0]}">${tag[1]}</span></td><td><span class="tag ${ident[0]}">${ident[1]}${decided}</span></td></tr>`;
       }).join('')||`<tr><td colspan="6" class="m">${v.q||v.status?'No song matches this search or filter.':'No songs yet. Scan a folder to index your files.'}</td></tr>`;
       $('cS').textContent=`${num(data.total)} song${data.total===1?'':'s'}`;pager('songs',data.total,data.tracks.length);
     }catch(err){report(err)}

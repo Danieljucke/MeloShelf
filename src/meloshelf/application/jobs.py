@@ -30,6 +30,7 @@ MAX_CONSECUTIVE_NETWORK_FAILURES = 5
 DISCOVERY_BATCH = 1000
 IDENTIFY_BATCH = 20
 COMMIT_INTERVAL = 1.0  # seconds
+NUMBERS_PER_SCAN = 2000  # unchanged files indexed before track numbers existed, read per scan run (bounded backfill)
 
 
 class _Control:
@@ -249,11 +250,12 @@ class JobService:
                 return None
             self.store.update(job_id, discovery_done=1)
         self.store.update(job_id, stage='INDEXING', message='Reading tags…')
+        backfill = [NUMBERS_PER_SCAN]
         while not stop():
             paths = self.store.pending_items(job_id, self.batch_size)
             if not paths:
                 break
-            self._index_batch(job_id, paths, scanner, control)
+            self._index_batch(job_id, paths, scanner, control, backfill)
         if stop():
             return None
         removed = [p for p in self.repo.paths_not_in_job(job['root'], job_id) if not os.path.exists(p)]
@@ -278,8 +280,12 @@ class JobService:
         if batch:
             self.store.add_items(job_id, batch)
 
-    def _index_batch(self, job_id: str, paths: list[str], scanner: LibraryScanner, control: _Control) -> None:
-        known = {path: (row['size'], row['mtime_ns']) for path, row in self.repo.get_many(paths).items()}
+    def _index_batch(self, job_id: str, paths: list[str], scanner: LibraryScanner, control: _Control,
+                     backfill: list[int] | None = None) -> None:
+        """``backfill`` is the number of unchanged, not-yet-number-indexed files this run may still read (one shared
+        counter for the whole run); without it unchanged files are never read again."""
+        known = {path: (row['size'], row['mtime_ns'], bool(row['numbers_indexed']))
+                 for path, row in self.repo.get_many(paths).items()}
         tracks, updates, last = [], [], ''
         started = self._clock()
         for text in paths:
@@ -290,9 +296,12 @@ class JobService:
             path = Path(text)
             try:
                 info = path.stat()
-                if known.get(text) == (info.st_size, info.st_mtime_ns):
-                    updates.append((text, 'skipped', '', ''))
-                    continue
+                before = known.get(text)
+                if before is not None and before[:2] == (info.st_size, info.st_mtime_ns):
+                    if before[2] or not backfill or backfill[0] <= 0:
+                        updates.append((text, 'skipped', '', ''))
+                        continue
+                    backfill[0] -= 1        # unchanged, but its track and disc numbers were never read
                 track = scanner.read_track(path, info)
                 after = path.stat()
                 if (after.st_size, after.st_mtime_ns) != (info.st_size, info.st_mtime_ns):
