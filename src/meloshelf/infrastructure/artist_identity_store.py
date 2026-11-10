@@ -3,6 +3,8 @@
 One row per normalised credit. A new lookup replaces the provider row; it never touches a user decision, which
 lives in the correction log and takes precedence when identities are grouped.
 """
+import json
+
 from meloshelf.domain.artists import canonical_key
 
 
@@ -36,18 +38,22 @@ class ArtistLinks:
             status = 'conflict'
             mb_id, mb_name = stored_id, row['mb_name']
             reason = f'a later lookup answered {new_answer}; the stored link is kept until a person decides'
-        db.execute('''INSERT INTO artist_links(credit_key,credit,mb_artist_id,mb_name,status,provenance,reason,looked_up_at)
-                      VALUES(?,?,?,?,?,?,?,?)
+        db.execute('''INSERT INTO artist_links(credit_key,credit,mb_artist_id,mb_name,status,provenance,reason,looked_up_at,candidates)
+                      VALUES(?,?,?,?,?,?,?,?,?)
                       ON CONFLICT(credit_key) DO UPDATE SET credit=excluded.credit, mb_artist_id=excluded.mb_artist_id,
                         mb_name=excluded.mb_name, status=excluded.status, provenance=excluded.provenance,
-                        reason=excluded.reason, looked_up_at=excluded.looked_up_at''',
+                        reason=excluded.reason, looked_up_at=excluded.looked_up_at, candidates=excluded.candidates''',
                    (key, ' '.join(credit.split()), mb_id, mb_name, status,
-                    decision.provenance, reason, looked_up_at))
+                    decision.provenance, reason, looked_up_at, json.dumps(list(decision.candidates))))
 
     def get(self, credit: str) -> dict | None:
         with self.database.read() as db:
             row = db.execute('SELECT * FROM artist_links WHERE credit_key=?', (canonical_key(credit),)).fetchone()
-        return dict(row) if row else None
+        if row is None:
+            return None
+        stored = dict(row)
+        stored['candidates'] = json.loads(stored.get('candidates') or '[]')
+        return stored
 
     def all(self) -> dict:
         """Every stored link, keyed by normalised credit."""

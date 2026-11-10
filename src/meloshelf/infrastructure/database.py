@@ -244,6 +244,22 @@ def _widen_artist_link_statuses(connection: sqlite3.Connection) -> None:
     connection.execute('DROP TABLE artist_links_before_11')
 
 
+def _create_artist_link_decisions(connection: sqlite3.Connection) -> None:
+    # Candidates the provider returned, kept with the provider row as evidence. Human decisions are a separate,
+    # append-only log: a person's accept, reject, review or undo never edits provider evidence.
+    connection.execute("ALTER TABLE artist_links ADD COLUMN candidates TEXT NOT NULL DEFAULT '[]'")
+    connection.execute("""
+        CREATE TABLE artist_link_decisions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            credit_key TEXT NOT NULL,
+            action TEXT NOT NULL CHECK (action IN ('accept','reject','review','undo')),
+            mb_artist_id TEXT,
+            ref INTEGER,
+            fingerprint TEXT NOT NULL DEFAULT '',
+            at REAL NOT NULL
+        )""")
+
+
 def _create_artist_enrichment(connection: sqlite3.Connection) -> None:
     # Durable enrichment jobs. Each planned name is an item, so progress and resumption are exact.
     connection.execute("""
@@ -271,7 +287,7 @@ def _create_artist_enrichment(connection: sqlite3.Connection) -> None:
 MIGRATIONS = (_create_tables, _create_job_tables, _add_decision_state, _create_artwork, _create_human_labels,
               _create_metadata_decisions, _create_correction_events, _create_fallback_results,
               _create_artist_corrections, _create_artist_links_and_names, _widen_artist_link_statuses,
-              _create_artist_enrichment)
+              _create_artist_enrichment, _create_artist_link_decisions)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 

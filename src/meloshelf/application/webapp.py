@@ -258,6 +258,9 @@ class ApiHandler(BaseHTTPRequestHandler):
             memory=CorrectionMemory(server.database)
             memory.reconcile(groups)  # a confirmed correction whose proposal changed is recorded as a conflict
             return handler_json(self,200,{'groups':memory.annotate(groups)})
+        if route=='/api/artist-suggestions':
+            from meloshelf.application import suggestion_api
+            return handler_json(self,200,suggestion_api.list_open(server.database))
         if route=='/api/artist-enrichment/status':
             from meloshelf.application import enrichment_api
             return handler_json(self,*enrichment_api.status(server,_text(q,'id')))
@@ -369,6 +372,9 @@ class ApiHandler(BaseHTTPRequestHandler):
             target=payload.get('target')
             if target not in ('acoustid','musicbrainz','fpcalc'):return handler_json(self,400,{'error':'target must be acoustid, musicbrainz or fpcalc'})
             return handler_json(self,200,self.server.connection_tester(target,self.server.config))
+        if path=='/api/artist-suggestions/decide':
+            from meloshelf.application import suggestion_api
+            return handler_json(self,*suggestion_api.decide(self.server.database,payload))
         if path=='/api/artist-enrichment/start':
             from meloshelf.application import enrichment_api
             return handler_json(self,*enrichment_api.start(self.server,payload))

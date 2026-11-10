@@ -9,7 +9,7 @@ normalised name and the score is at least SUGGEST_SCORE. Then:
 
 Similar names never link, and distinct IDs are never merged because their names are alike.
 """
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from meloshelf.domain.artists import canonical_key
 
@@ -36,9 +36,20 @@ class LinkDecision:
     provenance: str = PROVENANCE
     reason: str = ''
     matched: tuple = field(default=())
+    candidates: tuple = field(default=())   # every candidate the provider returned, as plain dicts
+
+
+def describe(candidates) -> tuple:
+    return tuple({'mb_artist_id': c.mb_id, 'name': c.name, 'score': c.score, 'aliases': list(c.aliases),
+                  'disambiguation': c.disambiguation} for c in candidates)
 
 
 def decide_link(credit: str, candidates) -> LinkDecision:
+    candidates = list(candidates)
+    return replace(_decide(credit, candidates), candidates=describe(candidates))
+
+
+def _decide(credit: str, candidates) -> LinkDecision:
     key = canonical_key(credit)
     if not key:
         return LinkDecision(NO_MATCH, reason='the credit is empty')
@@ -63,3 +74,27 @@ def decide_link(credit: str, candidates) -> LinkDecision:
     chosen = best or max(alias, key=lambda c: c.score)
     how = 'name matches at a score below the automatic threshold' if best is not None else 'alias matches'
     return LinkDecision(SUGGESTED, mb_id=chosen.mb_id, name=chosen.name, reason=how)
+
+
+ACCEPTED, REJECTED = 'accepted', 'rejected'
+HUMAN_ACTIONS = ('accept', 'reject', 'review')
+
+
+def active_decisions(decisions) -> list[dict]:
+    """Decisions that still stand: undo removes the decision it names, and an undo can never be undone."""
+    undone = {d['ref'] for d in decisions if d['action'] == 'undo'}
+    return [d for d in sorted(decisions, key=lambda d: d['id'])
+            if d['action'] in HUMAN_ACTIONS and d['id'] not in undone]
+
+
+def effective_link(row, decisions) -> tuple:
+    """The link that applies to a credit: the latest standing human decision if any, otherwise the provider's
+    strong link, otherwise nothing. Returns (state, mb_artist_id) with state one of accepted, rejected, linked or None.
+    A rejected provider link is reported as rejected, so grouping never uses it."""
+    standing = [d for d in active_decisions(decisions) if d['action'] in ('accept', 'reject')]
+    if standing:
+        last = standing[-1]
+        return (ACCEPTED if last['action'] == 'accept' else REJECTED), last['mb_artist_id']
+    if row and row.get('status') == 'linked' and row.get('mb_artist_id'):
+        return 'linked', row['mb_artist_id']
+    return None, None

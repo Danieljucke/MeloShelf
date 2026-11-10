@@ -6,6 +6,17 @@ from meloshelf.domain.models import Track
 from meloshelf.infrastructure.database import Database, as_database
 
 
+def _candidate_name(link, mb_id):
+    """The provider's name for this artist ID, from the stored candidates; the stored name if none matches."""
+    import json
+    if not link:
+        return ''
+    for candidate in json.loads(link.get('candidates') or '[]'):
+        if candidate.get('mb_artist_id') == mb_id:
+            return candidate.get('name') or link.get('mb_name') or ''
+    return link.get('mb_name') or ''
+
+
 class LibraryRepository:
     """Stateless facade: holds no connection, so one instance is safe across threads."""
 
@@ -132,20 +143,26 @@ class LibraryRepository:
         separated=state.separated if state else set()
         claims=defaultdict(set)   # artist ID -> credit keys that hold it
         resolved={}
+        from meloshelf.domain.artist_identity import effective_link
+        from meloshelf.infrastructure.artist_suggestions import SuggestionDecisions
+        decisions=SuggestionDecisions(self.database).by_key()
         def identity(name):
-            # A strong provider link groups by MusicBrainz ID. Anything else groups by normalised spelling only.
-            # A human keep-separate decision always wins: a credit kept apart from a holder of the same ID stays apart.
+            # Groups by artist ID only where the effective link (a person's accept, else a strong provider link) says so.
+            # Anything else groups by normalised spelling. A human keep-separate decision always wins.
             key=canonical_key(name)
             if key in resolved:
                 return resolved[key]
             link=links.get(key)
-            if link and link['status']=='linked' and link['mb_artist_id']:
-                mb_id=link['mb_artist_id']
+            state_,mb_id=effective_link(link,decisions.get(key,[]))
+            if state_ in ('linked','accepted') and mb_id:
                 if any(frozenset({key,holder}) in separated for holder in claims[mb_id]):
                     result=('key:'+key,None)
                 else:
                     claims[mb_id].add(key)
-                    result=('mb:'+mb_id,link)
+                    shown=dict(link,status=state_,mb_artist_id=mb_id,mb_name=_candidate_name(link,mb_id))
+                    result=('mb:'+mb_id,shown)
+            elif state_=='rejected' and link:
+                result=('key:'+key,dict(link,status='rejected',mb_artist_id=None))
             else:
                 result=('key:'+key,link)
             resolved[key]=result
@@ -175,7 +192,7 @@ class LibraryRepository:
         display_of={}
         for key in keys:
             link=link_of.get(key)
-            if link and link['status']=='linked' and link['mb_name']:
+            if link and link['status'] in ('linked','accepted') and link['mb_name']:
                 display_of[key]=link['mb_name']
             elif displays[key]:
                 display_of[key]=max(displays[key].items(),key=lambda item:(item[1],item[0]))[0]
@@ -183,7 +200,7 @@ class LibraryRepository:
                 display_of[key]=key.split(':',1)[1]
         def info(k):
             link=link_of.get(k)
-            linked=bool(link and link['status']=='linked' and link['mb_artist_id'])
+            linked=bool(link and link['status'] in ('linked','accepted') and link['mb_artist_id'])
             return dict(mb_artist_id=link['mb_artist_id'] if linked else None,
                         link_status=link['status'] if link else None)
         records=[dict(name=display_of[k],tracks=tracks[k],albums=len(albums[k]),featured_tracks=featured[k],
