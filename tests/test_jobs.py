@@ -467,3 +467,12 @@ def test_slow_files_do_not_delay_progress_until_a_full_batch(tmp_path, database)
     run_scan(service, root)
     assert seen == [2], 'the first slow files were committed before the batch of 200 filled up'
     assert job_of(service)['counters']['done'] == 6
+
+
+def test_cancelling_a_failed_job_clears_its_error(tmp_path, database):
+    service, _ = scanned(tmp_path, database, preflight=lambda offline: 'fpcalc_unavailable')
+    job_id = run_identify(service)
+    assert job_of(service, 'identify')['error']['code'] == 'fpcalc_unavailable'
+    assert service.cancel(job_id) == {'ok': True}
+    job = job_of(service, 'identify')
+    assert job['state'] == 'CANCELLED' and job['error'] is None

@@ -239,3 +239,11 @@ def test_matches_are_paged_and_counted(tmp_path):
             store.put_result(f'/m/{n}.mp3', 1, 1, 'review', {'candidates': [], 'reason': 'r'})
         body = get(base, '/api/matches?limit=2&offset=4')
         assert body['total'] == 5 and len(body['matches']) == 1
+
+
+def test_scan_dialog_puts_keyboard_focus_in_the_folder_field():
+    """showModal() focuses the element marked autofocus; without it the close button gets the keys."""
+    import re
+    page = PACKAGED_PAGE.read_text(encoding='utf-8')
+    field = re.search(r'<input[^>]*id="folderPath"[^>]*>', page).group(0)
+    assert 'autofocus' in field

@@ -90,7 +90,7 @@ class JobStore:
         with self.database.write() as db:
             db.execute("UPDATE job_items SET state='cancelled' WHERE job_id=? AND state='pending'", (job_id,))
             extra = {} if active_seconds is None else {'active_seconds': active_seconds}
-            self.update(job_id, connection=db, state='cancelled', stage='', current_path='',
+            self.update(job_id, connection=db, state='cancelled', stage='', current_path='', error_code='',
                         message='Cancelled. Files already processed were kept.', **extra)
 
     # ── items ────────────────────────────────────────────────────────────────

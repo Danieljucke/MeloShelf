@@ -134,6 +134,7 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
 .detail-list{list-style:none;margin:14px 0 0;padding:0;max-height:46vh;overflow:auto;display:grid;gap:9px;font-size:13px}
 .detail-list li{border-top:1px solid var(--ln);padding-top:9px;overflow-wrap:anywhere}.detail-list small{display:block;color:var(--mu);font-size:12px}
 .demo-flag{background:var(--rvs)!important;color:var(--rv)!important}
+@media(max-width:860px){body{grid-template-columns:minmax(0,1fr)}main{min-width:0}}
 @media(max-width:700px){.cmp{grid-template-columns:1fr}.job-head{flex-wrap:wrap}.job-actions{width:100%;justify-content:flex-start}}
 @media(prefers-reduced-motion:reduce){.progress.wait i{animation:none;width:100%;opacity:.4}}
 </style>
@@ -205,7 +206,7 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
 <div class="card"><h3>Backups</h3><ul class="list"><li><span>Originals kept for</span><span class="tag rv">Not enabled</span></li><li><span>Raw audio sent online</span><span>Only acoustic fingerprints sent for matching</span></li><li><span>Open transactions</span><span class="tag rv">Not enabled</span></li></ul></div></div></section>
 </main>
 
-<dialog id="scanDialog" aria-labelledby="scanDialogTitle"><form method="dialog" id="scanForm" class="modal-inner"><div class="modal-head"><span class="eyebrow">ADD TO YOUR SHELF</span><button type="button" class="close-x" data-close aria-label="Close">×</button></div><h2 id="scanDialogTitle">Where does your music live?</h2><p class="m" style="margin-top:10px">Enter the full path of a folder on this computer. MeloShelf reads file names and tags without touching the original files. Scanning the same folder again only reads new or changed files.</p><label for="folderPath" class="small-label" style="margin-top:22px">Folder path<input id="folderPath" type="text" placeholder="/home/you/Music or C:\Users\you\Music" autocomplete="off" spellcheck="false"></label><div class="modal-actions"><button class="btn g" type="button" data-close>Cancel</button><button class="btn" type="submit" id="startScan">Start read-only scan →</button></div><p class="modal-hint" id="scanHint">Files are only read. Nothing is renamed, edited, moved or deleted.</p></form></dialog>
+<dialog id="scanDialog" aria-labelledby="scanDialogTitle"><form method="dialog" id="scanForm" class="modal-inner"><div class="modal-head"><span class="eyebrow">ADD TO YOUR SHELF</span><button type="button" class="close-x" data-close aria-label="Close">×</button></div><h2 id="scanDialogTitle">Where does your music live?</h2><p class="m" style="margin-top:10px">Enter the full path of a folder on this computer. MeloShelf reads file names and tags without touching the original files. Scanning the same folder again only reads new or changed files.</p><label for="folderPath" class="small-label" style="margin-top:22px">Folder path<input id="folderPath" type="text" autofocus placeholder="/home/you/Music or C:\Users\you\Music" autocomplete="off" spellcheck="false"></label><div class="modal-actions"><button class="btn g" type="button" data-close>Cancel</button><button class="btn" type="submit" id="startScan">Start read-only scan →</button></div><p class="modal-hint" id="scanHint">Files are only read. Nothing is renamed, edited, moved or deleted.</p></form></dialog>
 <dialog id="detailDialog" aria-labelledby="detailTitle"><div class="modal-inner"><div class="modal-head"><span class="eyebrow">WHAT WENT WRONG</span><button type="button" class="close-x" data-close aria-label="Close">×</button></div><h2 id="detailTitle"></h2><p class="m" style="margin-top:10px" id="detailHint"></p><ul class="detail-list" id="detailList"></ul></div></dialog>
 <div id="toast" class="toast" aria-live="polite" role="status"></div>
 
@@ -234,7 +235,7 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
   const hue=text=>{let h=0;for(const c of String(text))h=(h*31+c.charCodeAt(0))%360;return h};
   const V=['home','artists','albums','songs','genres','identify','review','safety'];
   const view={artists:{offset:0,limit:60,q:''},albums:{offset:0,limit:60,q:'',sort:'tracks'},songs:{offset:0,limit:50,q:'',status:''},matches:{offset:0,limit:20}};
-  let toastTimer=null,lastActivity=null,config=null,wasRunning=false,pollTimer=null;
+  let toastTimer=null,lastActivity=null,config=null,lastSignature=null,pollTimer=null;
   const toast=message=>{const el=$('toast');el.textContent=message;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),5200)};
 
   // ── data access: the local service, or the labelled sample set in demo mode ──
@@ -426,8 +427,10 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
     try{
       const activity=await api('/api/activity');renderActivity(activity);
       running=activity.jobs.some(j=>RUNNING.includes(j.state));
-      if(running||wasRunning)refreshVisible(!running);
-      wasRunning=running;
+      // Refresh the lists whenever persisted job state moved, even if a short job ran between two polls.
+      const signature=activity.jobs.map(j=>j.id+j.state+j.processed+j.counters.error).join();
+      if(lastSignature!==null&&signature!==lastSignature)refreshVisible(!running);
+      lastSignature=signature;
     }catch(err){$('activity').innerHTML=`<article class="job"><div class="problem"><b>MeloShelf is not responding</b>The page lost its connection to the local application. Check that it is still running, then reload.</div></article>`}
     if(live)pollTimer=setTimeout(poll,document.hidden?8000:running?1200:5000);
   }
