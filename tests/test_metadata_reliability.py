@@ -137,3 +137,20 @@ def test_original_tags_are_never_modified_by_the_analysis():
     before = [(r.artist, r.album, r.title) for r in records]
     analyse_folder(records)
     assert [(r.artist, r.album, r.title) for r in records] == before
+
+
+# ── found on the isolated validation copy ─────────────────────────────────────
+
+def test_a_featured_credit_with_a_dot_still_agrees_with_the_primary_artist():
+    # Real case: tag "Andy Mineo", candidate "Social Club Misfits feat. Andy Mineo". "feat." must split the credit.
+    from meloshelf.domain.metadata import credits_agree
+    assert credits_agree('Andy Mineo', 'Social Club Misfits feat. Andy Mineo') is True
+    assert credits_agree('Canon, MainMain', 'Canon ft. MainMain') is True
+
+
+def test_one_acoustic_match_against_a_shared_folder_tag_needs_individual_review_not_batch_approval():
+    # Real case: six tracks share "Tedashii/Steven Malcom" but only one is acoustically matched.
+    records = [rec('CASS_-_Control.mp3', 'Tedashii/Steven Malcom', cand_artist='CASS feat. Parris Chariz')]
+    records += [rec(f'Other_{i}.mp3', 'Tedashii/Steven Malcom', status='') for i in range(5)]
+    groups = [g for g in analyse_folder(records).groups if g.field == 'artist']
+    assert groups and all(g.individual_review for g in groups)

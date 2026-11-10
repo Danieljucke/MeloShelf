@@ -30,7 +30,7 @@ SHARED_MIN = 3            # a tag on fewer files is not treated as a folder patt
 CONTRADICTION_SHARE = 0.6  # share of acoustically matched recordings that must contradict a shared tag
 ACOUSTIC = 'ACOUSTICALLY_MATCHED'
 _GENERIC_TITLE = re.compile(r'^(track\s*\d*|\d+|untitled|unknown|audio|title)$')
-_SPLIT = re.compile(r',|&|/|\bfeat\.?\b|\bft\.?\b|\bwith\b|\band\b|\bx\b', re.I)
+_SPLIT = re.compile(r',|&|/|\b(?:feat|ft|with|and|x|vs)\b\.?', re.I)
 
 
 @dataclass(frozen=True)
@@ -56,6 +56,7 @@ class FieldAssessment:
     confidence: float
     reasons: tuple = ()
     evidence_sources: tuple = ()
+    needs_review: bool = False  # a shared tag with too little acoustic evidence to decide in batch
 
 
 @dataclass(frozen=True)
@@ -157,8 +158,13 @@ def analyse_folder(records) -> FolderReport:
         if classification == RELIABLE and len(forms) > 1 and r.artist != _canonical_form(forms):
             classification, proposed = CONFLICTING, _canonical_form(forms)
             confidence, reasons = 0.6, (f'written inconsistently: {len(forms)} forms of this name in the folder',)
+        shared, acoustic_count = len(members) >= SHARED_MIN, disagreement[key][0]
+        weak = shared and acoustic_count < 2 and classification != RELIABLE
+        if weak:
+            reasons = list(reasons) + [f'{len(members)} tracks in this folder carry this tag; '
+                                       f'{acoustic_count} of them are acoustically matched']
         report.assessments.append(FieldAssessment(r.path, 'artist', r.artist, proposed, classification,
-                                                  confidence, tuple(reasons), sources))
+                                                  confidence, tuple(reasons), sources, needs_review=weak))
         report.assessments.append(_classify_title(r))
         report.assessments.append(_classify_album(r, records))
 
@@ -209,7 +215,8 @@ def _group(assessments) -> list:
         proposals = Counter(m.proposed for m in members)
         proposed = proposals.most_common(1)[0][0] if len(proposals) == 1 and members[0].proposed else ''
         confidence = round(sum(m.confidence for m in members) / len(members), 3)
-        individual = proposed == '' or len(proposals) > 1 or classification == SUSPECTED_CONTAMINATED
+        individual = (proposed == '' or len(proposals) > 1 or classification == SUSPECTED_CONTAMINATED
+                      or any(m.needs_review for m in members))
         reasons = tuple(dict.fromkeys(reason for m in members for reason in m.reasons))
         groups.append(CorrectionGroup(fld, original, proposed, classification,
                                       tuple(m.path for m in members), confidence, individual, reasons))
