@@ -241,8 +241,11 @@ class ApiHandler(BaseHTTPRequestHandler):
         if route=='/api/qa/export':return self._csv_export()
         if route=='/api/qa/report':return handler_json(self,200,server.qa.report())
         if route=='/api/metadata/groups':
+            from meloshelf.infrastructure.correction_memory import CorrectionMemory
             groups=MetadataService(server.database).groups(folder=_text(q,'folder') or None)
-            return handler_json(self,200,{'groups':groups})
+            memory=CorrectionMemory(server.database)
+            memory.reconcile(groups)  # a confirmed correction whose proposal changed is recorded as a conflict
+            return handler_json(self,200,{'groups':memory.annotate(groups)})
         if route=='/api/metadata/decisions':
             current=MetadataService(server.database).groups()
             return handler_json(self,200,{'decisions':MetadataStore(server.database).list_all(current)})

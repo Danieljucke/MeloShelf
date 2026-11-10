@@ -75,3 +75,13 @@ def test_approving_never_changes_the_audio_file(server):
     group = [g for g in json.loads(request(base, 'GET', '/api/metadata/groups')[2])['groups'] if g['original'] == 'Wrong Artist'][0]
     request(base, 'POST', '/api/metadata/decision', {'key': group['key'], 'action': 'approve'}, token=running.token)
     assert hashlib.sha256(audio.read_bytes()).hexdigest() == before
+
+
+def test_a_confirmed_correction_is_offered_for_a_new_track_in_the_same_folder_through_the_api(server):
+    running, base, audio = server
+    group = [g for g in json.loads(request(base, 'GET', '/api/metadata/groups')[2])['groups'] if g['original'] == 'Wrong Artist'][0]
+    request(base, 'POST', '/api/metadata/decision', {'key': group['key'], 'action': 'approve'}, token=running.token)
+    seed_track(running.database, str(audio.parent / 'new.mp3'), title='New', artist='Wrong Artist', album='Other', cand_artist=None)
+    groups = json.loads(request(base, 'GET', '/api/metadata/groups')[2])['groups']
+    again = [g for g in groups if g['original'] == 'Wrong Artist'][0]
+    assert again['previously_confirmed'] == 'Right Artist' and again['individual_review'] is True
