@@ -273,3 +273,15 @@ def test_settings_screen_has_working_controls_for_every_automation_option():
     assert 'data-v="settings"' in page and 'href="#settings"' in page
     assert "api('/api/settings')" in page and "api('/api/settings'," in page
     assert 'Auto-approved means' in page or 'automatic' in page.lower()
+
+
+def test_identification_setup_controls_are_wired_and_the_key_field_is_write_only():
+    import re
+    page = PACKAGED_PAGE.read_text(encoding='utf-8')
+    for control in ('cfgAcoustid', 'saveAcoustid', 'clearAcoustid', 'cfgContact', 'saveContact',
+                    'cfgFpcalc', 'saveFpcalc', 'testAcoustid', 'testContact', 'testFpcalc', 'setupStatus'):
+        assert f'id="{control}"' in page, control
+    field = re.search(r'<input[^>]*id="cfgAcoustid"[^>]*>', page).group(0)
+    assert 'type="password"' in field and 'autocomplete="off"' in field
+    assert 'value=' not in field, 'the key is never written into the page'
+    assert "api('/api/config'," in page and "api('/api/config/test'," in page
