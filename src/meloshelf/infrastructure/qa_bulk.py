@@ -6,7 +6,9 @@ possible or confirmed version conflict, and for files with no proposal; the sele
 transaction; the whole batch can be undone, keeping any label the person changed afterwards."""
 import json
 import time
+from dataclasses import replace
 
+from meloshelf.infrastructure.qa_filters import QaFilter, row_category
 from meloshelf.infrastructure.qa_store import LABELS, PRIORITY, QaError, QaStore, _top, write_label
 
 MAX_SELECTION = 200
@@ -25,27 +27,35 @@ class QaBulk:
 
     # ── what can be chosen ─────────────────────────────────────────────────────
 
-    def candidates(self, *, status: str = '', query: str = '', limit: int = 50, offset: int = 0) -> dict:
+    def candidates(self, *, status: str = '', query: str = '', limit: int = 50, offset: int = 0, filters=None) -> dict:
         if not isinstance(limit, int) or limit < 1:
             raise ValueError('limit must be at least 1')
         limit, offset = min(limit, MAX_PAGE), max(0, int(offset))
+        flt = filters or QaFilter()
+        if status and not flt.status:
+            flt = replace(flt, status=status)
         clauses = ["m.data LIKE '%\"recording_id\"%'", 'l.path IS NULL']
         values: list = []
-        if status:
-            clauses.append('m.recording_status = ?')
-            values.append(status)
+        more, more_values = flt.sql()
+        clauses += more
+        values += more_values
         if query.strip():
             clauses.append("(t.title LIKE ? ESCAPE '\\' OR t.artist LIKE ? ESCAPE '\\' OR t.album LIKE ? ESCAPE '\\' "
                            "OR m.path LIKE ? ESCAPE '\\')")
             values.extend([_like(query.strip()[:200])] * 4)
         where = ' AND '.join(clauses)
-        source = '''FROM match_results m JOIN tracks t ON t.path = m.path
+        source = '''FROM match_results m LEFT JOIN tracks t ON t.path = m.path
                     LEFT JOIN human_labels l ON l.path = m.path'''
+        columns = 'm.path, m.recording_status, m.data, t.title, t.artist, t.album'
         with self.database.read() as db:
-            total = db.execute(f'SELECT COUNT(*) {source} WHERE {where}', values).fetchone()[0]
-            rows = db.execute(f'''SELECT m.path, m.recording_status, m.data, t.title, t.artist, t.album {source}
-                                  WHERE {where} ORDER BY {PRIORITY}, m.path LIMIT ? OFFSET ?''',
-                              values + [limit, offset]).fetchall()
+            if flt.category:        # the category is derived in Python, so the filtered set is walked once
+                matching = [r for r in db.execute(f'SELECT {columns} {source} WHERE {where} ORDER BY {PRIORITY}, m.path', values)
+                            if flt.accepts(r)]
+                total, rows = len(matching), matching[offset:offset + limit]
+            else:
+                total = db.execute(f'SELECT COUNT(*) {source} WHERE {where}', values).fetchone()[0]
+                rows = db.execute(f'SELECT {columns} {source} WHERE {where} ORDER BY {PRIORITY}, m.path LIMIT ? OFFSET ?',
+                                  values + [limit, offset]).fetchall()
         items = []
         for row in rows:
             top = _top(json.loads(row['data']))
@@ -55,7 +65,7 @@ class QaBulk:
                           'tags': {'title': row['title'], 'artist': row['artist']},
                           'proposed': {'title': top.get('title', ''), 'artist': top.get('artist', '')},
                           'provider_score': top.get('acoustid_score'), 'meloshelf_score': evidence.get('score'),
-                          'version_conflict': bool(evidence.get('version_conflict'))})
+                          'version_conflict': bool(evidence.get('version_conflict')), 'category': row_category(row)})
         return {'total': total, 'items': items, 'limit': limit, 'offset': offset}
 
     # ── preview / apply ────────────────────────────────────────────────────────

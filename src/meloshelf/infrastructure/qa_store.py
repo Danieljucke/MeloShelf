@@ -7,9 +7,12 @@ proposal it judged; if the proposal later changes, the label is flagged as stale
 import json
 import time
 
-from meloshelf.domain.accuracy import summarize
+from dataclasses import replace
+
+from meloshelf.domain.accuracy import by_category, summarize
 from meloshelf.domain.matching import Evidence
 from meloshelf.domain.versions import assess_version
+from meloshelf.infrastructure.qa_filters import QaFilter, row_category
 
 LABELS = ('correct', 'incorrect', 'unsure')
 MAX_TEXT = 200
@@ -89,27 +92,31 @@ class QaStore:
                 'corrected_artist': row['corrected_artist'], 'labeled_at': row['labeled_at'],
                 'stale': current != row['proposal_recording_id']}
 
-    def _proposals(self, db, *, status: str = '', skip=()):
-        clauses = ["m.data LIKE '%\"recording_id\"%'"]
-        values: list = []
-        if status:
-            clauses.append('m.recording_status = ?')
-            values.append(status)
+    def _proposals(self, db, *, status: str = '', skip=(), filters=None):
+        """Unlabelled proposals in review order, as a lazy cursor so the first match ends the work."""
+        flt = filters or QaFilter()
+        if status and not flt.status:
+            flt = replace(flt, status=status)
+        clauses, values = ["m.data LIKE '%\"recording_id\"%'", 'l.path IS NULL'], []
+        more, more_values = flt.sql()
+        clauses += more
+        values += more_values
         skipped = sorted({str(p).replace('\\', '/') for p in skip})
         if skipped:
             clauses.append("replace(m.path, '\\', '/') NOT IN (%s)" % ','.join('?' * len(skipped)))
             values.extend(skipped)
         where = ' AND '.join(clauses)
-        return db.execute(f'''SELECT m.path, m.recording_status, m.data FROM match_results m
-                              LEFT JOIN human_labels l ON l.path = m.path
-                              WHERE {where} AND l.path IS NULL
-                              ORDER BY {PRIORITY}, m.path LIMIT 1''', values).fetchone()
+        cursor = db.execute(f'''SELECT m.path, m.recording_status, m.data, t.title, t.artist, t.album
+                               FROM match_results m LEFT JOIN human_labels l ON l.path = m.path
+                               LEFT JOIN tracks t ON t.path = m.path
+                               WHERE {where} ORDER BY {PRIORITY}, m.path''', values)
+        return (row for row in cursor if flt.accepts(row))
 
-    def next_item(self, *, status: str = '', skip=()) -> str | None:
+    def next_item(self, *, status: str = '', skip=(), filters=None) -> str | None:
         """The next proposal without a label, automatic approvals first, then review, then the rest.
         Skipped paths are passed over for this request only; skipping is not judging."""
         with self.database.read() as db:
-            row = self._proposals(db, status=status, skip=skip)
+            row = next(self._proposals(db, status=status, skip=skip, filters=filters), None)
         return row['path'] if row else None
 
     def progress(self) -> dict:
@@ -160,7 +167,9 @@ class QaStore:
         rows = []
         with self.database.read() as db:
             joined = db.execute('''SELECT m.path, m.recording_status, m.data, l.label, l.corrected_recording_id,
-                                   l.corrected_title FROM match_results m LEFT JOIN human_labels l ON l.path = m.path''').fetchall()
+                                   l.corrected_title, t.title, t.artist, t.album FROM match_results m
+                                   LEFT JOIN human_labels l ON l.path = m.path
+                                   LEFT JOIN tracks t ON t.path = m.path''').fetchall()
         proposals = 0
         for row in joined:
             data = json.loads(row['data'])
@@ -170,8 +179,11 @@ class QaStore:
                 continue
             rows.append({'status': row['recording_status'] or '', 'label': row['label'],
                          'has_correction': bool(row['corrected_recording_id'] or row['corrected_title']),
-                         'cause': (data.get('reason') or '') if row['label'] == 'incorrect' else ''})
-        return summarize(rows, proposals=proposals, technical_failures=technical_failures, submitted=submitted)
+                         'cause': (data.get('reason') or '') if row['label'] == 'incorrect' else '',
+                         'category': row_category(row)})
+        report = summarize(rows, proposals=proposals, technical_failures=technical_failures, submitted=submitted)
+        report['by_category'] = by_category(rows)
+        return report
 
     def export_rows(self) -> list[dict]:
         with self.database.read() as db:

@@ -218,7 +218,7 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
 <section data-v="genres"><div class="eyebrow" data-i18n="view.genres.eyebrow">EXPLORE</div><h1 data-i18n="view.genres.title">Genres</h1><p class="m" style="margin-top:8px" id="genreIntro">Genres are not read from your files yet.</p><div class="gn" id="lG"></div></section>
 
 <section data-v="qa"><div class="eyebrow" data-i18n="view.qa.eyebrow">HUMAN CHECK</div><h1 data-i18n="view.qa.title">Validate</h1><p class="intro m" data-i18n="view.qa.intro">Listen to a short section, then judge the proposal. Your judgements are saved apart from MeloShelf's automatic decisions, and nothing here changes a file. Shortcuts: C correct, I incorrect, U unsure, N next.</p>
-<div class="card" id="qaProgress" aria-live="polite"></div><div class="card qa-stage" id="qaStage" aria-live="polite"></div><div class="card" id="qaReport"></div><div class="card" id="qaBulk"></div><div class="card" id="qaImport" aria-live="polite"></div><div class="card" id="fallbackPanel" aria-live="polite"></div><div class="card" id="metaCleanup" aria-live="polite"></div></section>
+<div class="card" id="qaProgress" aria-live="polite"></div><div class="card" id="qaFilters"></div><div class="card qa-stage" id="qaStage" aria-live="polite"></div><div class="card" id="qaReport"></div><div class="card" id="qaBulk"></div><div class="card" id="qaImport" aria-live="polite"></div><div class="card" id="fallbackPanel" aria-live="polite"></div><div class="card" id="metaCleanup" aria-live="polite"></div></section>
 <section data-v="identify"><div class="eyebrow" data-i18n="view.identify.eyebrow">ACOUSTIC DISCOVERY</div><h1 data-i18n="view.identify.title">Give every song a name.</h1><p class="intro m" data-i18n="view.identify.intro">We analyze fingerprints locally and request candidate identities from AcoustID and MusicBrainz. You choose what is correct.</p>
 <div class="identify-layout"><div class="card identify-main"><div class="identify-icon">♫ <span>∿∿</span></div><h2>Find the music behind the filename</h2><p class="m">Results are proposals, never automatically verified album editions. Files that already have a result are not analysed again.</p>
 <ul class="setup" id="setupList"></ul>
@@ -1090,7 +1090,10 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
 
   // ── validation workspace: judgements are saved by the server, so the queue resumes after a restart ──
   let qaFilter='', qaItem=null, qaChoice='', qaSkipped=[];
-  const qaQuery=()=>'/api/qa/next?status='+encodeURIComponent(qaFilter)+qaSkipped.map(p=>'&skip='+encodeURIComponent(p)).join('');
+  // Qualification filters shared by the validation queue and the bulk list.
+  const qf={category:'',score_min:'',score_max:'',provider_min:'',artist:'',album:'',version:''};
+  const qfQuery=()=>Object.entries(qf).filter(([,v])=>v!=='').map(([k,v])=>'&'+k+'='+encodeURIComponent(v)).join('');
+  const qaQuery=()=>'/api/qa/next?status='+encodeURIComponent(qaFilter)+qfQuery()+qaSkipped.map(p=>'&skip='+encodeURIComponent(p)).join('');
   const QA_LABEL={correct:'Correct',incorrect:'Incorrect',unsure:'Unsure'};
   const pct=(v)=>v===null||v===undefined?'—':(Math.round(v*1000)/10)+'%';
   function renderQaProgress(p){
@@ -1100,14 +1103,44 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
   function renderQaReport(r){
     const a=r.auto,[lo,hi]=a.interval95||[0,1];
     const note=a.sufficient_sample?'':' Sample too small for a production claim (needs at least 30 judged).';
-    $('qaReport').innerHTML=`<h3 style="font-size:17px">Accuracy from your labels</h3><p class="m" style="font-size:14px">Automatic approvals judged: ${num(a.judged)} · precision ${pct(a.precision)} (95% interval ${pct(lo)}–${pct(hi)}) · incorrect ${num(a.incorrect)}.${note} Review items judged: ${num(r.review.judged)} · precision ${pct(r.review.precision)}. Unsure: ${num(r.unsure)}. Automatic coverage ${pct(r.auto_coverage)}. Recall on identifiable tracks ${pct(r.recall_automatic)}.</p>`;
+    $('qaReport').innerHTML=`<h3 style="font-size:17px">Accuracy from your labels</h3><p class="m" style="font-size:14px">Automatic approvals judged: ${num(a.judged)} · precision ${pct(a.precision)} (95% interval ${pct(lo)}–${pct(hi)}) · incorrect ${num(a.incorrect)}.${note} Review items judged: ${num(r.review.judged)} · precision ${pct(r.review.precision)}. Unsure: ${num(r.unsure)}. Automatic coverage ${pct(r.auto_coverage)}. Recall on identifiable tracks ${pct(r.recall_automatic)}.</p>${categoryTable(r.by_category)}`;
+  }
+  const CATEGORY_NAMES={tagged_and_named:'Tagged and named',named_no_metadata:'Named, tags missing or incomplete',numeric_generic_names:'Numeric or generic file name',conflicting_tags:'Tags disagree with the proposal',singles_collabs_rare_live:'Singles, collaborations, rare, live or remix',other:'Other'};
+  function categoryTable(by){
+    if(!by)return '';
+    const rows=Object.entries(by).map(([k,v])=>{const [lo,hi]=v.interval95||[0,1];return `<tr><td>${esc(CATEGORY_NAMES[k]||k)}</td><td>${num(v.labelled)}</td><td>${num(v.judged)}</td><td>${pct(v.precision)}</td><td>${v.judged?pct(lo)+'–'+pct(hi):'—'}</td><td>${v.sufficient_sample?'enough':'too few'}</td></tr>`}).join('');
+    return `<h4 style="font-size:14px;margin-top:12px">By kind of file</h4><div style="overflow:auto"><table><thead><tr><th>Kind</th><th>Labelled</th><th>Judged</th><th>Precision</th><th>95% interval</th><th>Sample</th></tr></thead><tbody>${rows}</tbody></table></div><p class="m" style="font-size:12px">Each kind is a small sample until about 30 are judged; these figures describe the files you labelled, not the whole library.</p>`;
   }
   async function loadQa(){
     if(!live){$('qaStage').textContent='Demo mode: validation runs in the MeloShelf application.';return}
     try{
       const [p,item,r]=await Promise.all([api('/api/qa/progress'),api(qaQuery()),api('/api/qa/report')]);
-      renderQaProgress(p);renderQaReport(r);renderQaItem(item);renderQaImport();renderQaBulk();loadMeta();loadFallback();
+      renderQaProgress(p);renderQaReport(r);renderQaItem(item);renderQaFilters();renderQaImport();renderQaBulk();loadMeta();loadFallback();
     }catch(err){report(err)}
+  }
+  async function renderQaFilters(){
+    const box=$('qaFilters');if(box.dataset.ready)return;box.dataset.ready='1';
+    let cats=[];try{cats=(await api('/api/qa/categories')).categories}catch(_){}
+    box.innerHTML=`<h3 style="font-size:17px">Filters</h3><p class="m" style="font-size:13px">Narrow the validation queue and the bulk list together, for example to judge one kind of file or one confidence band. Labels you have already given are never shown again here.</p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">
+      <label class="small-label">Kind of file <select data-qf="category"><option value="">Any</option>${cats.map(c=>`<option value="${esc(c.key)}">${esc(c.label)}</option>`).join('')}</select></label>
+      <label class="small-label">Version <select data-qf="version"><option value="">Any</option><option value="conflict">Version may differ</option><option value="clean">No version doubt</option></select></label>
+      <label class="small-label">MeloShelf score from <input data-qf="score_min" type="number" min="0" max="100" style="width:80px"></label>
+      <label class="small-label">to <input data-qf="score_max" type="number" min="0" max="100" style="width:80px"></label>
+      <label class="small-label">Provider score from <input data-qf="provider_min" type="number" min="0" max="1" step="0.05" style="width:90px"></label>
+      <label class="small-label">Artist tag <input data-qf="artist" maxlength="200"></label>
+      <label class="small-label">Album tag <input data-qf="album" maxlength="200"></label>
+      <button class="btn" id="qfClear">Clear filters</button></div><p class="m" id="qfNote" role="status" style="font-size:13px;margin-top:8px"></p>`;
+    let timer;
+    const apply=()=>{
+      qaSkipped.length=0;bulk.offset=0;bulk.picked.clear();
+      api(qaQuery()).then(item=>{renderQaItem(item);$('qfNote').textContent=item.path?'':'No unlabelled proposal matches these filters.'}).catch(err=>$('qfNote').textContent=err.message);
+      loadBulk();
+    };
+    box.querySelectorAll('[data-qf]').forEach(el=>el.addEventListener(el.tagName==='SELECT'?'change':'input',()=>{
+      qf[el.dataset.qf]=el.value.trim();clearTimeout(timer);timer=setTimeout(apply,350);
+    }));
+    $('qfClear').addEventListener('click',()=>{box.querySelectorAll('[data-qf]').forEach(el=>{el.value='';qf[el.dataset.qf]=''});apply()});
   }
   // ── bulk judgement: you choose the files, see the count and who would be skipped, then confirm. Bulk never
   //    replaces a label you already gave; a whole batch can be undone ──
@@ -1127,7 +1160,7 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
   async function loadBulk(){
     try{
       const p=new URLSearchParams({limit:'25',offset:String(bulk.offset)});if(bulk.status)p.set('status',bulk.status);if(bulk.q)p.set('q',bulk.q);
-      bulk.page=await api('/api/qa/bulk/candidates?'+p);drawBulk();
+      bulk.page=await api('/api/qa/bulk/candidates?'+p+qfQuery());drawBulk();
     }catch(err){report(err)}
   }
   function drawBulk(){

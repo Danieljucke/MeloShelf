@@ -54,3 +54,20 @@ def summarize(rows, *, proposals: int, technical_failures: int = 0, submitted: i
         'no_match_rate': (no_match / len(rows)) if rows else None,
         'technical_failure_rate': (technical_failures / total) if total else None,
     }
+
+
+def by_category(rows) -> dict:
+    """Precision per sample category from labelled rows (each with 'category', 'label'). Every category is present,
+    so an empty one reads as "nothing judged yet" rather than disappearing."""
+    from meloshelf.domain.sample_category import KEYS
+    out = {}
+    for key in KEYS:
+        chosen = [r for r in rows if r.get('category') == key]
+        judged = [r for r in chosen if r['label'] in ('correct', 'incorrect')]
+        correct = sum(1 for r in judged if r['label'] == 'correct')
+        out[key] = {'labelled': len(chosen), 'judged': len(judged), 'correct': correct,
+                    'incorrect': len(judged) - correct, 'unsure': sum(1 for r in chosen if r['label'] == 'unsure'),
+                    'precision': correct / len(judged) if judged else None,
+                    'interval95': wilson_interval(correct, len(judged)),
+                    'sufficient_sample': len(judged) >= MIN_SAMPLE}
+    return out

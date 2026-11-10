@@ -144,6 +144,12 @@ def _paging(query, default=60, maximum=300):
 def _text(query, name):return query.get(name,[''])[0][:200]
 
 
+def _qa_filter(query):
+    from meloshelf.infrastructure.qa_filters import parse_filter
+    try:return parse_filter(query)
+    except ValueError as exc:raise BadRequest(str(exc)) from None
+
+
 class ApiHandler(BaseHTTPRequestHandler):
     def log_message(self,fmt,*args):pass
 
@@ -256,7 +262,7 @@ class ApiHandler(BaseHTTPRequestHandler):
         if route=='/api/stats':return handler_json(self,200,server.repo.counts())
         if route=='/api/qa/progress':return handler_json(self,200,server.qa.progress())
         if route=='/api/qa/next':
-            path=server.qa.next_item(status=_text(q,'status'),skip=[x[:4096] for x in q.get('skip',[])[:500]])
+            path=server.qa.next_item(skip=[x[:4096] for x in q.get('skip',[])[:500]],filters=_qa_filter(q))
             return handler_json(self,200,server.qa.item(path) if path else {'path':None})
         if route=='/api/qa/item':
             item=server.qa.item(q.get('path',[''])[0])
@@ -264,7 +270,10 @@ class ApiHandler(BaseHTTPRequestHandler):
         if route=='/api/qa/bulk/candidates':
             from meloshelf.infrastructure.qa_bulk import QaBulk
             limit,offset=_paging(q,50,100)
-            return handler_json(self,200,QaBulk(server.database).candidates(status=_text(q,'status'),query=_text(q,'q'),limit=limit,offset=offset))
+            return handler_json(self,200,QaBulk(server.database).candidates(query=_text(q,'q'),limit=limit,offset=offset,filters=_qa_filter(q)))
+        if route=='/api/qa/categories':
+            from meloshelf.domain.sample_category import CATEGORIES
+            return handler_json(self,200,{'categories':[{'key':c.key,'label':c.label} for c in CATEGORIES]})
         if route=='/api/qa/bulk/batches':
             from meloshelf.infrastructure.qa_bulk import QaBulk
             return handler_json(self,200,{'batches':QaBulk(server.database).batches()})
