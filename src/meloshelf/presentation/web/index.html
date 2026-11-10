@@ -210,7 +210,7 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
 <div class="card settings-card">
 <label class="setting"><input type="checkbox" id="autoApprove"><span><b>Approve confident recordings automatically</b><small>When on, a recording whose MeloShelf score reaches the threshold and agrees with your tags is approved without asking. The album edition is never chosen automatically.</small></span></label>
 <label class="setting"><span><b>Automatic approval threshold</b><small>MeloShelf score from 50 to 100. Default 80. This is a ranking heuristic, not a probability that the identity is correct.</small></span><input type="number" id="approveThreshold" min="50" max="100" step="1" aria-describedby="thresholdHelp"></label>
-<label class="setting"><input type="checkbox" id="strictChecks"><span><b>Strict evidence checks</b><small>Require at least one agreeing title, artist or duration before approving. Contradictions always block approval.</small></span></label>
+<label class="setting"><input type="checkbox" id="strictChecks"><span><b>Strict evidence checks</b><small>Approval needs a title that agrees, or an artist that agrees together with the same length. A length or an artist name alone is not enough. Contradictions always block approval.</small></span></label>
 <label class="setting"><input type="checkbox" id="reviewAmbiguous"><span><b>Review ambiguous results</b><small>When two candidates are similarly supported, keep the file in the review queue. When off, it is left unidentified rather than queued.</small></span></label>
 <div class="settings-actions"><button class="btn" id="saveSettings" type="button">Save settings</button><span class="m" id="settingsStatus" role="status"></span></div>
 </div>
@@ -376,7 +376,7 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
     const decision=`<span class="tag ${shown[0]}">${esc(shown[1])}</span>${edition}`;
     const actions=status==='REJECTED'?'<button class="mini-btn" data-review="pending">Reconsider</button>'
       :status==='AUTO_APPROVED'||status==='USER_APPROVED'?'<button class="mini-btn" data-review="rejected">Reject</button>'
-      :status==='NEEDS_REVIEW'&&candidates.length?'<button class="mini-btn" data-review="accepted">Accept recording</button><button class="mini-btn" data-review="rejected">Reject</button>'
+      :status==='NEEDS_REVIEW'&&(m.candidates||[]).length?'<button class="mini-btn" data-review="accepted">Accept recording</button><button class="mini-btn" data-review="rejected">Reject</button>'
       :status==='UNIDENTIFIED'?'':'<button class="mini-btn" data-review="rejected">Reject</button>';
     const candidates=(m.candidates||[]).slice(0,5);
     const warnings=(m.warnings||[]).includes('metadata_lookup_failed')?'<div class="problem soft"><b>Release details incomplete</b>MusicBrainz could not be reached for some candidates.</div>':'';
@@ -388,12 +388,14 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
   async function loadMatches(){
     const v=view.matches;
     try{
-      const data=await api(`/api/matches?limit=${v.limit}&offset=${v.offset}`);
+      let data=await api(`/api/matches?limit=${v.limit}&offset=${v.offset}`);
+      // A stored page can fall past the end after the list shrinks; return to the first page instead of showing an empty one.
+      if(!data.matches.length&&data.total>0&&v.offset>0){v.offset=0;data=await api(`/api/matches?limit=${v.limit}&offset=0`)}
       $('matchesCount').textContent=data.total?`${num(data.total)} result${data.total===1?'':'s'}`:'No results yet';
       $('matchesList').innerHTML=data.matches.map(matchCard).join('')||empty('◎','Nothing to review yet','Scan a folder, then analyze fingerprints to fill this list.');
       pager('matches',data.total,data.matches.length);
       $('rv').innerHTML=data.matches.map(m=>{const best=(m.candidates||[])[0];const e=best&&best.evidence||{};
-        return `<tr><td title="${esc(m.path)}">${esc(baseName(m.path))}</td><td>${best?`<b>${esc(best.title)}</b> — ${esc(best.artist)}`:'<span class="m">No match</span>'}</td><td class="m">${best?`score ${e.score??'—'}/100 · AcoustID ${Math.round((best.acoustid_score||0)*100)}%`:esc(m.reason||'')}</td><td>${esc(m.decision)}</td></tr>`}).join('')||'<tr><td colspan="4" class="m">No proposals yet. Run identification first.</td></tr>';
+        return `<tr><td title="${esc(m.path)}">${esc(baseName(m.path))}</td><td>${best?`<b>${esc(best.title)}</b> — ${esc(best.artist)}`:'<span class="m">No match</span>'}</td><td class="m">${best?`score ${e.score??'—'}/100 · AcoustID ${Math.round((best.acoustid_score||0)*100)}%`:esc(m.reason||'')}</td><td>${esc({accepted:'Accepted by you',rejected:'Rejected by you',pending:'Awaiting your decision'}[m.decision]||m.decision)}</td></tr>`}).join('')||'<tr><td colspan="4" class="m">No proposals yet. Run identification first.</td></tr>';
       $('rc').textContent=`${num(data.total)} proposal${data.total===1?'':'s'} recorded · file changes disabled`;
     }catch(err){report(err)}
   }

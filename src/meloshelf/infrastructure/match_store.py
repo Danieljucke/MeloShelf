@@ -53,8 +53,17 @@ class MatchStore:
         with self.database.read() as db:
             rows=db.execute('SELECT * FROM match_results ORDER BY created_at DESC,path LIMIT ? OFFSET ?',
                             (min(500,max(1,int(limit))),max(0,int(offset)))).fetchall()
-        return [dict(path=r['path'],status=r['status'],decision=r['decision'],selected_recording_id=r['selected_recording_id'],
-                     recording_status=r['recording_status'],created_at=r['created_at'],**json.loads(r['data'])) for r in rows]
+        policy=self.automation_policy()
+        records=[]
+        for r in rows:
+            data=json.loads(r['data'])
+            # Results stored before the status column existed are evaluated now, without being written.
+            stored=r['recording_status'] or status_for(
+                [Evidence(**c['evidence']) for c in data.get('candidates',[]) if c.get('evidence')],
+                user_decision=r['decision'],**policy)
+            records.append(dict(path=r['path'],status=r['status'],decision=r['decision'],selected_recording_id=r['selected_recording_id'],
+                                recording_status=stored,created_at=r['created_at'],**data))
+        return records
 
     def count_results(self):
         with self.database.read() as db:
@@ -71,8 +80,11 @@ class MatchStore:
                 if not recording_id or recording_id not in {c.get('recording_id') for c in existing['data'].get('candidates',[])}:
                     raise ValueError('Select an available recording candidate explicitly')
             else:recording_id=''
-            row=db.execute('UPDATE match_results SET decision=?,selected_recording_id=?,selected_release_id=? WHERE path=?',
-                           (decision,recording_id,'',str(path)))
+            # The displayed status follows the user's decision; 'pending' returns to the automatic policy.
+            evidence=[Evidence(**c['evidence']) for c in existing['data'].get('candidates',[]) if c.get('evidence')]
+            status=status_for(evidence,user_decision=decision,**self.automation_policy())
+            row=db.execute('UPDATE match_results SET decision=?,selected_recording_id=?,selected_release_id=?,recording_status=? WHERE path=?',
+                           (decision,recording_id,'',status,str(path)))
             return row.rowcount>0
 
     # ── settings ─────────────────────────────────────────────────────────────

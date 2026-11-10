@@ -141,3 +141,40 @@ def test_artist_alone_does_not_identify_a_recording_in_strict_mode():
     assert status_for([artist_only], strict=True) == NEEDS_REVIEW
     artist_and_length = ev(92, title='unknown', artist='match', duration='match')
     assert status_for([artist_and_length], strict=True) == AUTO_APPROVED
+
+
+def test_results_stored_before_automatic_statuses_are_evaluated_when_read(tmp_path):
+    """Results written before the status column existed carry an empty status; reading them must
+    still show the decision the current policy gives, without writing anything."""
+    store = MatchStore(tmp_path / 'lib.sqlite3')
+    strong = {'candidates': [{'recording_id': '1', 'title': 'Song', 'artist': 'A', 'acoustid_score': .97,
+                              'releases': [], 'duration': None, 'release_details': [],
+                              'evidence': {'provider_score': .97, 'score': 90, 'title': 'match', 'artist': 'match',
+                                           'duration': 'match', 'duration_delta': 0.0, 'notes': []}}],
+              'reason': 'r'}
+    store.put_result('old.mp3', 1, 1, 'review', strong)  # no recording_status supplied
+    row = next(r for r in store.list_results() if r['path'] == 'old.mp3')
+    assert row['recording_status'] == AUTO_APPROVED
+    assert store.recording_status('old.mp3') == '', 'reading must not write'
+    empty = {'candidates': [], 'reason': 'none'}
+    store.put_result('none.mp3', 1, 1, 'unmatched', empty)
+    unmatched = next(r for r in store.list_results() if r['path'] == 'none.mp3')
+    assert unmatched['recording_status'] == UNIDENTIFIED
+
+
+def test_a_user_decision_replaces_the_stored_automatic_status(tmp_path):
+    """Rejecting an automatic approval must show as rejected, and reconsidering must restore the policy."""
+    store = MatchStore(tmp_path / 'lib.sqlite3')
+    strong = {'candidates': [{'recording_id': '1', 'title': 'Song', 'artist': 'A', 'acoustid_score': .97,
+                              'releases': [], 'duration': None, 'release_details': [],
+                              'evidence': {'provider_score': .97, 'score': 95, 'title': 'match', 'artist': 'match',
+                                           'duration': 'match', 'duration_delta': 0.0, 'notes': []}}],
+              'reason': 'r'}
+    store.put_result('auto.mp3', 1, 1, 'review', strong, recording_status=AUTO_APPROVED)
+    store.set_decision('auto.mp3', 'rejected')
+    assert store.recording_status('auto.mp3') == REJECTED
+    assert next(r for r in store.list_results() if r['path'] == 'auto.mp3')['recording_status'] == REJECTED
+    store.set_decision('auto.mp3', 'pending')
+    assert store.recording_status('auto.mp3') == AUTO_APPROVED, 'reconsidering returns to the policy decision'
+    store.set_decision('auto.mp3', 'accepted', recording_id='1')
+    assert store.recording_status('auto.mp3') == USER_APPROVED
