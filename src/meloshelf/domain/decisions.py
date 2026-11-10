@@ -14,6 +14,11 @@ Options:
 from meloshelf.domain.matching import Evidence, assess_match
 
 DEFAULT_THRESHOLD = 80
+# Automatic approval also needs a strong fingerprint match from the provider, whatever the heuristic score.
+STRONG_FINGERPRINT = 0.85
+# A competitor this plausible, this close in score, makes the lead insufficient for approval.
+COMPETITOR_FLOOR = 60
+COMPETITOR_MARGIN = 20
 THRESHOLD_RANGE = (50, 100)
 
 AUTO_APPROVED = 'AUTO_APPROVED'
@@ -47,7 +52,7 @@ def decide(top: Evidence | None, verdict: str, *, threshold: int = DEFAULT_THRES
     if verdict in ('ambiguous', 'conflict'):
         return NEEDS_REVIEW
     contradicted = top.title == 'conflict' or top.artist == 'conflict' or top.duration == 'mismatch'
-    if contradicted or not auto_enabled:
+    if contradicted or not auto_enabled or top.provider_score < STRONG_FINGERPRINT:
         return NEEDS_REVIEW
     if top.score >= threshold and (not strict or _corroborated(top)):
         return AUTO_APPROVED
@@ -58,6 +63,10 @@ def status_for(evidence: list[Evidence], *, user_decision: str = '', **policy) -
     """Recording status for a ranked list of candidate evidence (best first)."""
     options = {**DEFAULT_POLICY, **policy}
     verdict = assess_match(evidence).verdict
+    if verdict == 'strong' and len(evidence) > 1:
+        rival = evidence[1]
+        if rival.score >= COMPETITOR_FLOOR and evidence[0].score - rival.score < COMPETITOR_MARGIN:
+            verdict = 'ambiguous'  # a close, plausible rival: the lead is not meaningful separation
     return decide(evidence[0] if evidence else None, verdict, user_decision=user_decision, **options)
 
 

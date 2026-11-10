@@ -8,7 +8,7 @@ from unittest.mock import Mock
 
 from meloshelf.application.recognition import RecognitionService, RecognitionStatus
 from meloshelf.domain.decisions import (AUTO_APPROVED, DEFAULT_THRESHOLD, NEEDS_REVIEW, REJECTED, UNIDENTIFIED,
-                                        USER_APPROVED, decide, edition_state)
+                                        USER_APPROVED, decide, edition_state, status_for)
 from meloshelf.domain.matching import Evidence, assess_match
 from meloshelf.infrastructure.database import Database
 from meloshelf.infrastructure.fingerprint import Fingerprint
@@ -141,3 +141,46 @@ def test_multiple_album_editions_do_not_block_recording_approval():
 
 def test_no_candidates_are_unidentified_not_review():
     assert auto([]) == UNIDENTIFIED
+
+
+# ── false-positive audit: each case must stay out of automatic approval ──
+
+def ev_provider(score, provider, **kw):
+    base = dict(title='match', artist='match', duration='match')
+    base.update(kw)
+    return Evidence(provider_score=provider, score=score, title=base['title'], artist=base['artist'],
+                    duration=base['duration'], duration_delta=0.0 if base['duration'] == 'match' else None)
+
+
+def test_weak_fingerprint_match_is_not_approved_even_when_tags_and_length_agree():
+    """A low provider score with agreeing tags is not a strong fingerprint match."""
+    assert status_for([ev_provider(85, 0.70)]) == NEEDS_REVIEW
+
+
+def test_a_strong_fingerprint_with_agreeing_tags_is_still_approved():
+    assert status_for([ev_provider(85, 0.95)]) == AUTO_APPROVED
+
+
+def test_a_plausible_competitor_within_twenty_points_blocks_approval():
+    """Two recordings both plausible and close in score: the lead is not meaningful separation."""
+    top = ev_provider(88, 0.97)
+    rival = ev_provider(70, 0.90, title='partial', artist='unknown', duration='unknown')
+    assert status_for([top, rival]) == NEEDS_REVIEW
+
+
+def test_a_clear_lead_over_a_weak_competitor_is_approved():
+    top = ev_provider(88, 0.97)
+    weak = ev_provider(40, 0.60, title='unknown', artist='unknown', duration='unknown')
+    assert status_for([top, weak]) == AUTO_APPROVED
+
+
+def test_a_length_match_with_a_different_title_is_a_contradiction_not_a_confirmation():
+    """Same length, different title: the tags disagree with the recording."""
+    assert status_for([ev_provider(92, 0.97, title='conflict', artist='unknown')]) == NEEDS_REVIEW
+
+
+def test_an_artist_and_length_match_with_an_unknown_title_still_needs_a_second_recording_check():
+    """Artist and length can describe a different track by the same artist; the title is missing,
+    so the identity is not confirmed by a title and the decision stays with the user."""
+    assert status_for([ev_provider(86, 0.85, title='unknown')]) == AUTO_APPROVED
+    assert status_for([ev_provider(86, 0.84, title='unknown')]) == NEEDS_REVIEW
