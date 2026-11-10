@@ -367,9 +367,22 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
   const RUNNING=['STARTING','DISCOVERING','INDEXING','FINGERPRINTING','IDENTIFYING','ENRICHING'];
   const duration=s=>{s=Math.round(s);return s<60?`${s} s`:s<3600?`${Math.floor(s/60)} min ${s%60} s`:`${Math.floor(s/3600)} h ${Math.floor(s%3600/60)} min`};
   const fact=(label,value)=>`<span class="fact">${label} <b>${value}</b></span>`;
-  function jobCard(job){
+  // Cards are updated in place: buttons are only replaced when the set of available actions changes,
+  // so a poll can never swallow a click or move keyboard focus.
+  const CARD=`<div class="job-head"><div class="pulse-icon" aria-hidden="true" data-f="icon"></div><div class="op-content"><strong data-f="title"></strong><span class="job-path" data-f="path"></span><small data-f="msg"></small></div><span class="state" data-f="state"></span><div class="job-actions" data-f="actions"></div></div><div data-f="rest"></div><div data-f="errors"></div>`;
+  function updateCard(card,job){
+    const part=name=>card.querySelector(`[data-f="${name}"]`);
     const [tone,label]=STATE[job.state]||['',job.state];const c=job.counters;const scan=job.kind==='scan';const running=RUNNING.includes(job.state);
-    const title=scan?`Scanning folder “${esc(baseName(job.root)||job.root)}”`:`Identification${job.offline?' · cached results only':''}`;
+    part('icon').textContent=scan?'◌':'♫';
+    part('title').textContent=scan?`${running?'Scanning':'Scan of'} folder “${baseName(job.root)||job.root}”`:`Identification${job.offline?' · cached results only':''}`;
+    part('path').textContent=scan?job.root:'';
+    part('msg').textContent=job.message+(job.percent!==null&&c.total?` · ${job.percent}%`:'');
+    part('state').className='state '+tone;part('state').textContent=label.toUpperCase();
+    const names=['pause','resume','retry','cancel'].filter(n=>job.can[n]);
+    if(part('actions').dataset.sig!==names.join()){
+      part('actions').dataset.sig=names.join();
+      part('actions').innerHTML=names.map(n=>`<button type="button" class="mini-btn" data-job="${n}">${{pause:'Pause',resume:'Resume',retry:'Retry failed',cancel:'Cancel'}[n]}</button>`).join('');
+    }
     const facts=scan
       ?[fact('Discovered',num(c.total)),fact('Indexed',num(c.done)),fact('Unchanged',num(c.skipped)),fact('Waiting',num(c.pending)),fact('Failed',num(c.error))]
       :[fact('Queued',num(c.total)),fact('Recordings proposed',num(c.done)),fact('Unknown',num(c.unmatched)),fact('Waiting',num(c.pending)),fact('Failed',num(c.error))];
@@ -379,11 +392,25 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
     if(running&&job.rate_per_second)facts.push(fact('Speed',`${num(job.rate_per_second)} files/s`));
     const bar=job.percent===null?'<div class="progress wait" role="progressbar" aria-label="Discovering files"><i></i></div>'
       :`<div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${job.percent}"><i style="width:${job.percent}%"></i></div>`;
-    const buttons=[job.can.pause?`<button class="mini-btn" data-job="pause">Pause</button>`:'',job.can.resume?`<button class="mini-btn" data-job="resume">Resume</button>`:'',job.can.retry?`<button class="mini-btn" data-job="retry">Retry failed</button>`:'',job.can.cancel?`<button class="mini-btn" data-job="cancel">Cancel</button>`:''].join('');
     const problem=job.error?`<div class="problem"><b>${esc(job.error.label)}</b>${esc(job.error.hint)}${job.error.code==='internal_error'?`<br><small>${esc(job.message)}</small>`:''}</div>`:'';
-    const errors=job.errors.length?`<ul class="errs">${job.errors.map(e=>`<li><span><b>${num(e.count)}</b> · ${esc(e.label)}<small>${esc(e.hint)}${e.retryable?'':' Not retried automatically.'}</small></span><button class="mini-btn" data-errors="${esc(e.code)}">Details</button></li>`).join('')}</ul>`:'';
     const folderErrors=job.folder_errors&&job.folder_errors.length?`<div class="problem soft"><b>${job.folder_errors.length} folder${job.folder_errors.length>1?'s':''} could not be opened</b>${esc(job.folder_errors[0])}</div>`:'';
-    return `<article class="job" data-id="${esc(job.id)}"><div class="job-head"><div class="pulse-icon" aria-hidden="true">${scan?'◌':'♫'}</div><div class="op-content"><strong>${title}</strong>${scan?`<span class="job-path">${esc(job.root)}</span>`:''}<small>${esc(job.message)}${job.percent!==null&&c.total?` · ${job.percent}%`:''}</small></div><span class="state ${tone}">${esc(label.toUpperCase())}</span><div class="job-actions">${buttons}</div></div>${running||job.state==='PAUSED'||job.state==='INTERRUPTED'?bar:''}${job.current_file?`<p class="now">Now: ${esc(job.current_file)}</p>`:''}<div class="facts">${facts.join('')}</div>${problem}${folderErrors}${errors}</article>`;
+    part('rest').innerHTML=`${running||job.state==='PAUSED'||job.state==='INTERRUPTED'?bar:''}${job.current_file?`<p class="now">Now: ${esc(job.current_file)}</p>`:''}<div class="facts">${facts.join('')}</div>${problem}${folderErrors}`;
+    const signature=JSON.stringify(job.errors);
+    if(part('errors').dataset.sig!==signature){
+      part('errors').dataset.sig=signature;
+      part('errors').innerHTML=job.errors.length?`<ul class="errs">${job.errors.map(e=>`<li><span><b>${num(e.count)}</b> · ${esc(e.label)}<small>${esc(e.hint)}${e.retryable?'':' Not retried automatically.'}</small></span><button type="button" class="mini-btn" data-errors="${esc(e.code)}">Details</button></li>`).join('')}</ul>`:'';
+    }
+  }
+  function renderJobs(jobs,idleHtml){
+    const host=$('activity');const wanted=new Set(jobs.map(j=>j.id));
+    host.querySelectorAll('.job').forEach(card=>{if(!wanted.has(card.dataset.id))card.remove()});
+    jobs.forEach((job,index)=>{
+      let card=host.querySelector(`.job[data-id="${job.id}"]`);
+      if(!card){card=document.createElement('article');card.className='job';card.dataset.id=job.id;card.innerHTML=CARD}
+      if(host.children[index]!==card)host.insertBefore(card,host.children[index]||null);
+      updateCard(card,job);
+    });
+    if(!jobs.length&&idleHtml){const idle=document.createElement('article');idle.className='job';idle.innerHTML=idleHtml;host.replaceChildren(idle)}
   }
   function renderActivity(activity){
     lastActivity=activity;const lib=activity.library;
@@ -392,7 +419,7 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
     $('libLine').innerHTML=lib.root?`Selected folder <b>${esc(lib.root)}</b>`:(demo?'Sample figures for demonstration only.':'No folder selected yet. Choose <b>Scan folder</b> to begin.');
     const tiles=[['Indexed',lib.indexed],['Awaiting',lib.awaiting_identification],['Identified',lib.identified],['Unknown',lib.unknown]];
     for(const [key,value] of tiles){$('st'+key).textContent=num(value);$('bar'+key).style.width=(lib.indexed?Math.round(value/lib.indexed*100):0)+'%'}
-    $('activity').innerHTML=activity.jobs.map(jobCard).join('')||(demo?'':`<article class="job"><div class="job-head"><div class="pulse-icon" aria-hidden="true">◌</div><div class="op-content"><strong>${lib.indexed?'Nothing is running':'Ready when you are'}</strong><small>${lib.indexed?`${num(lib.indexed)} files indexed from ${esc(lib.root||'your folder')}.`:'Scan a folder to index your music. Files are only read, never changed.'}</small></div><span class="state">IDLE</span></div></article>`);
+    renderJobs(activity.jobs,demo?'':`<div class="job-head"><div class="pulse-icon" aria-hidden="true">◌</div><div class="op-content"><strong>${lib.indexed?'Nothing is running':'Ready when you are'}</strong><small>${lib.indexed?`${num(lib.indexed)} files indexed from ${esc(lib.root||'your folder')}.`:'Scan a folder to index your music. Files are only read, never changed.'}</small></div><span class="state">IDLE</span></div>`);
   }
   async function poll(){
     clearTimeout(pollTimer);let running=false;
