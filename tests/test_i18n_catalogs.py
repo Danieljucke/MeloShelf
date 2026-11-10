@@ -142,3 +142,14 @@ def test_the_notes_say_the_translations_are_unreviewed():
     assert 'not been reviewed' in note
     for lang in LANGUAGES:
         assert f'`{lang}`' in note
+
+
+def test_every_script_built_phrase_names_a_key_and_its_english_matches_the_catalog():
+    """Text the page script builds goes through T(key, English): the English in the call is what shows when a
+    translation is missing, so it must be the same words as the English catalog."""
+    script = PAGE.split('<script id="meloshelf-app">', 1)[1]
+    calls = re.findall(r"T\('([a-z0-9.-]+)','((?:[^'\\]|\\.)*)'\)", script)
+    assert len(calls) > 100, 'the script-built phrases are expected to be translatable'
+    for key, english in calls:
+        assert key in ENGLISH, key
+        assert english == ENGLISH[key], f'{key}: script says {english!r}, catalog says {ENGLISH[key]!r}'

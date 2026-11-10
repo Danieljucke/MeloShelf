@@ -374,4 +374,6 @@ def test_the_validate_page_shows_text_suggestions_without_any_approve_control():
     # The panel's own controls only start or stop the search; none of them accepts, approves or confirms anything.
     panel = page.split('async function loadFallback(){')[1].split('\n  }\n')[0]
     labels = re.findall(r'<button[^>]*>([^<]*)</button>', panel)
+    # Labels go through T(key, English) so they can be translated; the English text is the second argument.
+    labels = [re.sub(r"^\$\{esc\(T\('[^']+','([^']+)'\)\)\}$", r'\1', label) for label in labels]
     assert labels == ['Search by text', 'Stop after this file']
