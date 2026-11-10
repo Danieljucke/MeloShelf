@@ -63,7 +63,7 @@ class MeloShelfServer(ThreadingHTTPServer):
     request_queue_size=128
 
     def __init__(self, address, db_path, html_path, *, fingerprinter=None, recognition_factory=None, preflight=None,
-                 secret_store=None, environ=None, connection_tester=None, artwork_fetch=None):
+                 secret_store=None, environ=None, connection_tester=None, artwork_fetch=None, fallback_client=None):
         super().__init__(address,ApiHandler)
         self.db_path=Path(db_path)
         self.html_path=Path(html_path)
@@ -82,6 +82,7 @@ class MeloShelfServer(ThreadingHTTPServer):
         self.fingerprinter=fingerprinter
         self.connection_tester=connection_tester or run_connection_test
         self.artwork=ArtworkCache(self.database,self.db_path.parent/'artwork',fetch=artwork_fetch)
+        self.fallback_client=fallback_client
         factory,check=default_recognition(self.database,self.fingerprinter,self.config)
         self.jobs=JobService(self.database,recognition_factory=recognition_factory or factory,
                              preflight=preflight or check)
@@ -240,6 +241,12 @@ class ApiHandler(BaseHTTPRequestHandler):
             return handler_json(self,200,item) if item else handler_json(self,404,{'error':'No proposal for this file'})
         if route=='/api/qa/export':return self._csv_export()
         if route=='/api/qa/report':return handler_json(self,200,server.qa.report())
+        if route=='/api/fallback/results':
+            from meloshelf.infrastructure.fallback_store import FallbackStore
+            with server.database.read() as db:
+                paths=[r[0] for r in db.execute('SELECT path FROM fallback_results ORDER BY created_at DESC LIMIT 200')]
+            store=FallbackStore(server.database)
+            return handler_json(self,200,{'results':[store.get(p) for p in paths]})
         if route=='/api/metadata/groups':
             from meloshelf.infrastructure.correction_memory import CorrectionMemory
             groups=MetadataService(server.database).groups(folder=_text(q,'folder') or None)
@@ -353,6 +360,22 @@ class ApiHandler(BaseHTTPRequestHandler):
                     paths=group['paths'])
             except MetadataError as exc:return handler_json(self,400,{'error':str(exc)})
             return handler_json(self,200,{'saved':True,'decision':MetadataStore(self.server.database).get(key)})
+        if path=='/api/fallback/run':
+            from meloshelf.application.fallback import FallbackService
+            from meloshelf.application.fallback_runner import FallbackRunner
+            from meloshelf.infrastructure.music_api import MusicBrainzClient
+            limit=payload.get('limit',25)
+            if not type(limit) is int or not 1<=limit<=100:return handler_json(self,400,{'error':'limit must be 1 to 100'})
+            offline=payload.get('offline',False)
+            if not isinstance(offline,bool):return handler_json(self,400,{'error':'offline must be boolean'})
+            client=self.server.fallback_client
+            if client is None and not offline:
+                agent=self.server.config.musicbrainz_user_agent()[0]
+                if not agent:return handler_json(self,409,{'error':'Save a MusicBrainz contact in Settings before text search, or run offline'})
+                client=MusicBrainzClient(agent)
+            service=FallbackService(self.server.database,client,offline=offline)
+            summary=FallbackRunner(self.server.database,service).run(limit=limit)
+            return handler_json(self,202,summary)
         if path=='/api/qa/label':
             from meloshelf.infrastructure.qa_store import QaError
             if not isinstance(payload.get('path'),str):return handler_json(self,400,{'error':'path is required'})
