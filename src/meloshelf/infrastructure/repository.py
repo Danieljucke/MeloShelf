@@ -6,6 +6,15 @@ from meloshelf.domain.models import Track
 from meloshelf.infrastructure.database import Database, as_database
 
 
+def _candidate_aliases(link, mb_id, limit=8):
+    """Aliases the provider listed for exactly this artist ID (never for another candidate), bounded."""
+    import json
+    for candidate in json.loads((link or {}).get('candidates') or '[]'):
+        if candidate.get('mb_artist_id') == mb_id:
+            return list(candidate.get('aliases') or [])[:limit]
+    return []
+
+
 def _candidate_name(link, mb_id):
     """The provider's name for this artist ID, from the stored candidates; the stored name if none matches."""
     import json
@@ -293,7 +302,8 @@ class LibraryRepository:
             link=link_of.get(k)
             linked=bool(link and link['status'] in ('linked','accepted') and link['mb_artist_id'])
             return dict(mb_artist_id=link['mb_artist_id'] if linked else None,
-                        link_status=link['status'] if link else None)
+                        link_status=link['status'] if link else None,
+                        aliases=_candidate_aliases(link,link['mb_artist_id']) if linked else [])
         records=[dict(name=display_of[k],tracks=tracks[k],albums=len(albums[k]),featured_tracks=featured[k],
                       variants=[dict(credit=c,tracks=n) for c,n in credits[k].most_common()],
                       collaborators=[display_of[f] for f,_ in collaborators[k].most_common(10) if f in display_of and f!=k],

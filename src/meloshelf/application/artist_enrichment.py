@@ -17,6 +17,7 @@ from meloshelf.infrastructure.artist_identity_store import ArtistLinks
 from meloshelf.infrastructure.music_api import APIError
 
 MAX_NAMES_LIMIT = 10_000
+REFRESH_AFTER_DAYS = 90
 MAX_ATTEMPTS = 3
 CONSECUTIVE_FAILURES_TO_PAUSE = 2
 ACTIVE, TERMINAL = ('queued', 'running'), ('done', 'cancelled')
@@ -36,20 +37,34 @@ class EnrichmentService:
 
     # ── planning ──────────────────────────────────────────────────────────────────
 
-    def create(self, *, max_names: int = 500) -> dict:
+    def create(self, *, max_names: int = 500, refresh_after_days: float | None = REFRESH_AFTER_DAYS) -> dict:
+        """Plan a bounded batch. Names with no stored answer come first-come; a stored 'no match' older than
+        `refresh_after_days` is asked again, because the catalogue grows. A verified link, a suggestion, an ambiguity
+        or anything a person has decided is never refreshed automatically. None switches the refresh off."""
         if not type(max_names) is int or not 1 <= max_names <= MAX_NAMES_LIMIT:
             raise JobError(f'max_names must be between 1 and {MAX_NAMES_LIMIT:,}')
         stored = self.links.all()
-        names = [n for n in distinct_names(self.database) if canonical_key(n) not in stored][:max_names]
         now = self.clock()
+        stale_before = None if refresh_after_days is None else now - refresh_after_days * 86400
+        names, refresh = [], set()
+        for name in distinct_names(self.database):
+            row = stored.get(canonical_key(name))
+            if row is None:
+                names.append(name)
+            elif stale_before is not None and row['status'] == 'no_match' and row['looked_up_at'] < stale_before:
+                names.append(name)
+                refresh.add(name)
+        names = names[:max_names]
         with self.database.write() as db:
             # An empty plan is finished at once: it must not sit in the queue looking unfinished.
             status = 'queued' if names else 'done'
             cursor = db.execute('''INSERT INTO artist_enrichment_jobs(status,max_names,planned,created_at,updated_at)
                                    VALUES(?,?,?,?,?)''', (status, max_names, len(names), now, now))
             job_id = cursor.lastrowid
-            db.executemany('INSERT INTO artist_enrichment_items(job_id,position,name,state) VALUES(?,?,?,?)',
-                           [(job_id, i, name, 'pending') for i, name in enumerate(names)])
+            # While pending, 'refresh' in the result column marks an item whose old answer is being asked again.
+            db.executemany('INSERT INTO artist_enrichment_items(job_id,position,name,state,result) VALUES(?,?,?,?,?)',
+                           [(job_id, i, name, 'pending', 'refresh' if name in refresh else '')
+                            for i, name in enumerate(names)])
         return {'id': job_id, 'planned': len(names)}
 
     # ── reading ───────────────────────────────────────────────────────────────────
@@ -122,7 +137,9 @@ class EnrichmentService:
             if item is None:
                 break
             stored = self.links.get(item['name'])
-            if stored is not None:
+            # A stored answer is reused, not asked again, unless this item is a refresh of an old 'no match' that has
+            # not been answered by anything better since the plan was made.
+            if stored is not None and not (item['result'] == 'refresh' and stored['status'] == 'no_match'):
                 self._finish(job_id, item['position'], 'done', stored['status'], attempts=0)
                 continue
             outcome = self._look_up(job_id, item)
@@ -171,7 +188,7 @@ class EnrichmentService:
 
     def _next_pending(self, job_id):
         with self.database.read() as db:
-            row = db.execute("""SELECT position, name, attempts FROM artist_enrichment_items
+            row = db.execute("""SELECT position, name, attempts, result FROM artist_enrichment_items
                                 WHERE job_id=? AND state='pending' ORDER BY position LIMIT 1""", (job_id,)).fetchone()
         return dict(row) if row else None
 

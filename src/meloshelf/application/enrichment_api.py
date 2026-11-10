@@ -124,7 +124,7 @@ def after_scan(server) -> dict:
 
 
 def get_settings(server) -> tuple[int, dict]:
-    return 200, {'auto_enrich': auto_enabled(server), 'limit_per_scan': AUTO_LIMIT}
+    return 200, {'auto_enrich': auto_enabled(server), 'limit_per_scan': AUTO_LIMIT, 'remaining': remaining(server)}
 
 
 def set_settings(server, payload: dict) -> tuple[int, dict]:
@@ -133,3 +133,13 @@ def set_settings(server, payload: dict) -> tuple[int, dict]:
         return 400, {'error': 'auto_enrich must be true or false'}
     server.store.set_setting(SETTING, value)
     return 200, {'auto_enrich': value, 'limit_per_scan': AUTO_LIMIT}
+
+
+def remaining(server) -> int:
+    """Distinct artist names that still have no stored answer: the work left for later batches. The batch limit
+    (AUTO_LIMIT) only bounds one run; it never hides names, and every run continues with the ones not yet answered."""
+    from meloshelf.application.artist_lookup import distinct_names
+    from meloshelf.domain.artists import canonical_key
+    from meloshelf.infrastructure.artist_identity_store import ArtistLinks
+    stored = ArtistLinks(server.database).all()
+    return sum(1 for name in distinct_names(server.database) if canonical_key(name) not in stored)

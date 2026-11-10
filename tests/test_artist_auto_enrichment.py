@@ -207,3 +207,45 @@ def test_a_completed_scan_calls_the_after_scan_hook_once_and_a_failing_hook_does
     service._finish(job_id, _Control('scan', 0.0, time.time), None)
     assert calls == [job_id]
     assert service.store.get(job_id)['state'] == 'completed', 'the scan stays completed although the hook failed'
+
+
+# ── the batch limit is not a permanent cutoff ───────────────────────────────────
+
+def _many_names(db, count):
+    LibraryRepository(db).save_many([Track(f'/m{i}.mp3', 1, '.mp3', 1, 'T', f'Band {i:04d}', 'A', '', 'tagged')
+                                     for i in range(count)])
+
+
+def test_repeated_automatic_runs_work_through_a_library_larger_than_one_batch(tmp_path, monkeypatch):
+    monkeypatch.setattr(enrichment_api, 'AUTO_LIMIT', 40)
+    client = FastClient()
+    running = make_server(tmp_path, client)
+    try:
+        _many_names(running.database, 96)            # 100 names in all with the four from make_server
+        running.store.set_setting(enrichment_api.SETTING, True)
+        runs = 0
+        while enrichment_api.remaining(running) > 0 and runs < 10:
+            result = enrichment_api.after_scan(running)
+            assert result['started'] is True and result['planned'] <= 40
+            assert wait_until(lambda: not enrichment_api._worker_busy(running))
+            runs += 1
+        assert runs == 3, 'one hundred names in batches of forty'
+        assert enrichment_api.remaining(running) == 0
+        assert len(client.calls) == 100 and len(set(client.calls)) == 100, 'no name is looked up twice'
+    finally:
+        running.server_close()
+
+
+def test_the_settings_endpoint_reports_how_many_names_still_have_no_stored_answer(tmp_path):
+    running = make_server(tmp_path, FastClient())
+    base = f'http://127.0.0.1:{running.server_address[1]}'
+    thread = threading.Thread(target=running.serve_forever, kwargs={'poll_interval': .01}, daemon=True)
+    thread.start()
+    try:
+        assert json.loads(request(base, 'GET', '/api/artist-enrichment/settings')[2])['remaining'] == 4
+        ArtistLinks(running.database).record('Adele', decide_link('Adele', [ArtistCandidate('mb-a', 'Adele', 100)]),
+                                             looked_up_at=1.0)
+        assert json.loads(request(base, 'GET', '/api/artist-enrichment/settings')[2])['remaining'] == 3
+    finally:
+        running.shutdown()
+        running.server_close()

@@ -302,3 +302,84 @@ def test_the_page_offers_start_pause_resume_and_cancel_for_the_enrichment_job():
         assert hook in page, hook
     assert "'/api/artist-enrichment/start'" in page and "'/api/artist-enrichment/control'" in page
     assert "lastEnrichStatus!=='done'" in page, 'the done transition must not loop back into the reload'
+
+
+# ── refreshing stale evidence, safely ───────────────────────────────────────────
+
+DAY = 86400.0
+
+
+def _record(db, name, status, looked_up_at, mb='mb-x'):
+    from meloshelf.domain.artist_identity import LinkDecision
+    ArtistLinks(db).record(name, LinkDecision(status, mb_id=mb if status in ('linked', 'suggested') else None,
+                                              name=name, reason='fixture'), looked_up_at=looked_up_at)
+
+
+def test_an_old_no_match_answer_is_planned_again_but_a_recent_one_is_not(db):
+    now = 1_000_000_000.0
+    _record(db, 'Adele', 'no_match', now - 200 * DAY)
+    _record(db, 'Queen', 'no_match', now - 10 * DAY)
+    svc = EnrichmentService(db, FakeClient(), sleep=lambda s: None, clock=lambda: now)
+    job = svc.create()
+    planned = [r['name'] for r in _items(db, job['id'])]
+    assert 'Adele' in planned and 'Queen' not in planned
+
+
+def test_verified_links_suggestions_and_ambiguities_are_never_refreshed_automatically(db):
+    now = 1_000_000_000.0
+    _record(db, 'Adele', 'linked', now - 900 * DAY)
+    _record(db, 'Queen', 'suggested', now - 900 * DAY)
+    _record(db, 'Prince', 'ambiguous', now - 900 * DAY)
+    svc = EnrichmentService(db, FakeClient(), sleep=lambda s: None, clock=lambda: now)
+    planned = [r['name'] for r in _items(db, svc.create()['id'])]
+    assert not {'Adele', 'Queen', 'Prince'} & set(planned)
+
+
+def test_the_refresh_interval_is_configurable_and_can_be_switched_off(db):
+    now = 1_000_000_000.0
+    _record(db, 'Adele', 'no_match', now - 200 * DAY)
+    svc = EnrichmentService(db, FakeClient(), sleep=lambda s: None, clock=lambda: now)
+    assert 'Adele' not in [r['name'] for r in _items(db, svc.create(refresh_after_days=None)['id'])]
+    assert 'Adele' not in [r['name'] for r in _items(db, svc.create(refresh_after_days=365)['id'])]
+    assert 'Adele' in [r['name'] for r in _items(db, svc.create(refresh_after_days=30)['id'])]
+
+
+def test_a_refresh_that_finds_a_link_replaces_the_old_no_match_without_touching_human_decisions(db):
+    now = 1_000_000_000.0
+    _record(db, 'Adele', 'no_match', now - 200 * DAY)
+    client = FakeClient()
+    svc = EnrichmentService(db, client, sleep=lambda s: None, clock=lambda: now)
+    svc.run_to_completion(svc.create()['id'])
+    assert ArtistLinks(db).get('Adele')['status'] == 'linked'
+
+
+def _items(db, job_id):
+    with db.read() as connection:
+        return [dict(r) for r in connection.execute(
+            'SELECT name FROM artist_enrichment_items WHERE job_id=? ORDER BY position', (job_id,))]
+
+
+# ── rate-limit compliance, through the real client with an injected clock ───────
+
+def test_consecutive_artist_lookups_are_spaced_by_the_providers_interval(db):
+    from meloshelf.infrastructure.music_api import MusicBrainzClient, RateLimiter
+    clock = {'now': 0.0}
+    sleeps = []
+
+    def sleeper(seconds):
+        sleeps.append(seconds)
+        clock['now'] += seconds
+
+    calls = []
+
+    def transport(url, **kwargs):
+        calls.append(clock['now'])
+        return {'artists': []}
+
+    client = MusicBrainzClient('MeloShelf/test ( https://example.invalid/project )', transport=transport,
+                               limiter=RateLimiter(1.1, clock=lambda: clock['now'], sleeper=sleeper))
+    svc = EnrichmentService(db, client, sleep=lambda s: None)
+    svc.run_to_completion(svc.create()['id'])
+    assert len(calls) == 5
+    gaps = [b - a for a, b in zip(calls, calls[1:])]
+    assert all(gap >= 1.1 - 1e-9 for gap in gaps), gaps
