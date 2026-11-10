@@ -39,6 +39,7 @@ section[data-v]{display:none}section[data-v].on{display:block}
 .av{aspect-ratio:1;width:100%;max-width:132px;border-radius:50%;display:grid;place-items:center;background:hsl(var(--h) 38% var(--cl));color:hsl(var(--h) 40% var(--ct));font:700 32px "Bricolage Grotesque",sans-serif;letter-spacing:-.03em}
 .av.q{background:transparent;border:2px dashed var(--mu);color:var(--mu)}
 .cv img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;border-radius:inherit}.cv.cover:before,.cv.cover::after{display:none}
+.song-cell{display:flex;align-items:center;gap:10px}.thumb{flex:none;width:36px;height:36px;border-radius:8px;background:var(--ln);overflow:hidden;display:inline-block}.thumb img{width:100%;height:100%;object-fit:cover;display:block}
 .cover-note{display:block;font-size:12px;color:var(--mu);margin-top:2px}.cover-tools{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
 .av{overflow:hidden}.av.photo{background:var(--ln)}.av img{width:100%;height:100%;object-fit:cover;display:block}
 .av.sm{width:56px;max-width:56px;font-size:18px;flex:none}
@@ -313,6 +314,8 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
   // If an image cannot be loaded, fall back to the initials rather than showing a broken picture.
   document.addEventListener('error',e=>{
     const img=e.target;if(!img||img.tagName!=='IMG')return;
+    const thumb=img.closest('.thumb');
+    if(thumb){thumb.removeAttribute('title');img.remove();return}   // no picture for this song: the quiet tile stays
     const tile=img.closest('.cv.cover');
     if(tile){tile.classList.remove('cover');tile.innerHTML='<i></i>';return}   // a cover that cannot load: neutral tile
     const av=img.closest('.av.photo');if(!av)return;
@@ -730,7 +733,10 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
       $('lS').innerHTML=data.tracks.map(t=>{
         const tag=TAGS[t.status]||TAGS.unidentified;const ident=IDENT[t.identification]||IDENT.awaiting;
         const decided=t.decision&&t.decision!=='pending'?` · ${esc(t.decision)}`:'';
-        return `<tr><td title="${esc(t.path)}">${esc(t.title||baseName(t.path))}</td><td>${esc(t.artist||'—')}</td><td>${esc(t.album||'—')}</td><td class="n">${esc(String(t.year||'').slice(0,4))}</td><td><span class="tag ${tag[0]}">${tag[1]}</span></td><td><span class="tag ${ident[0]}">${ident[1]}${decided}</span></td></tr>`;
+        const art=t.art;
+        const artLabel=!art?'':art.source==='embedded'?'Picture from the file tags (not a verified release)':art.provenance==='user'?'Cover chosen by you':art.verified?'Album cover from the verified release':'Album cover';
+        const thumb=art&&live?`<span class="thumb" title="${esc(artLabel)}"><img src="${esc(art.url)}" alt="" loading="lazy" decoding="async" width="36" height="36"></span>`:'<span class="thumb"></span>';
+        return `<tr><td title="${esc(t.path)}"><span class="song-cell">${thumb}${esc(t.title||baseName(t.path))}</span></td><td>${esc(t.artist||'—')}</td><td>${esc(t.album||'—')}</td><td class="n">${esc(String(t.year||'').slice(0,4))}</td><td><span class="tag ${tag[0]}">${tag[1]}</span></td><td><span class="tag ${ident[0]}">${ident[1]}${decided}</span></td></tr>`;
       }).join('')||`<tr><td colspan="6" class="m">${v.q||v.status?'No song matches this search or filter.':'No songs yet. Scan a folder to index your files.'}</td></tr>`;
       $('cS').textContent=`${num(data.total)} song${data.total===1?'':'s'}`;pager('songs',data.total,data.tracks.length);
     }catch(err){report(err)}

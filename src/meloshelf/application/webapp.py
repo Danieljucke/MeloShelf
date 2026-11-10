@@ -321,12 +321,28 @@ class ApiHandler(BaseHTTPRequestHandler):
             status=_text(q,'status')
             if status and status not in TRACK_STATUSES:raise BadRequest('Invalid status')
             search=_text(q,'q')
-            return handler_json(self,200,{'tracks':server.repo.list_tracks(limit=limit,offset=offset,query=search,status=status),
+            from meloshelf.application import album_cover_api
+            tracks=album_cover_api.annotate_tracks(server,server.repo.list_tracks(limit=limit,offset=offset,query=search,status=status))
+            return handler_json(self,200,{'tracks':tracks,
                                           'total':server.repo.count_tracks(query=search,status=status),'offset':offset,'limit':limit})
         if route=='/api/artists':
             limit,offset=_paging(q)
             artists,total=server.repo.artists(limit=limit,offset=offset,query=_text(q,'q'))
             return handler_json(self,200,{'artists':artists,'total':total,'offset':offset,'limit':limit})
+        if route=='/api/track-artwork':
+            # The picture inside an indexed file's own tags (read-only). Never served for a path that is not in the index.
+            wanted=_text(q,'path')
+            if not wanted:return handler_json(self,400,{'error':'path is required'})
+            with server.database.read() as db:
+                indexed=db.execute('SELECT 1 FROM tracks WHERE path=?',(wanted,)).fetchone()
+            if not indexed:return handler_json(self,404,{'error':'That file is not in the library'})
+            from meloshelf.infrastructure.embedded_art import read_embedded_art
+            found=read_embedded_art(wanted)
+            if found is None:return handler_json(self,404,{'error':'No picture is embedded in this file'})
+            content_type,data=found
+            self.send_response(200);self.send_header('Content-Type',content_type)
+            self.send_header('Cache-Control','private, max-age=300');self.send_header('X-Content-Type-Options','nosniff')
+            self.send_header('Content-Length',str(len(data)));self.end_headers();self.wfile.write(data);return
         if route in ('/api/album-cover','/api/album-cover/info'):
             album,artist=_text(q,'album'),_text(q,'artist')
             if not album or not artist:return handler_json(self,400,{'error':'album and artist are required'})

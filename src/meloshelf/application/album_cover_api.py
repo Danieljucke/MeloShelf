@@ -47,3 +47,21 @@ def annotate(server, albums: list[dict]) -> list[dict]:
             cover['url'] = '/api/album-cover?' + urlencode({'album': pair[0], 'artist': pair[1]})
         album['cover'] = cover
     return albums
+
+
+def annotate_tracks(server, tracks: list[dict]) -> list[dict]:
+    """Say where each song's thumbnail comes from. A verified album cover (or the person's own choice) when one applies;
+    otherwise the picture embedded in the file's tags, marked unverified. The page requests the image lazily."""
+    from urllib.parse import quote
+    pairs = [(t.get('album') or '', t.get('artist') or '') for t in tracks]
+    summaries = server.covers.summaries([p for p in pairs if p[0]]) if any(p[0] for p in pairs) else {}
+    for track, pair in zip(tracks, pairs):
+        cover = summaries.get(pair)
+        if cover and cover.get('has_cover'):
+            track['art'] = {'source': 'album', 'verified': cover['provenance'] != 'user' and cover['state'] in (
+                'verified', 'verified_group'), 'provenance': cover['provenance'],
+                'url': '/api/album-cover?' + urlencode({'album': pair[0], 'artist': pair[1]})}
+        else:
+            track['art'] = {'source': 'embedded', 'verified': False,
+                            'url': '/api/track-artwork?path=' + quote(track['path'], safe='')}
+    return tracks
