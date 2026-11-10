@@ -155,3 +155,12 @@ def test_every_script_built_phrase_names_a_key_and_its_english_matches_the_catal
     for key, english in calls:
         assert key in ENGLISH, key
         assert english == ENGLISH[key], f'{key}: script says {english!r}, catalog says {ENGLISH[key]!r}'
+
+
+def test_the_embedded_catalogs_contain_no_raw_angle_bracket_so_no_comment_or_script_sequence_can_form():
+    """A raw '<!--' followed by '<script' inside a script element can confuse the HTML parser. Every '<' in the
+    embedded JSON is written as \u003c, which JSON reads back as the same character."""
+    match = re.search(r'<script type="application/json" id="i18n-data">(.*?)</script>', PAGE, re.S)
+    block = match.group(1)
+    assert '<' not in block and '<!--' not in block
+    assert json.loads(block)['fr'] == catalog('fr')

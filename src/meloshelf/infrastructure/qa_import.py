@@ -57,7 +57,10 @@ def _rows(text: str) -> tuple[dict, list[list[str]]]:
         raise ValueError('This looks like a binary file, not a CSV sheet.')
     first = text.splitlines()[0]
     delimiter = ';' if first.count(';') > first.count(',') else ','
-    parsed = list(csv.reader(io.StringIO(text, newline=''), delimiter=delimiter))
+    try:
+        parsed = list(csv.reader(io.StringIO(text, newline=''), delimiter=delimiter))
+    except csv.Error as exc:            # e.g. a field longer than csv's limit: refuse the sheet, never crash
+        raise ValueError(f'The sheet could not be read: {exc}.') from None
     header, body = parsed[0], [r for r in parsed[1:] if any(cell.strip() for cell in r)]
     columns = _columns(header)
     if len(body) > MAX_ROWS:

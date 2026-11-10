@@ -13,6 +13,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from meloshelf.infrastructure.redirect_policy import ARCHIVE_IMAGE_HOST, open_restricted
+
 log = logging.getLogger(__name__)
 
 RELEASE_ID = re.compile(r'^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$', re.IGNORECASE)
@@ -33,7 +35,7 @@ def fetch_from_archive(url: str):
     """Return (status, content_type, bytes). status is 'image', 'missing' or 'other'."""
     request = urllib.request.Request(url, headers={'User-Agent': USER_AGENT, 'Accept': 'image/*'})
     try:
-        with urllib.request.urlopen(request, timeout=20) as response:
+        with open_restricted(request, ARCHIVE_IMAGE_HOST) as response:
             content_type = (response.headers.get('Content-Type') or '').split(';')[0].strip().lower()
             data = response.read(MAX_IMAGE_BYTES + 1)
     except urllib.error.HTTPError as exc:

@@ -307,3 +307,10 @@ def test_the_page_offers_the_import_with_a_preview_step_and_named_checkboxes():
     assert 'id="qaImport"' in page and "mode:'preview'" in page and "mode:'apply'" in page
     assert 'data-overwrite' in page and 'aria-label="Replace my label for' in page
     assert 'Your existing labels are never replaced unless you tick them' in page
+
+
+def test_an_oversize_field_is_a_refused_sheet_not_a_server_error(database):
+    """csv raises its own error type for a field over its default limit; it must reach the user as a 400."""
+    with pytest.raises(ValueError) as error:
+        QaImporter(database).plan('path,label\nG:/Music/a.mp3,' + 'x' * 200_000 + '\n')
+    assert 'field' in str(error.value).lower()

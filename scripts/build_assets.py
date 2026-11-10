@@ -121,7 +121,8 @@ def build_i18n(directory: Path) -> str:
         if not isinstance(data, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in data.items()):
             raise SystemExit(f'{code}.json must map text keys to text values')
         catalogs[code] = data
-    text = json.dumps(catalogs, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
+    # Every '<' becomes <: JSON reads it back unchanged, and no '</', '<!--' or '<script' can reach the parser.
+    text = json.dumps(catalogs, ensure_ascii=False, separators=(',', ':')).replace('<', '\\u003c')
     return f'<script type="application/json" id="i18n-data">{text}</script>'
 
 

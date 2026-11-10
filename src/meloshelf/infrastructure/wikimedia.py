@@ -13,6 +13,7 @@ import urllib.request
 from urllib.parse import quote, urlencode
 
 from meloshelf.infrastructure.music_api import APIError, RateLimiter, _request_json, provider_limiter
+from meloshelf.infrastructure.redirect_policy import WIKIMEDIA_IMAGE_HOST, open_restricted
 
 MB_URL = 'https://musicbrainz.org/ws/2/artist/{mbid}?inc=url-rels&fmt=json'
 WIKIDATA_URL = 'https://www.wikidata.org/wiki/Special:EntityData/{qid}.json'
@@ -31,7 +32,7 @@ def _plain(value) -> str:
 def _fetch_bytes(url: str, user_agent: str):
     request = urllib.request.Request(url, headers={'User-Agent': user_agent, 'Accept': 'image/jpeg,image/png'})
     try:
-        with urllib.request.urlopen(request, timeout=20) as response:
+        with open_restricted(request, WIKIMEDIA_IMAGE_HOST) as response:
             content_type = (response.headers.get('Content-Type') or '').split(';')[0].strip().lower()
             data = response.read(MAX_BYTES + 1)
     except urllib.error.HTTPError as exc:
