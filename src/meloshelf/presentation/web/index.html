@@ -211,7 +211,7 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
 <div class="card settings-card" aria-labelledby="setupTitle"><h2 id="setupTitle" style="font-size:19px">Identification services</h2>
 <p class="m" id="setupStatus" role="status" style="margin-top:8px;font-size:14px">Checking configuration…</p>
 <div class="setting"><span><b>AcoustID application key</b><small id="acoustidState">Not checked yet.</small></span>
-<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><label class="sr-only" for="cfgAcoustid">AcoustID application key</label><input type="password" id="cfgAcoustid" autocomplete="off" spellcheck="false" placeholder="Enter a new key" style="font:inherit;color:var(--ink);background:var(--sf);border:1px solid var(--ln);border-radius:12px;padding:8px 12px;width:min(260px,100%)"><button class="mini-btn" type="button" id="saveAcoustid">Save key</button><button class="mini-btn" type="button" id="clearAcoustid">Remove</button><button class="mini-btn" type="button" id="testAcoustid">Test</button></div></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><label class="sr-only" for="cfgAcoustid">AcoustID application key</label><input type="password" id="cfgAcoustid" autocomplete="off" spellcheck="false" placeholder="Enter a new key" style="font:inherit;color:var(--ink);background:var(--sf);border:1px solid var(--ln);border-radius:12px;padding:8px 12px;width:min(260px,100%)"><button class="mini-btn" type="button" id="saveAcoustid">Save key</button><button class="mini-btn" type="button" id="clearAcoustid">Remove</button><button class="mini-btn" type="button" id="testAcoustid">Test</button><button class="mini-btn" type="button" id="retryAcoustid" hidden>Retry test</button></div></div>
 <div class="setting"><span><b>MusicBrainz contact</b><small id="contactState">Not checked yet. Used only in the request identification header.</small></span>
 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><label class="sr-only" for="cfgContact">MusicBrainz contact email</label><input type="email" id="cfgContact" autocomplete="email" placeholder="name@example.org" style="font:inherit;color:var(--ink);background:var(--sf);border:1px solid var(--ln);border-radius:12px;padding:8px 12px;width:min(260px,100%)"><button class="mini-btn" type="button" id="saveContact">Save contact</button><button class="mini-btn" type="button" id="testContact">Test</button></div></div>
 <div class="setting"><span><b>Chromaprint (fpcalc) location</b><small id="fpcalcState">Not checked yet.</small></span>
@@ -583,14 +583,24 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
   // ── automation settings: every control is read from and saved to the API ──
   // ── identification setup: values are write-only; the page only ever shows presence and source ──
   const SOURCE={'secure store':'saved in your credential store','settings':'saved in MeloShelf','environment':'set in the environment','none':'not set','PATH':'found on PATH','setting':'saved in MeloShelf'};
+  // Last result of the AcoustID test, as the server reported it. Labels follow the server's state, never guesses.
+  const ACOUSTID_LABEL={valid:'Configured · tested',invalid_key:'Invalid',unreachable:'Unreachable',rate_limited:'Rate limited',provider_error:'Provider error',request_rejected:'Request rejected',store_unavailable:'Store unavailable',fingerprint_unavailable:'Test unavailable',provider_rejected:'Rejected'};
+  let lastConfig=null, lastAcoustid=null;
+  function renderSetup(){
+    const c=lastConfig;if(!c)return;
+    const keyBase=c.acoustid.configured?`Configured · ${SOURCE[c.acoustid.source]||c.acoustid.source}`:'Missing · identification needs your own key.';
+    $('acoustidState').textContent=lastAcoustid?`${ACOUSTID_LABEL[lastAcoustid.state]||'Not verified'} · checked ${lastAcoustid.checked}. ${lastAcoustid.message}`:keyBase;
+    $('retryAcoustid').hidden=!lastAcoustid||lastAcoustid.ok;
+    $('contactState').textContent=c.musicbrainz.configured?`Configured · ${SOURCE[c.musicbrainz.source]||c.musicbrainz.source}`:'Missing · release details are skipped until a contact is set.';
+    $('fpcalcState').textContent=c.fpcalc.configured?`Available · ${SOURCE[c.fpcalc.source]||c.fpcalc.source}`:'Not found · install Chromaprint or give its full path.';
+  }
   async function loadSetup(){
     if(!live){$('setupStatus').textContent='Demo mode: identification setup is available in the MeloShelf application.';return}
     try{
-      const c=(await api('/api/config')).configuration;
-      $('acoustidState').textContent=c.acoustid.configured?`Configured · ${SOURCE[c.acoustid.source]||c.acoustid.source}`:'Missing · identification needs your own key.';
-      $('contactState').textContent=c.musicbrainz.configured?`Configured · ${SOURCE[c.musicbrainz.source]||c.musicbrainz.source}`:'Missing · release details are skipped until a contact is set.';
-      $('fpcalcState').textContent=c.fpcalc.configured?`Found · ${SOURCE[c.fpcalc.source]||c.fpcalc.source}`:'Not found · install Chromaprint or give its full path.';
-      $('setupStatus').textContent=c.secure_store.available?'Secrets are stored in your operating system’s credential store.':'No secure credential store is available: keys can only come from the environment.';
+      const body=await api('/api/config');
+      lastConfig=body.configuration;
+      renderSetup();
+      $('setupStatus').textContent=(lastConfig.secure_store.available?'Secrets are stored in your operating system’s credential store.':'No secure credential store is available: keys can only come from the environment.')+(body.instance?` Connected to MeloShelf process ${body.instance.process} on port ${body.instance.port}.`:'');
     }catch(err){report(err)}
   }
   async function saveSetup(body,done){
@@ -602,10 +612,17 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
   $('saveFpcalc').onclick=()=>saveSetup({fpcalc_path:$('cfgFpcalc').value.trim()},'Chromaprint location saved.');
   async function runTest(target){
     $('testResult').textContent='Testing…';
-    try{const r=await api('/api/config/test',{target});$('testResult').textContent=(r.ok?'OK · ':'Problem · ')+r.message}
-    catch(err){$('testResult').textContent=err.message}
+    try{
+      const r=await api('/api/config/test',{target});
+      $('testResult').textContent=(r.ok?'OK · ':'Problem · ')+r.message;
+      if(target==='acoustid'){lastAcoustid={ok:r.ok,state:r.state,message:r.message,checked:new Date().toLocaleTimeString()};renderSetup()}
+    }catch(err){
+      // A fetch that never completes means no MeloShelf process answered this page: say so, with the cause.
+      $('testResult').textContent=err instanceof TypeError?'This page cannot reach MeloShelf (the request failed before an answer). The application may have stopped or restarted: reload this page or restart MeloShelf, then retry.':err.message;
+      if(target==='acoustid')$('retryAcoustid').hidden=false;
+    }
   }
-  $('testAcoustid').onclick=()=>runTest('acoustid');$('testContact').onclick=()=>runTest('musicbrainz');$('testFpcalc').onclick=()=>runTest('fpcalc');
+  $('testAcoustid').onclick=()=>runTest('acoustid');$('retryAcoustid').onclick=()=>runTest('acoustid');$('testContact').onclick=()=>runTest('musicbrainz');$('testFpcalc').onclick=()=>runTest('fpcalc');
 
   async function loadSettings(){
     loadSetup();
