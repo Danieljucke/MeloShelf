@@ -90,19 +90,52 @@ class MatchStore:
         with self.database.write() as db:
             db.execute('INSERT OR REPLACE INTO app_settings(key,value) VALUES(?,?)',(key,json.dumps(value)))
 
+    # Settings exposed to the interface, with the storage key behind each one.
+    AUTOMATION_KEYS={'auto_approve_enabled':'auto_approve_enabled','threshold':THRESHOLD_KEY,
+                     'strict_checks':'strict_checks','review_ambiguous':'review_ambiguous'}
+    AUTOMATION_DEFAULTS={'auto_approve_enabled':True,'threshold':DEFAULT_THRESHOLD,'strict_checks':True,'review_ambiguous':True}
+
+    def automation_settings(self) -> dict:
+        return {name:self.get_setting(key,self.AUTOMATION_DEFAULTS[name]) for name,key in self.AUTOMATION_KEYS.items()}
+
+    def automation_policy(self) -> dict:
+        """Keyword arguments for ``domain.decisions.status_for``."""
+        settings=self.automation_settings()
+        return {'threshold':settings['threshold'],'auto_enabled':settings['auto_approve_enabled'],
+                'strict':settings['strict_checks'],'review_ambiguous':settings['review_ambiguous']}
+
+    def update_automation_settings(self,changes:dict) -> int:
+        """Validate every change before writing any, persist them, then reevaluate.
+
+        Returns the number of stored results whose status was recomputed.
+        """
+        unknown=set(changes)-set(self.AUTOMATION_KEYS)
+        if unknown:
+            raise ValueError(f'Unknown setting: {", ".join(sorted(unknown))}')
+        for name,value in changes.items():
+            if name=='threshold':
+                low,high=THRESHOLD_RANGE
+                if type(value) is not int or not low<=value<=high:
+                    raise ValueError(f'Auto-approval threshold must be a whole number from {low} to {high}')
+            elif type(value) is not bool:
+                raise ValueError(f'{name} must be true or false')
+        for name,value in changes.items():
+            self.set_setting(self.AUTOMATION_KEYS[name],value)
+        return self.reevaluate()
+
     def reevaluate(self) -> int:
         """Recompute automatic statuses from stored evidence after a settings change.
 
         No provider is contacted and no user decision is altered: accepted and rejected
         records keep their decision and only their displayed status is recomputed.
         """
-        threshold=self.get_setting(THRESHOLD_KEY,DEFAULT_THRESHOLD)
+        policy=self.automation_policy()
         with self.database.write() as db:
             rows=db.execute('SELECT path,decision,data FROM match_results').fetchall()
             for row in rows:
                 candidates=json.loads(row['data']).get('candidates',[])
                 evidence=[Evidence(**c['evidence']) for c in candidates if c.get('evidence')]
-                status=status_for(evidence,threshold=threshold,user_decision=row['decision'])
+                status=status_for(evidence,user_decision=row['decision'],**policy)
                 db.execute('UPDATE match_results SET recording_status=? WHERE path=?',(status,row['path']))
         return len(rows)
 

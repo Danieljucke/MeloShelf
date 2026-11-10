@@ -168,6 +168,8 @@ class ApiHandler(BaseHTTPRequestHandler):
             limit,offset=_paging(q)
             artists,total=server.repo.artists(limit=limit,offset=offset,query=_text(q,'q'))
             return handler_json(self,200,{'artists':artists,'total':total,'offset':offset,'limit':limit})
+        if route=='/api/settings':
+            return handler_json(self,200,server.store.automation_settings())
         if route=='/api/artist-identities':
             limit,offset=_paging(q)
             artists,total=server.repo.artist_identities(limit=limit,offset=offset,query=_text(q,'q'))
@@ -218,6 +220,10 @@ class ApiHandler(BaseHTTPRequestHandler):
             result=jobs.start_identify(limit,offline)
             accepted=result['started'] or result.get('nothing_to_do',False)  # an empty queue is not a conflict
             return handler_json(self,202 if accepted else 409,{**result,'error':result.get('reason','')})
+        if path=='/api/settings':
+            try:reevaluated=self.server.store.update_automation_settings(payload)
+            except ValueError as exc:return handler_json(self,400,{'error':str(exc)})
+            return handler_json(self,200,{'settings':self.server.store.automation_settings(),'reevaluated':reevaluated})
         if path=='/api/stop':
             jobs.pause_all();return handler_json(self,200,{'stopping':True})
         if path.startswith('/api/jobs/'):

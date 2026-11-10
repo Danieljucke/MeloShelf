@@ -174,8 +174,7 @@ class RecognitionService:
                                            local_duration=fingerprint.duration)) for c in candidates),
                       key=lambda pair:(pair[1].score,pair[1].provider_score),reverse=True)
         verdict=assess_match([e for _,e in scored])
-        threshold=self.store.get_setting(THRESHOLD_KEY,DEFAULT_THRESHOLD)
-        recording_status=status_for([e for _,e in scored],threshold=threshold)
+        recording_status=status_for([e for _,e in scored],**self.store.automation_policy())
         proposable=verdict.verdict not in ('none','insufficient')
         status=RecognitionStatus.REVIEW if proposable else RecognitionStatus.UNMATCHED
         code='' if proposable else ('no_match' if verdict.verdict=='none' else 'insufficient_evidence')

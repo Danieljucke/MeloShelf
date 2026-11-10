@@ -3,6 +3,13 @@
 The MeloShelf score is a ranking heuristic, not a probability of being correct.
 Automatic approval confirms only the recording identity. It never chooses an
 album edition, never changes a file, and never overrides a user decision.
+
+Options:
+    auto_enabled      turn automatic approval off entirely (everything goes to review)
+    strict            require at least one agreeing tag or duration before approving;
+                      contradictions always block approval, in both modes
+    review_ambiguous  keep ambiguous results in the review queue; when off, they are
+                      left unidentified instead of being offered for review
 """
 from meloshelf.domain.matching import Evidence, assess_match
 
@@ -16,14 +23,17 @@ REJECTED = 'REJECTED'
 UNIDENTIFIED = 'UNIDENTIFIED'
 EDITION_PENDING = 'EDITION_PENDING'
 
+DEFAULT_POLICY = {'threshold': DEFAULT_THRESHOLD, 'auto_enabled': True, 'strict': True, 'review_ambiguous': True}
+
 
 def _corroborated(top: Evidence) -> bool:
-    """At least one independent signal agrees: the fingerprint alone is never enough."""
+    """At least one independent signal agrees: the fingerprint alone is never enough in strict mode."""
     return 'match' in (top.title, top.artist, top.duration)
 
 
 def decide(top: Evidence | None, verdict: str, *, threshold: int = DEFAULT_THRESHOLD,
-           user_decision: str = '') -> str:
+           user_decision: str = '', auto_enabled: bool = True, strict: bool = True,
+           review_ambiguous: bool = True) -> str:
     """Recording status for the best candidate, given the overall verdict."""
     if user_decision == 'rejected':
         return REJECTED
@@ -31,18 +41,23 @@ def decide(top: Evidence | None, verdict: str, *, threshold: int = DEFAULT_THRES
         return USER_APPROVED
     if top is None or verdict in ('none', 'insufficient'):
         return UNIDENTIFIED
+    if verdict == 'ambiguous' and not review_ambiguous:
+        return UNIDENTIFIED
     if verdict in ('ambiguous', 'conflict'):
         return NEEDS_REVIEW
     contradicted = top.title == 'conflict' or top.artist == 'conflict' or top.duration == 'mismatch'
-    if top.score >= threshold and _corroborated(top) and not contradicted:
+    if contradicted or not auto_enabled:
+        return NEEDS_REVIEW
+    if top.score >= threshold and (not strict or _corroborated(top)):
         return AUTO_APPROVED
     return NEEDS_REVIEW
 
 
-def status_for(evidence: list[Evidence], *, threshold: int = DEFAULT_THRESHOLD, user_decision: str = '') -> str:
+def status_for(evidence: list[Evidence], *, user_decision: str = '', **policy) -> str:
     """Recording status for a ranked list of candidate evidence (best first)."""
+    options = {**DEFAULT_POLICY, **policy}
     verdict = assess_match(evidence).verdict
-    return decide(evidence[0] if evidence else None, verdict, threshold=threshold, user_decision=user_decision)
+    return decide(evidence[0] if evidence else None, verdict, user_decision=user_decision, **options)
 
 
 def edition_state(release_count: int) -> str:
