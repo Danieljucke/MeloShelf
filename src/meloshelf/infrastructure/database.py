@@ -106,7 +106,16 @@ def _create_job_tables(connection: sqlite3.Connection) -> None:
 
 
 # Ordered migrations: index N upgrades user_version N to N+1.
-MIGRATIONS = (_create_tables, _create_job_tables)
+def _add_decision_state(connection: sqlite3.Connection) -> None:
+    connection.execute("ALTER TABLE match_results ADD COLUMN recording_status TEXT NOT NULL DEFAULT ''")
+    connection.execute('''
+        CREATE TABLE app_settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        )''')
+
+
+MIGRATIONS = (_create_tables, _create_job_tables, _add_decision_state)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 

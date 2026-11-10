@@ -3,7 +3,11 @@ import json
 import time
 from pathlib import Path
 
+from meloshelf.domain.decisions import DEFAULT_THRESHOLD, THRESHOLD_RANGE, status_for
+from meloshelf.domain.matching import Evidence
 from meloshelf.infrastructure.database import Database, as_database
+
+THRESHOLD_KEY = 'auto_approve_threshold'
 
 
 class MatchStore:
@@ -21,14 +25,14 @@ class MatchStore:
         with self.database.write() as db:
             db.execute('INSERT OR REPLACE INTO remote_cache VALUES(?,?,?)',(key,json.dumps(data,ensure_ascii=False),int(time.time())))
 
-    def put_result(self,path,size,mtime_ns,status,data):
+    def put_result(self,path,size,mtime_ns,status,data,*,recording_status=''):
         with self.database.write() as db:
-            db.execute('''INSERT INTO match_results(path,file_size,file_mtime_ns,status,data,created_at,decision)
-                VALUES(?,?,?,?,?,?, 'pending') ON CONFLICT(path) DO UPDATE SET file_size=excluded.file_size,
+            db.execute("""INSERT INTO match_results(path,file_size,file_mtime_ns,status,data,created_at,decision,recording_status)
+                VALUES(?,?,?,?,?,?, 'pending', ?) ON CONFLICT(path) DO UPDATE SET file_size=excluded.file_size,
                 file_mtime_ns=excluded.file_mtime_ns,status=excluded.status,data=excluded.data,
-                created_at=excluded.created_at,decision='pending',
-                selected_recording_id='',selected_release_id='' ''',
-                (str(path),size,mtime_ns,status,json.dumps(data,ensure_ascii=False),int(time.time())))
+                created_at=excluded.created_at,decision='pending',recording_status=excluded.recording_status,
+                selected_recording_id='',selected_release_id=''""",
+                (str(path),size,mtime_ns,status,json.dumps(data,ensure_ascii=False),int(time.time()),recording_status))
 
     @staticmethod
     def _get_result(db,path):
@@ -40,11 +44,17 @@ class MatchStore:
         with self.database.read() as db:
             return self._get_result(db,path)
 
+    def recording_status(self,path) -> str:
+        with self.database.read() as db:
+            row=db.execute('SELECT recording_status FROM match_results WHERE path=?',(str(path),)).fetchone()
+        return row['recording_status'] if row else ''
+
     def list_results(self,limit=100,offset=0):
         with self.database.read() as db:
             rows=db.execute('SELECT * FROM match_results ORDER BY created_at DESC,path LIMIT ? OFFSET ?',
                             (min(500,max(1,int(limit))),max(0,int(offset)))).fetchall()
-        return [dict(path=r['path'],status=r['status'],decision=r['decision'],selected_recording_id=r['selected_recording_id'],created_at=r['created_at'],**json.loads(r['data'])) for r in rows]
+        return [dict(path=r['path'],status=r['status'],decision=r['decision'],selected_recording_id=r['selected_recording_id'],
+                     recording_status=r['recording_status'],created_at=r['created_at'],**json.loads(r['data'])) for r in rows]
 
     def count_results(self):
         with self.database.read() as db:
@@ -64,6 +74,37 @@ class MatchStore:
             row=db.execute('UPDATE match_results SET decision=?,selected_recording_id=?,selected_release_id=? WHERE path=?',
                            (decision,recording_id,'',str(path)))
             return row.rowcount>0
+
+    # ── settings ─────────────────────────────────────────────────────────────
+
+    def get_setting(self,key,default=None):
+        with self.database.read() as db:
+            row=db.execute('SELECT value FROM app_settings WHERE key=?',(key,)).fetchone()
+        return json.loads(row['value']) if row else default
+
+    def set_setting(self,key,value):
+        if key==THRESHOLD_KEY:
+            low,high=THRESHOLD_RANGE
+            if type(value) is not int or not low<=value<=high:
+                raise ValueError(f'Auto-approval threshold must be a whole number from {low} to {high}')
+        with self.database.write() as db:
+            db.execute('INSERT OR REPLACE INTO app_settings(key,value) VALUES(?,?)',(key,json.dumps(value)))
+
+    def reevaluate(self) -> int:
+        """Recompute automatic statuses from stored evidence after a settings change.
+
+        No provider is contacted and no user decision is altered: accepted and rejected
+        records keep their decision and only their displayed status is recomputed.
+        """
+        threshold=self.get_setting(THRESHOLD_KEY,DEFAULT_THRESHOLD)
+        with self.database.write() as db:
+            rows=db.execute('SELECT path,decision,data FROM match_results').fetchall()
+            for row in rows:
+                candidates=json.loads(row['data']).get('candidates',[])
+                evidence=[Evidence(**c['evidence']) for c in candidates if c.get('evidence')]
+                status=status_for(evidence,threshold=threshold,user_decision=row['decision'])
+                db.execute('UPDATE match_results SET recording_status=? WHERE path=?',(status,row['path']))
+        return len(rows)
 
     def close(self):
         """Kept for callers of the previous API; connections are closed per operation."""

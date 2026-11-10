@@ -5,7 +5,9 @@ from dataclasses import asdict, dataclass, replace
 from enum import Enum
 from pathlib import Path
 
+from meloshelf.domain.decisions import DEFAULT_THRESHOLD, status_for
 from meloshelf.domain.matching import Evidence, assess_candidate, assess_match
+from meloshelf.infrastructure.match_store import THRESHOLD_KEY
 from meloshelf.infrastructure.fingerprint import Fingerprint, FingerprintError, FingerprintUnavailable
 from meloshelf.infrastructure.music_api import APIError, OperationCancelled, RecordingCandidate
 
@@ -31,6 +33,7 @@ class RecognitionReport:
     assessment: str = ''
     evidence: tuple[Evidence, ...] = ()
     warnings: tuple[str, ...] = ()
+    recording_status: str = ''
 
 
 def classify_api_error(exc: APIError) -> str:
@@ -171,15 +174,19 @@ class RecognitionService:
                                            local_duration=fingerprint.duration)) for c in candidates),
                       key=lambda pair:(pair[1].score,pair[1].provider_score),reverse=True)
         verdict=assess_match([e for _,e in scored])
+        threshold=self.store.get_setting(THRESHOLD_KEY,DEFAULT_THRESHOLD)
+        recording_status=status_for([e for _,e in scored],threshold=threshold)
         proposable=verdict.verdict not in ('none','insufficient')
         status=RecognitionStatus.REVIEW if proposable else RecognitionStatus.UNMATCHED
         code='' if proposable else ('no_match' if verdict.verdict=='none' else 'insufficient_evidence')
         report=RecognitionReport(str(path),status,tuple(c for c,_ in scored),reason=verdict.reason,code=code,
-                                 assessment=verdict.verdict,evidence=tuple(e for _,e in scored),warnings=tuple(warnings))
+                                 assessment=verdict.verdict,evidence=tuple(e for _,e in scored),warnings=tuple(warnings),
+                                 recording_status=recording_status)
         self.store.put_result(path,*before,status.value,{
             'candidates':[{**asdict(c),'evidence':asdict(e)} for c,e in scored],
             'reason':verdict.reason,'assessment':verdict.verdict,'code':code,
             'fingerprint_duration':fingerprint.duration,'local_tags':local,'warnings':warnings,
             # An edition is never chosen automatically; this only says a choice exists.
-            'release_ambiguous':any(len(c.release_details)>1 for c,_ in scored[:1])})
+            'release_ambiguous':any(len(c.release_details)>1 for c,_ in scored[:1])},
+            recording_status=recording_status)
         return report

@@ -1,0 +1,143 @@
+"""Automatic recording approval policy.
+
+MeloShelf's score is a ranking heuristic, not a probability. Auto-approval only
+confirms the recording identity; it never picks an album edition and never
+changes a file. A user decision always wins over the automatic one.
+"""
+from unittest.mock import Mock
+
+from meloshelf.application.recognition import RecognitionService, RecognitionStatus
+from meloshelf.domain.decisions import (AUTO_APPROVED, DEFAULT_THRESHOLD, NEEDS_REVIEW, REJECTED, UNIDENTIFIED,
+                                        USER_APPROVED, decide, edition_state)
+from meloshelf.domain.matching import Evidence, assess_match
+from meloshelf.infrastructure.database import Database
+from meloshelf.infrastructure.fingerprint import Fingerprint
+from meloshelf.infrastructure.match_store import MatchStore
+from meloshelf.infrastructure.music_api import RecordingCandidate
+
+
+def ev(score, *, title='match', artist='match', duration='match', provider=0.97):
+    return Evidence(provider_score=provider, score=score, title=title, artist=artist, duration=duration,
+                    duration_delta=0.0 if duration == 'match' else None)
+
+
+def auto(evidence, **options):
+    verdict = assess_match(evidence).verdict
+    return decide(evidence[0] if evidence else None, verdict, **options)
+
+
+# ── the ten acceptance cases ─────────────────────────────────────────────────
+
+def test_score_84_with_consistent_evidence_is_auto_approved():
+    assert auto([ev(84)]) == AUTO_APPROVED
+
+
+def test_score_exactly_80_with_consistent_evidence_is_auto_approved():
+    assert auto([ev(80)]) == AUTO_APPROVED
+
+
+def test_score_79_needs_review():
+    assert auto([ev(79)]) == NEEDS_REVIEW
+
+
+def test_score_95_with_strong_conflicting_title_needs_review():
+    assert auto([ev(95, title='conflict')]) == NEEDS_REVIEW
+
+
+def test_score_95_with_conflicting_duration_needs_review():
+    assert auto([ev(95, duration='mismatch')]) == NEEDS_REVIEW
+
+
+def test_two_similarly_supported_candidates_need_review():
+    assert auto([ev(90), ev(86, title='partial')]) == NEEDS_REVIEW
+
+
+def test_high_acoustid_confidence_with_low_meloshelf_score_is_not_auto_approved():
+    weak = ev(64, provider=0.98, title='unknown', artist='unknown', duration='unknown')
+    assert auto([weak]) == NEEDS_REVIEW
+
+
+def test_a_user_rejection_is_never_overridden_by_automatic_approval():
+    assert auto([ev(95)], user_decision='rejected') == REJECTED
+
+
+def test_automatic_approval_survives_a_restart(tmp_path):
+    path = tmp_path / 'song.mp3'
+    path.write_bytes(b'audio')
+    acoustid = Mock(lookup=Mock(return_value=[RecordingCandidate(
+        '11111111-1111-4111-8111-111111111111', 'Good Song', 'Artist A', 0.97, duration=182)]))
+    service = RecognitionService(Mock(compute=Mock(return_value=Fingerprint('fp', 182))), acoustid, None,
+                                 MatchStore(tmp_path / 'lib.sqlite3'))
+    report = service.identify(path, tags={'title': 'Good Song', 'artist': 'Artist A'})
+    assert report.recording_status == AUTO_APPROVED and report.status == RecognitionStatus.REVIEW
+
+    reopened = MatchStore(Database(tmp_path / 'lib.sqlite3'))
+    assert reopened.recording_status(path) == AUTO_APPROVED
+
+
+def test_an_identified_file_is_not_looked_up_again(tmp_path):
+    path = tmp_path / 'song.mp3'
+    path.write_bytes(b'audio')
+    fingerprinter = Mock(compute=Mock(return_value=Fingerprint('fp', 182)))
+    acoustid = Mock(lookup=Mock(return_value=[RecordingCandidate(
+        '11111111-1111-4111-8111-111111111111', 'Good Song', 'Artist A', 0.97, duration=182)]))
+    service = RecognitionService(fingerprinter, acoustid, None, MatchStore(tmp_path / 'lib.sqlite3'))
+    service.identify(path, tags={'title': 'Good Song', 'artist': 'Artist A'})
+    service.identify(path, tags={'title': 'Good Song', 'artist': 'Artist A'})
+    assert acoustid.lookup.call_count == 1 and fingerprinter.compute.call_count == 1
+
+
+def test_changing_the_threshold_reevaluates_without_destroying_user_decisions(tmp_path):
+    store = MatchStore(tmp_path / 'lib.sqlite3')
+    candidate = {'recording_id': '1', 'title': 'Good Song', 'artist': 'Artist A', 'acoustid_score': .97,
+                 'releases': [], 'duration': None, 'release_details': [],
+                 'evidence': {'provider_score': .97, 'score': 84, 'title': 'match', 'artist': 'match',
+                              'duration': 'match', 'duration_delta': 0.0, 'notes': []}}
+    store.put_result('kept.mp3', 1, 1, 'review', {'candidates': [candidate], 'reason': 'r', 'assessment': 'strong'},
+                     recording_status=AUTO_APPROVED)
+    store.put_result('mine.mp3', 1, 1, 'review', {'candidates': [candidate], 'reason': 'r', 'assessment': 'strong'},
+                     recording_status=AUTO_APPROVED)
+    store.set_decision('mine.mp3', 'accepted', recording_id='1')
+    store.put_result('refused.mp3', 1, 1, 'review', {'candidates': [candidate], 'reason': 'r', 'assessment': 'strong'},
+                     recording_status=AUTO_APPROVED)
+    store.set_decision('refused.mp3', 'rejected')
+
+    assert store.get_setting('auto_approve_threshold', DEFAULT_THRESHOLD) == 80
+    store.set_setting('auto_approve_threshold', 90)
+    store.reevaluate()
+
+    assert store.recording_status('kept.mp3') == NEEDS_REVIEW, 'score 84 is below the new threshold of 90'
+    assert store.recording_status('mine.mp3') == USER_APPROVED
+    assert store.get_result('mine.mp3')['decision'] == 'accepted', 'the user decision is not touched'
+    assert store.recording_status('refused.mp3') == REJECTED
+
+
+def test_threshold_and_decisions_persist_across_restarts(tmp_path):
+    first = MatchStore(tmp_path / 'lib.sqlite3')
+    first.set_setting('auto_approve_threshold', 85)
+    second = MatchStore(Database(tmp_path / 'lib.sqlite3'))
+    assert second.get_setting('auto_approve_threshold', DEFAULT_THRESHOLD) == 85
+
+
+def test_threshold_must_be_a_whole_number_between_50_and_100(tmp_path):
+    store = MatchStore(tmp_path / 'lib.sqlite3')
+    for invalid in (49, 101, 80.5, 'high'):
+        try:
+            store.set_setting('auto_approve_threshold', invalid)
+        except ValueError:
+            continue
+        raise AssertionError(f'{invalid!r} must be rejected')
+    store.set_setting('auto_approve_threshold', 100)
+    assert store.get_setting('auto_approve_threshold', DEFAULT_THRESHOLD) == 100
+
+
+# ── helpers ──────────────────────────────────────────────────────────────────
+
+def test_multiple_album_editions_do_not_block_recording_approval():
+    assert auto([ev(90)]) == AUTO_APPROVED
+    assert edition_state(3) == 'EDITION_PENDING'
+    assert edition_state(1) == ''
+
+
+def test_no_candidates_are_unidentified_not_review():
+    assert auto([]) == UNIDENTIFIED
