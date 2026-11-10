@@ -78,6 +78,18 @@ Use the interpreter inside `.venv` explicitly, as above, so packages are install
 
 ## Configuring identification
 
+**Recommended: save the settings in MeloShelf.** Open **Settings → Identification services**. The AcoustID
+key is stored in your operating system's credential store (Windows Credential Manager, macOS Keychain or
+Linux Secret Service). It is never written to the database or to a file, never shown again, and never sent
+to anything except AcoustID when you run identification. The MusicBrainz contact and the Chromaprint
+location are saved in MeloShelf's library database. Each row shows whether the item is configured and where
+it came from, and each has a **Test** button.
+
+Precedence: a value saved in MeloShelf is used first; environment variables (`MELOSHELF_ACOUSTID_KEY`,
+`MELOSHELF_MUSICBRAINZ_USER_AGENT`, `MELOSHELF_FPCALC`) are used when nothing is saved. Environment variables
+belong to the process that starts MeloShelf, so a value set in one terminal is not visible to another
+program. At startup MeloShelf prints one line per requirement (`OK`, `MISSING` or `FAILED`) without any value.
+
 ### 1. Chromaprint (`fpcalc`)
 
 1. Download the Chromaprint command-line build for Windows from the [Chromaprint project page](https://acoustid.org/chromaprint).
