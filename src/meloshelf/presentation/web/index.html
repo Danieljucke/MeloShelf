@@ -134,6 +134,7 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
 .detail-list{list-style:none;margin:14px 0 0;padding:0;max-height:46vh;overflow:auto;display:grid;gap:9px;font-size:13px}
 .detail-list li{border-top:1px solid var(--ln);padding-top:9px;overflow-wrap:anywhere}.detail-list small{display:block;color:var(--mu);font-size:12px}
 .demo-flag{background:var(--rvs)!important;color:var(--rv)!important}
+.cover-thumb,.cover-fallback{width:64px;height:64px;border-radius:12px;flex:none;object-fit:cover;display:block}.cover-fallback{background:linear-gradient(135deg,var(--sf2),var(--acs));border:1px dashed var(--ln)}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.settings-card{margin-top:20px}.setting{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap;padding:16px 0;border-top:1px solid var(--ln)}.setting:first-child{border-top:0;padding-top:4px}.setting input[type=checkbox]{accent-color:var(--ac);margin-top:4px;width:18px;height:18px}.setting input[type=number]{font:inherit;color:var(--ink);background:var(--sf);border:1px solid var(--ln);border-radius:12px;padding:8px 12px;width:110px}.setting small{display:block;color:var(--mu);font-size:13px;margin-top:3px;max-width:62ch}.setting>span{flex:1;min-width:200px}.settings-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:12px}.decision-key{display:grid;gap:12px;margin-top:12px;list-style:none;padding:0}.decision-key li{display:flex;gap:12px;align-items:flex-start}.decision-key span:last-child{color:var(--mu);font-size:14px}
 @media(max-width:860px){body{grid-template-columns:minmax(0,1fr)}main{min-width:0}}
 @media(max-width:700px){.cmp{grid-template-columns:1fr}.job-head{flex-wrap:wrap}.job-actions{width:100%;justify-content:flex-start}}
@@ -375,6 +376,12 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
   }
   function matchCard(m){
     const verdict=VERDICT[m.assessment]||['',m.status==='unmatched'?'No match':'Proposal'];const tags=m.local_tags||{};
+    // A cover is shown only for an approved recording whose album edition is unambiguous; otherwise a neutral placeholder.
+    const approvedStatus=m.recording_status==='AUTO_APPROVED'||m.recording_status==='USER_APPROVED';
+    const topRelease=(m.candidates||[])[0]&&m.candidates[0].release_details;
+    const cover=(live&&approvedStatus&&topRelease&&topRelease.length===1&&topRelease[0].id)
+      ?`<img class="cover-thumb" loading="lazy" width="64" height="64" alt="Cover of ${esc(topRelease[0].title)}" src="/api/artwork?release=${esc(topRelease[0].id)}" data-fallback="1">`
+      :'<span class="cover-fallback" aria-hidden="true"></span>';
     const hasTags=tags.title||tags.artist||tags.album;
     // The label comes from the automatic or user status stored with the result, never from a guess.
     const status=m.recording_status||'';
@@ -391,7 +398,7 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
       :status==='UNIDENTIFIED'?'':'<button class="mini-btn" data-review="rejected">Reject</button>';
     const candidates=(m.candidates||[]).slice(0,5);
     const warnings=(m.warnings||[]).includes('metadata_lookup_failed')?'<div class="problem soft"><b>Release details incomplete</b>MusicBrainz could not be reached for some candidates.</div>':'';
-    return `<article class="match" data-path="${esc(m.path)}"><div class="match-top"><div><strong>${esc(baseName(m.path))}</strong><small>${esc(m.path)}</small></div><span class="state ${verdict[0]}">${esc(verdict[1].toUpperCase())}</span></div>
+    return `<article class="match" data-path="${esc(m.path)}"><div class="match-top"><div style="display:flex;gap:12px;align-items:center">${cover}<div><strong>${esc(baseName(m.path))}</strong><small>${esc(m.path)}</small></div></div></div>
       <div class="cmp"><div><h4>YOUR FILE</h4><dl><dt>Title</dt><dd>${esc(tags.title||'—')}</dd><dt>Artist</dt><dd>${esc(tags.artist||'—')}</dd><dt>Album</dt><dd>${esc(tags.album||'—')}</dd><dt>Length</dt><dd>${m.fingerprint_duration?Math.floor(m.fingerprint_duration/60)+':'+String(m.fingerprint_duration%60).padStart(2,'0'):'—'}</dd></dl>${hasTags?'':'<small class="m">No usable tags in the file.</small>'}</div>
       <div><h4>${candidates.length?'CANDIDATE RECORDINGS':'NO CANDIDATE'}</h4>${candidates.map((c,i)=>candidateRow(m,c,i)).join('')||`<p class="m" style="font-size:13px">${esc(m.reason||'No reference recording matched this fingerprint.')}</p>`}</div></div>${warnings}
       <div class="match-foot"><span>${esc(m.reason||'')}${m.release_ambiguous?' · Album edition is not chosen automatically.':''}</span><span class="match-actions" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">${decision}${actions}</span></div></article>`;
@@ -410,6 +417,13 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
       $('rc').textContent=`${num(data.total)} proposal${data.total===1?'':'s'} recorded · file changes disabled`;
     }catch(err){report(err)}
   }
+  // A cover that cannot be loaded (no archive image, or offline) becomes the neutral placeholder.
+  $('matchesList').addEventListener('error',e=>{
+    if(e.target instanceof HTMLImageElement&&e.target.classList.contains('cover-thumb')){
+      const placeholder=document.createElement('span');placeholder.className='cover-fallback';placeholder.setAttribute('aria-hidden','true');
+      e.target.replaceWith(placeholder);
+    }
+  },true);
   $('matchesList').addEventListener('click',async e=>{
     const button=e.target.closest('button[data-review]');if(!button)return;
     const card=button.closest('.match');const decision=button.dataset.review;

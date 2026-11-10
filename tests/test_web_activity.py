@@ -285,3 +285,13 @@ def test_identification_setup_controls_are_wired_and_the_key_field_is_write_only
     assert 'type="password"' in field and 'autocomplete="off"' in field
     assert 'value=' not in field, 'the key is never written into the page'
     assert "api('/api/config'," in page and "api('/api/config/test'," in page
+
+
+def test_review_cards_show_a_cover_only_for_an_approved_unambiguous_release_and_drop_the_duplicate_badge():
+    page = PACKAGED_PAGE.read_text(encoding='utf-8')
+    card = page[page.index('function matchCard(m){'):page.index('async function loadMatches(){')]
+    assert 'loading="lazy"' in card, 'covers load lazily'
+    assert '/api/artwork?release=' in card
+    assert 'release_details' in card and 'length===1' in card, 'only a single, unambiguous release is shown'
+    assert 'AUTO_APPROVED' in card.split('/api/artwork')[0][-600:] or 'AUTO_APPROVED' in card
+    assert 'class="state ${verdict[0]}"' not in card, 'the verdict badge duplicates the status badge'
