@@ -51,9 +51,12 @@ def test_with_no_human_decision_the_provider_link_is_the_effective_link():
     assert effective_link({'status': 'linked', 'mb_artist_id': 'mb-a'}, []) == ('linked', 'mb-a')
 
 
-def test_an_accepted_suggestion_becomes_the_effective_link_even_without_a_provider_link():
-    decisions = [{'id': 1, 'action': 'accept', 'mb_artist_id': 'mb-p2', 'ref': None}]
-    assert effective_link({'status': 'ambiguous', 'mb_artist_id': None}, decisions) == ('accepted', 'mb-p2')
+def test_an_accepted_suggestion_becomes_the_effective_link_for_its_album_without_a_provider_link():
+    """Changed rule (identity-scope hardening): an accept applies to the albums it names, not to every recording."""
+    decisions = [{'id': 1, 'action': 'accept', 'mb_artist_id': 'mb-p2', 'ref': None, 'scope': ['purple rain'],
+                  'tracks': []}]
+    assert effective_link({'status': 'ambiguous', 'mb_artist_id': None}, decisions,
+                          album_key='purple rain') == ('accepted', 'mb-p2')
 
 
 def test_a_rejection_removes_the_provider_link_for_that_artist():

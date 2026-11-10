@@ -392,10 +392,11 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
       $('suggestCount').textContent=data.suggestions.length?`${num(data.suggestions.length)} open`:'';
       $('suggestList').innerHTML=data.suggestions.map(s=>{
         const offered=(s.candidates||[]).map(c=>`<li><button class="mini-btn" type="button" data-decide="accept" data-credit="${esc(s.credit)}" data-mb="${esc(c.mb_artist_id)}">Accept “${esc(c.name)}”</button> <small class="m">${esc(c.mb_artist_id)} · score ${num(c.score)}${c.aliases&&c.aliases.length?' · aliases: '+esc(c.aliases.slice(0,4).join(', ')):''}${c.disambiguation?' · '+esc(c.disambiguation):''}</small></li>`).join('');
-        const recs=(s.recordings||[]).map(r=>`<li>${esc(r.title)} <small class="m">${esc(r.album)}</small></li>`).join('');
+        const recs=(s.recordings||[]).map(r=>`<li><label><input type="checkbox" class="track-pick" value="${esc(r.path)}"> ${esc(r.title)} <small class="m">${esc(r.album)}</small></label></li>`).join('');
+        const historical=s.legacy_accept?`<p class="m" style="font-size:13px"><strong>A decision from before album scopes existed is kept but is not applied. Choose the albums or recordings again to use it.</strong></p>`:'';
         const evidence=(s.evidence||[]).map(e=>`<li>${esc(e)}</li>`).join('');
         return `<article class="match" data-credit="${esc(s.credit)}"><div class="match-top"><div><strong>${esc(s.credit)}</strong><small>${esc(SUGGEST_LABEL[s.status]||s.status)} · ${num(s.tracks)} affected track${s.tracks===1?'':'s'}${s.review_later?' · marked for later review':''}</small></div></div>
-          <p class="m" style="font-size:13px">Reason: ${esc(s.reason)}</p>
+          <p class="m" style="font-size:13px">Reason: ${esc(s.reason)}</p>${historical}
           <fieldset style="border:0;padding:0;margin:6px 0;font-size:13px"><legend class="m" style="font-size:13px">Albums this choice covers (tick the ones that are this artist; nothing else changes)</legend>${(s.undecided_albums||[]).map(a=>`<label style="margin-right:12px;display:inline-block"><input type="checkbox" class="album-pick" value="${esc(a)}"> ${esc(a)}</label>`).join('')}</fieldset>
           <ul class="setup">${offered}</ul>
           <details><summary>Evidence and affected recordings</summary><ul class="m" style="font-size:13px">${evidence}</ul><ul style="font-size:13px">${recs}</ul></details>
@@ -408,10 +409,14 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
     try{
       const body={action:b.dataset.decide,credit:b.dataset.credit};
       if(b.dataset.decide!=='review'){
-        // Only the albums the person ticked are covered. Nothing is decided for albums left unticked.
-        const picks=[...b.closest('article').querySelectorAll('.album-pick:checked')].map(i=>i.value);
-        if(!picks.length){toast('Tick the albums this choice applies to first.');return}
-        body.albums=picks;
+        // Only what the person ticked is covered: a recording-level choice if any recording is ticked, else albums.
+        // Nothing is decided for anything left unticked.
+        const card=b.closest('article');
+        const tracks=[...card.querySelectorAll('.track-pick:checked')].map(i=>i.value);
+        const picks=[...card.querySelectorAll('.album-pick:checked')].map(i=>i.value);
+        if(tracks.length){body.tracks=tracks}
+        else if(picks.length){body.albums=picks}
+        else{toast('Tick the albums or recordings this choice applies to first.');return}
       }
       if(b.dataset.mb)body.mb_artist_id=b.dataset.mb;
       await api('/api/artist-suggestions/decide',body);

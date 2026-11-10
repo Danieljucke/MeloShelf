@@ -82,10 +82,12 @@ def test_a_scoped_decision_applies_only_inside_its_scope():
         (None, None)
 
 
-def test_a_legacy_unscoped_decision_still_applies_everywhere():
-    decisions = [{'id': 1, 'action': 'accept', 'mb_artist_id': 'mb-two', 'ref': None, 'scope': []}]
+def test_a_legacy_unscoped_accept_no_longer_applies_everywhere():
+    """Changed rule (identity-scope hardening): an unscoped accept written before scopes existed was the homonym
+    risk itself. It is no longer applied to every recording; see tests/test_artist_scope_hardening.py."""
+    decisions = [{'id': 1, 'action': 'accept', 'mb_artist_id': 'mb-two', 'ref': None, 'scope': [], 'tracks': []}]
     assert effective_link({'status': 'ambiguous', 'mb_artist_id': None}, decisions, album_key='lovesexy') == \
-        ('accepted', 'mb-two')
+        (None, None)
 
 
 # ── suggestions stay open until every album of the string is decided ────────────

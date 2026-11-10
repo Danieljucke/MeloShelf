@@ -87,23 +87,34 @@ def active_decisions(decisions) -> list[dict]:
             if d['action'] in HUMAN_ACTIONS and d['id'] not in undone]
 
 
-def in_scope(decision: dict, album_key) -> bool:
-    """A scoped decision applies only to the albums it names; an unscoped (legacy) decision applies everywhere."""
-    scope = decision.get('scope') or []
-    if not scope:
-        return True
-    return album_key is not None and album_key in scope
+def is_historical(decision: dict) -> bool:
+    """An accept or reject written before scopes existed: no album and no recording named."""
+    return not (decision.get('scope') or []) and not (decision.get('tracks') or [])
 
 
-def effective_link(row, decisions, album_key=None) -> tuple:
-    """The link that applies to a credit on one album: the latest standing human decision in scope, otherwise the
-    provider's strong link, otherwise nothing. Returns (state, mb_artist_id), state one of accepted, rejected,
-    linked or None. A rejected provider link is reported as rejected, so grouping never uses it."""
-    standing = [d for d in active_decisions(decisions)
-                if d['action'] in ('accept', 'reject') and in_scope(d, album_key)]
-    if standing:
-        last = standing[-1]
-        return (ACCEPTED if last['action'] == 'accept' else REJECTED), last['mb_artist_id']
+def effective_link(row, decisions, album_key=None, track_path=None) -> tuple:
+    """The link that applies to one recording, by the hierarchy:
+      1. the latest standing decision naming this exact recording (track scope);
+      2. else the latest standing decision naming this album (album scope);
+      3. else a historical reject with no scope, which blocks a link and never creates one;
+      4. else a strong, unambiguous provider link;
+      5. else nothing.
+    A historical ACCEPT with no scope is never applied: it no longer makes every recording with the name a match.
+    Returns (state, mb_artist_id); state is accepted, rejected, linked or None."""
+    standing = [d for d in active_decisions(decisions) if d['action'] in ('accept', 'reject')]
+    by_track = [d for d in standing if track_path is not None and track_path in (d.get('tracks') or [])]
+    if by_track:
+        return _state(by_track[-1])
+    by_album = [d for d in standing if (d.get('scope') or []) and album_key is not None and album_key in d['scope']]
+    if by_album:
+        return _state(by_album[-1])
+    historical_rejects = [d for d in standing if is_historical(d) and d['action'] == 'reject']
+    if historical_rejects:
+        return REJECTED, historical_rejects[-1]['mb_artist_id']
     if row and row.get('status') == 'linked' and row.get('mb_artist_id'):
         return 'linked', row['mb_artist_id']
     return None, None
+
+
+def _state(decision: dict) -> tuple:
+    return (ACCEPTED if decision['action'] == 'accept' else REJECTED), decision['mb_artist_id']

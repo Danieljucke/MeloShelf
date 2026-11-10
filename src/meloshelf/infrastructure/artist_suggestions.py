@@ -15,7 +15,7 @@ Every decision is appended to artist_link_decisions. Provider rows are never edi
 import json
 import time
 
-from meloshelf.domain.artist_identity import AUTO_SCORE, active_decisions, effective_link
+from meloshelf.domain.artist_identity import AUTO_SCORE, active_decisions, effective_link, is_historical
 from meloshelf.domain.artists import canonical_key
 from meloshelf.infrastructure.artist_identity_store import ArtistLinks
 from meloshelf.infrastructure.repository import LibraryRepository
@@ -42,6 +42,7 @@ class SuggestionDecisions:
         for row in rows:
             event = dict(row)
             event['scope'] = json.loads(event.get('scope') or '[]')
+            event['tracks'] = json.loads(event.get('tracks') or '[]')
             out.append(event)
         return out
 
@@ -54,30 +55,38 @@ class SuggestionDecisions:
 
     _by_key = by_key
 
-    def effective(self, credit: str, album: str | None = None):
+    def effective(self, credit: str, album: str | None = None, track_path: str | None = None):
         row = ArtistLinks(self.database).get(credit)
         album_key = canonical_key(album) if album is not None else None
-        return effective_link(row, self.by_key().get(canonical_key(credit), []), album_key=album_key)
+        return effective_link(row, self.by_key().get(canonical_key(credit), []), album_key=album_key,
+                              track_path=track_path)
 
-    def decide(self, credit: str, action: str, mb_artist_id: str | None = None, albums=None) -> int:
+    def decide(self, credit: str, action: str, mb_artist_id: str | None = None, albums=None, tracks=None) -> int:
+        """Record a decision. An accept or reject names EITHER the albums it covers OR the exact recordings (file
+        paths) it covers, never both and never neither. A recording decision is narrower and wins over an album one."""
         if action not in ('accept', 'reject', 'review'):
             raise SuggestionError('The action must be accept, reject or review.')
         row = ArtistLinks(self.database).get(credit)
         if row is None:
             raise SuggestionError('The provider has not answered for this name yet.')
-        scope = []
+        scope, recordings = [], []
         if action in ('accept', 'reject'):
             offered = {c['mb_artist_id'] for c in row['candidates']}
             if mb_artist_id not in offered:
                 raise SuggestionError("That artist was not one of the provider's candidates for this name.")
-            scope = _scope_for(self.database, credit, albums)
+            if tracks and albums:
+                raise SuggestionError('Choose albums or individual recordings for one decision, not both.')
+            if tracks:
+                recordings = _recordings_for(self.database, credit, tracks)
+            else:
+                scope = _scope_for(self.database, credit, albums)
         else:
             mb_artist_id = None
         with self.database.write() as db:
-            cursor = db.execute('''INSERT INTO artist_link_decisions(credit_key,action,mb_artist_id,ref,fingerprint,at,scope)
-                                   VALUES(?,?,?,NULL,?,?,?)''',
+            cursor = db.execute('''INSERT INTO artist_link_decisions(credit_key,action,mb_artist_id,ref,fingerprint,at,scope,tracks)
+                                   VALUES(?,?,?,NULL,?,?,?,?)''',
                                 (canonical_key(credit), action, mb_artist_id, fingerprint(row['candidates']),
-                                 time.time(), json.dumps(scope)))
+                                 time.time(), json.dumps(scope), json.dumps(recordings)))
             return cursor.lastrowid
 
     def undo(self, event_id: int) -> int:
@@ -88,8 +97,8 @@ class SuggestionDecisions:
                 raise SuggestionError('That decision cannot be undone.')
             if any(e['action'] == 'undo' and e['ref'] == event_id for e in rows):
                 raise SuggestionError('That decision has already been undone.')
-            cursor = db.execute('''INSERT INTO artist_link_decisions(credit_key,action,mb_artist_id,ref,fingerprint,at,scope)
-                                   VALUES(?,?,?,?,?,?,'[]')''',
+            cursor = db.execute('''INSERT INTO artist_link_decisions(credit_key,action,mb_artist_id,ref,fingerprint,at,scope,tracks)
+                                   VALUES(?,?,?,?,?,?,'[]','[]')''',
                                 (target['credit_key'], 'undo', None, event_id, '', time.time()))
             return cursor.lastrowid
 
@@ -108,12 +117,18 @@ class SuggestionDecisions:
             standing = active_decisions(by_key.get(row['credit_key'], []))
             covered = set()
             everywhere = False
+            historical_accept = False
             for decision in standing:
+                if decision['tracks']:
+                    continue  # recording-level decisions cover only those recordings, never a whole album
+                if decision['action'] == 'accept' and is_historical(decision):
+                    historical_accept = True  # kept and flagged; it does not decide anything any more
+                    continue
                 if decision['action'] == 'accept' or (decision['action'] == 'reject' and decision['fingerprint'] == current):
                     if decision['scope']:
                         covered |= set(decision['scope'])
-                    else:
-                        everywhere = True
+                    elif decision['action'] == 'reject':
+                        everywhere = True  # a historical reject blocks the link everywhere (the safe direction)
             undecided = sorted(name for key, name in albums.items() if not everywhere and key not in covered)
             if not undecided:
                 continue  # every album of this string has a decision that still stands
@@ -127,7 +142,7 @@ class SuggestionDecisions:
                 'albums': sorted(albums.values()), 'undecided_albums': undecided,
                 'recordings': [{'title': r['title'], 'album': r['album'], 'path': r['path']} for r in recordings],
                 'evidence': _evidence(row['status'], candidates),
-                'review_later': reviewed_after, 'fingerprint': current,
+                'review_later': reviewed_after, 'fingerprint': current, 'legacy_accept': historical_accept,
             })
         items.sort(key=lambda s: (-s['tracks'], s['credit'].casefold()))
         return items[:limit]
@@ -145,6 +160,28 @@ def _scope_for(database, credit: str, albums) -> list[str]:
             raise SuggestionError(f'"{album}" is not an album this name appears on in your library.')
         keys.add(key)
     return sorted(keys)
+
+
+def _recordings_for(database, credit: str, tracks) -> list[str]:
+    """File paths for a recording-level decision. Each must be a recording that really carries this credit."""
+    from meloshelf.domain.artists import canonical_key as key_of, is_standalone, parse_credit
+    if not isinstance(tracks, list) or not tracks or not all(isinstance(t, str) and t for t in tracks):
+        raise SuggestionError('Choose at least one recording (file) for this decision.')
+    wanted = key_of(credit)
+    with database.read() as connection:
+        marks = ','.join('?' * len(tracks))
+        found = connection.execute(f'SELECT path, artist FROM tracks WHERE path IN ({marks})', tracks).fetchall()
+        known = {key_of(r[0]) for r in connection.execute("SELECT DISTINCT artist FROM tracks WHERE artist<>''")
+                 if is_standalone(r[0])}
+    by_path = {r[0]: r[1] for r in found}
+    for path in tracks:
+        artist = by_path.get(path)
+        if artist is None:
+            raise SuggestionError('That recording is not in your library.')
+        parsed = parse_credit(artist, known)
+        if wanted not in {key_of(x) for x in parsed.primary + parsed.featured}:
+            raise SuggestionError('That recording does not carry this artist name.')
+    return sorted(set(tracks))
 
 
 def _evidence(status: str, candidates: list[dict]) -> list[str]:

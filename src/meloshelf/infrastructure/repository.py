@@ -164,16 +164,26 @@ class LibraryRepository:
         from meloshelf.domain.artist_identity import effective_link
         from meloshelf.infrastructure.artist_suggestions import SuggestionDecisions
         decisions=SuggestionDecisions(self.database).by_key()
-        def identity(name,album):
-            # Groups by artist ID only where the effective link says so, for this album: a person's accept or reject
-            # applies to the albums it names, and a provider link to every recording with the credit.
-            # Anything else groups by normalised spelling. A human keep-separate decision always wins.
+        # Credits with recording-level decisions are decided one file at a time; every other credit per album.
+        track_keys={k for k,ds in decisions.items() if any(d['tracks'] for d in ds)}
+        if track_keys:
+            with self.database.read() as connection:
+                units=[(a,al,1,p) for p,a,al in connection.execute(
+                    "SELECT path, artist, album FROM tracks WHERE artist<>''").fetchall()]
+        else:
+            units=[(a,al,n,None) for a,al,n in rows]
+        def identity(name,album,path=None):
+            # Groups by artist ID only where the effective link says so, for this album (or this recording, where a
+            # recording-level decision exists). Narrower decisions win. Anything else groups by normalised spelling.
+            # A human keep-separate decision always wins.
             key=canonical_key(name)
             album_key=canonical_key(album)
-            if (key,album_key) in resolved:
-                return resolved[(key,album_key)]
+            track_path=path if key in track_keys else None
+            cache_key=(key,album_key,track_path)
+            if cache_key in resolved:
+                return resolved[cache_key]
             link=links.get(key)
-            state_,mb_id=effective_link(link,decisions.get(key,[]),album_key=album_key)
+            state_,mb_id=effective_link(link,decisions.get(key,[]),album_key=album_key,track_path=track_path)
             if state_ in ('linked','accepted') and mb_id:
                 if any(frozenset({key,holder}) in separated for holder in claims[mb_id]):
                     result=('key:'+key,None)
@@ -185,17 +195,17 @@ class LibraryRepository:
                 result=('key:'+key,dict(link,status='rejected',mb_artist_id=None))
             else:
                 result=('key:'+key,link)
-            resolved[(key,album_key)]=result
+            resolved[cache_key]=result
             return result
         tracks,albums,featured=Counter(),defaultdict(set),Counter()
         displays=defaultdict(Counter)
         credits=defaultdict(Counter)
         collaborators=defaultdict(Counter)
         link_of={}
-        for artist,album,n in rows:
+        for artist,album,n,path in units:
             credit=parse_credit(artist,known)
             primary_name=fix(credit.primary[0])
-            primary,plink=identity(primary_name,album)
+            primary,plink=identity(primary_name,album,path)
             link_of.setdefault(primary,plink)
             tracks[primary]+=n
             albums[primary].add(canonical_key(album))
@@ -203,7 +213,7 @@ class LibraryRepository:
             credits[primary][credit.display]+=n
             for name in credit.featured:
                 name=fix(name)
-                key,flink=identity(name,album)
+                key,flink=identity(name,album,path)
                 link_of.setdefault(key,flink)
                 featured[key]+=n
                 displays[key].setdefault(name,0)
