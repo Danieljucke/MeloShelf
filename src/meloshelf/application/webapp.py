@@ -99,6 +99,14 @@ class BadRequest(ValueError):
     pass
 
 
+def _neutralise(value):
+    """Spreadsheets run a cell that starts with = + - @ tab or CR as a formula. Text from audio tags is
+    untrusted, so such cells get a leading apostrophe; the text itself is otherwise unchanged."""
+    if isinstance(value,str) and value[:1] in ('=','+','-','@','\t','\r'):
+        return "'"+value
+    return value
+
+
 def _paging(query, default=60, maximum=300):
     try:
         limit=max(1,min(maximum,int(query.get('limit',[str(default)])[0])))
@@ -146,7 +154,8 @@ class ApiHandler(BaseHTTPRequestHandler):
         writer=csv.DictWriter(buffer,fieldnames=columns)
         writer.writeheader()
         for row in rows:
-            writer.writerow({**row,'candidates':json.dumps(row['candidates'],ensure_ascii=False)})
+            safe={key:_neutralise(value) for key,value in row.items() if key!='candidates'}
+            writer.writerow({**safe,'candidates':_neutralise(json.dumps(row['candidates'],ensure_ascii=False))})
         raw=buffer.getvalue().encode('utf-8-sig')
         self.send_response(200);self.send_header('Content-Type','text/csv; charset=utf-8')
         self.send_header('Content-Disposition','attachment; filename="meloshelf-qa.csv"')

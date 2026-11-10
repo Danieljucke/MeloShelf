@@ -126,3 +126,19 @@ def test_next_honours_skipped_items_so_next_moves_forward(server):
     first = json.loads(request(base, 'GET', '/api/qa/next')[2])['path']
     second = json.loads(request(base, 'GET', '/api/qa/next?skip=' + first.replace('\\', '/'))[2])['path']
     assert second != first and second is not None
+
+
+def test_csv_export_neutralises_spreadsheet_formulas_in_user_supplied_text(server, tmp_path):
+    # Tags come from users' audio files. A title such as =HYPERLINK(...) must not run when the CSV is opened.
+    running, base, audio = server
+    hostile = tmp_path / 'hostile.mp3'
+    hostile.write_bytes(b'\x00' * 50)
+    seed(running.database, str(hostile), [candidate('rec-h', '=HYPERLINK("http://x","a")', '+cmd|x')],
+         'NEEDS_REVIEW', title='@SUM(1)', artist='-2+3')
+    status, _, body = request(base, 'GET', '/api/qa/export')
+    import csv, io
+    rows = list(csv.DictReader(io.StringIO(body.decode('utf-8-sig'))))
+    row = [r for r in rows if r['path'].endswith('hostile.mp3')][0]
+    for cell in (row['local_title'], row['local_artist'], row['proposed_title'], row['proposed_artist']):
+        assert not cell.startswith(('=', '+', '-', '@')), cell
+    assert row['local_title'] == "'@SUM(1)"
