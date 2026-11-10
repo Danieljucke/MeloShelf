@@ -253,6 +253,20 @@ class ApiHandler(BaseHTTPRequestHandler):
             memory=CorrectionMemory(server.database)
             memory.reconcile(groups)  # a confirmed correction whose proposal changed is recorded as a conflict
             return handler_json(self,200,{'groups':memory.annotate(groups)})
+        if route=='/api/artist-corrections':
+            from meloshelf.application import artist_corrections_api as artist_api
+            return handler_json(self,200,artist_api.list_events(server.database))
+        if route=='/api/artist-corrections/preview':
+            from meloshelf.application import artist_corrections_api as artist_api
+            action=_text(q,'action')
+            if action=='merge':body=artist_api.preview_merge(server.database,_text(q,'source'),_text(q,'target'))
+            elif action=='keep-separate':body=artist_api.preview_keep_separate(server.database,_text(q,'a'),_text(q,'b'))
+            elif action=='undo':
+                try:event_id=int(_text(q,'event_id'))
+                except ValueError:return handler_json(self,400,{'error':'event_id must be an integer'})
+                body=artist_api.preview_undo(server.database,event_id)
+            else:return handler_json(self,400,{'error':'action must be merge, keep-separate or undo'})
+            return handler_json(self,200,body)
         if route=='/api/metadata/decisions':
             current=MetadataService(server.database).groups()
             return handler_json(self,200,{'decisions':MetadataStore(server.database).list_all(current)})
@@ -347,6 +361,10 @@ class ApiHandler(BaseHTTPRequestHandler):
             target=payload.get('target')
             if target not in ('acoustid','musicbrainz','fpcalc'):return handler_json(self,400,{'error':'target must be acoustid, musicbrainz or fpcalc'})
             return handler_json(self,200,self.server.connection_tester(target,self.server.config))
+        if path in ('/api/artist-corrections/merge','/api/artist-corrections/keep-separate','/api/artist-corrections/undo'):
+            from meloshelf.application import artist_corrections_api as artist_api
+            status,body=artist_api.write(self.server.database,path,payload)
+            return handler_json(self,status,body)
         if path=='/api/metadata/decision':
             from meloshelf.infrastructure.metadata_store import MetadataError
             key=payload.get('key');action=payload.get('action')

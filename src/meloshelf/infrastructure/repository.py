@@ -86,6 +86,32 @@ class LibraryRepository:
                 (*values, min(300, max(1, limit)), offset))
             return [dict(row) for row in rows], total
 
+    def _artist_state(self):
+        """Current artist corrections. An empty log means no correction applies."""
+        from meloshelf.infrastructure.artist_corrections import ArtistCorrections
+        return ArtistCorrections(self.database).state()
+
+    def artist_recordings(self, name:str, *, limit:int=200) -> tuple[list[dict], int]:
+        """Recordings where this name is a primary or featured artist, and the total count."""
+        from meloshelf.domain.artists import canonical_key, is_standalone, parse_credit
+        with self.database.read() as connection:
+            credits=[r[0] for r in connection.execute("SELECT DISTINCT artist FROM tracks WHERE artist<>''").fetchall()]
+            known={canonical_key(c) for c in credits if is_standalone(c)}
+            wanted=canonical_key(name)
+            matching=[]
+            for credit_text in credits:
+                parsed=parse_credit(credit_text,known)
+                if wanted in {canonical_key(x) for x in parsed.primary+parsed.featured}:
+                    matching.append(credit_text)
+            if not matching:
+                return [],0
+            marks=','.join('?'*len(matching))
+            total=connection.execute(f'SELECT COUNT(*) FROM tracks WHERE artist IN ({marks})',matching).fetchone()[0]
+            rows=connection.execute(f"""SELECT path,title,artist,album FROM tracks WHERE artist IN ({marks})
+                ORDER BY artist COLLATE NOCASE, album COLLATE NOCASE, path LIMIT ?""",
+                (*matching,min(500,max(1,limit)))).fetchall()
+        return [dict(r) for r in rows],total
+
     def artist_identities(self, *, limit:int=60, offset:int=0, query:str='') -> tuple[list[dict], int]:
         """Canonical artists: variants merged, collaborations split, featured appearances counted.
 
@@ -98,18 +124,23 @@ class LibraryRepository:
             rows=connection.execute("""SELECT artist, album, COUNT(*) AS n FROM tracks
                 WHERE artist<>'' GROUP BY artist, album""").fetchall()
         known={canonical_key(artist) for artist,_,_ in rows if is_standalone(artist)}
+        state=self._artist_state()
+        def fix(name):
+            return (state.resolve(name) if state else None) or name
         tracks,albums,featured=Counter(),defaultdict(set),Counter()
         displays=defaultdict(Counter)
         credits=defaultdict(Counter)
         display_of={}
         for artist,album,n in rows:
             credit=parse_credit(artist,known)
-            primary=canonical_key(credit.primary[0])
+            primary_name=fix(credit.primary[0])
+            primary=canonical_key(primary_name)
             tracks[primary]+=n
             albums[primary].add(canonical_key(album))
-            displays[primary][credit.primary[0]]+=n
+            displays[primary][primary_name]+=n
             credits[primary][credit.display]+=n
             for name in credit.featured:
+                name=fix(name)
                 key=canonical_key(name)
                 featured[key]+=n
                 displays[key].setdefault(name,0)
