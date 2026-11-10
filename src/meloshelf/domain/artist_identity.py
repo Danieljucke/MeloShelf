@@ -89,10 +89,21 @@ def active_decisions(decisions) -> list[dict]:
 
 def is_historical(decision: dict) -> bool:
     """An accept or reject written before scopes existed: no album and no recording named."""
-    return not (decision.get('scope') or []) and not (decision.get('tracks') or [])
+    return (not (decision.get('scope') or []) and not (decision.get('tracks') or [])
+            and not (decision.get('instances') or []))
 
 
-def effective_link(row, decisions, album_key=None, track_path=None) -> tuple:
+def covers_recording(decision: dict, track_path, instance_id) -> bool:
+    """Does a recording-level decision name this recording?
+    With the identity layer in use (instance_id is a string, possibly empty) only the physical file counts: a path
+    alone never matches, so a new file at an old path does not inherit a decision. Without it (instance_id None, a pure
+    domain caller) the recorded paths are used."""
+    if instance_id is not None:
+        return bool(instance_id) and instance_id in (decision.get('instances') or [])
+    return track_path is not None and track_path in (decision.get('tracks') or [])
+
+
+def effective_link(row, decisions, album_key=None, track_path=None, instance_id=None) -> tuple:
     """The link that applies to one recording, by the hierarchy:
       1. the latest standing decision naming this exact recording (track scope);
       2. else the latest standing decision naming this album (album scope);
@@ -102,7 +113,7 @@ def effective_link(row, decisions, album_key=None, track_path=None) -> tuple:
     A historical ACCEPT with no scope is never applied: it no longer makes every recording with the name a match.
     Returns (state, mb_artist_id); state is accepted, rejected, linked or None."""
     standing = [d for d in active_decisions(decisions) if d['action'] in ('accept', 'reject')]
-    by_track = [d for d in standing if track_path is not None and track_path in (d.get('tracks') or [])]
+    by_track = [d for d in standing if covers_recording(d, track_path, instance_id)]
     if by_track:
         return _state(by_track[-1])
     by_album = [d for d in standing if (d.get('scope') or []) and album_key is not None and album_key in d['scope']]

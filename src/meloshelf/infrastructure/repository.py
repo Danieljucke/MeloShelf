@@ -220,8 +220,11 @@ class LibraryRepository:
         from meloshelf.infrastructure.artist_suggestions import SuggestionDecisions
         decisions=SuggestionDecisions(self.database).by_key()
         # Credits with recording-level decisions are decided one file at a time; every other credit per album.
-        track_keys={k for k,ds in decisions.items() if any(d['tracks'] for d in ds)}
+        track_keys={k for k,ds in decisions.items() if any(d['tracks'] or d.get('instances') for d in ds)}
+        instance_of={}
         if track_keys:
+            from meloshelf.infrastructure.file_identity import FileRegistry
+            instance_of=FileRegistry(self.database).instance_ids_by_path()   # path -> the physical file's local id
             with self.database.read() as connection:
                 units=[(a,al,1,p) for p,a,al in connection.execute(
                     "SELECT path, artist, album FROM tracks WHERE artist<>''").fetchall()]
@@ -238,7 +241,10 @@ class LibraryRepository:
             if cache_key in resolved:
                 return resolved[cache_key]
             link=links.get(key)
-            state_,mb_id=effective_link(link,decisions.get(key,[]),album_key=album_key,track_path=track_path)
+            # A recording-level decision follows the physical file: a path with no file instance matches nothing.
+            instance_id=instance_of.get(track_path,'') if track_path is not None else None
+            state_,mb_id=effective_link(link,decisions.get(key,[]),album_key=album_key,track_path=track_path,
+                                        instance_id=instance_id)
             if state_ in ('linked','accepted') and mb_id:
                 if any(frozenset({key,holder}) in separated for holder in claims[mb_id]):
                     result=('key:'+key,None)

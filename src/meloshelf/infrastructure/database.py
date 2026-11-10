@@ -260,6 +260,35 @@ def _create_artist_link_decisions(connection: sqlite3.Connection) -> None:
         )""")
 
 
+def _create_file_instances(connection: sqlite3.Connection) -> None:
+    # A file instance is one physical file with a local id that is neither its path nor a catalogue ID. The table
+    # holds evidence only (size, mtime, sampled fingerprint); no music file is ever written. Decisions gain an
+    # `instances` column; rows written before it keep their paths in `tracks` and are backfilled conservatively.
+    connection.execute("""
+        CREATE TABLE file_instances (
+            instance_id TEXT PRIMARY KEY,
+            path TEXT NOT NULL,
+            size INTEGER NOT NULL,
+            mtime_ns INTEGER NOT NULL,
+            fingerprint TEXT,
+            state TEXT NOT NULL CHECK (state IN ('present','missing','superseded')),
+            first_seen REAL NOT NULL,
+            last_seen REAL NOT NULL
+        )""")
+    connection.execute("CREATE UNIQUE INDEX file_instances_present_path ON file_instances(path) WHERE state='present'")
+    connection.execute("CREATE INDEX file_instances_state ON file_instances(state, size)")
+    connection.execute("""
+        CREATE TABLE file_instance_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            instance_id TEXT NOT NULL,
+            path TEXT NOT NULL,
+            at REAL NOT NULL,
+            reason TEXT NOT NULL
+        )""")
+    connection.execute("CREATE INDEX file_instance_history_instance ON file_instance_history(instance_id, id)")
+    connection.execute("ALTER TABLE artist_link_decisions ADD COLUMN instances TEXT NOT NULL DEFAULT '[]'")
+
+
 def _scope_artist_link_decisions_to_recordings(connection: sqlite3.Connection) -> None:
     # A decision may also name exact recordings (JSON list of file paths, the stable identifier of a recording).
     # Existing rows get an empty list and keep their meaning.
@@ -300,7 +329,7 @@ MIGRATIONS = (_create_tables, _create_job_tables, _add_decision_state, _create_a
               _create_metadata_decisions, _create_correction_events, _create_fallback_results,
               _create_artist_corrections, _create_artist_links_and_names, _widen_artist_link_statuses,
               _create_artist_enrichment, _create_artist_link_decisions, _scope_artist_link_decisions,
-              _scope_artist_link_decisions_to_recordings)
+              _scope_artist_link_decisions_to_recordings, _create_file_instances)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 

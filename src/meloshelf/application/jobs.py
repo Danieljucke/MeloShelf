@@ -224,6 +224,14 @@ class JobService:
         message = f"{processed:,} {noun}" + (f", {counters['error']:,} with problems" if counters['error'] else '')
         self.store.update(job_id, state='completed_with_errors' if counters['error'] else 'completed',
                           stage='', current_path='', message=message, active_seconds=seconds, summary=summary)
+        if job['kind'] == 'scan':
+            try:  # keep each file's stable identity current; reads at most a bounded sample of new or changed files
+                from meloshelf.infrastructure.artist_suggestions import SuggestionDecisions
+                from meloshelf.infrastructure.file_identity import FileRegistry
+                summary['file_identity'] = FileRegistry(self.database).reconcile()
+                SuggestionDecisions(self.database).backfill_instances()
+            except Exception:
+                log.exception('file identity reconciliation failed job=%s', job_id)
         if job['kind'] == 'scan' and self.on_scan_completed is not None:
             try:
                 self.on_scan_completed(job_id)

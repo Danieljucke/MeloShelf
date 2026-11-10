@@ -18,6 +18,7 @@ import time
 from meloshelf.domain.artist_identity import AUTO_SCORE, active_decisions, effective_link, is_historical
 from meloshelf.domain.artists import canonical_key
 from meloshelf.infrastructure.artist_identity_store import ArtistLinks
+from meloshelf.infrastructure.file_identity import FileRegistry
 from meloshelf.infrastructure.repository import LibraryRepository
 
 OPEN_STATUSES = ('ambiguous', 'suggested')
@@ -43,6 +44,7 @@ class SuggestionDecisions:
             event = dict(row)
             event['scope'] = json.loads(event.get('scope') or '[]')
             event['tracks'] = json.loads(event.get('tracks') or '[]')
+            event['instances'] = json.loads(event.get('instances') or '[]')
             out.append(event)
         return out
 
@@ -55,11 +57,38 @@ class SuggestionDecisions:
 
     _by_key = by_key
 
-    def effective(self, credit: str, album: str | None = None, track_path: str | None = None):
+    def effective(self, credit: str, album: str | None = None, track_path: str | None = None,
+                  instance_id: str | None = None):
         row = ArtistLinks(self.database).get(credit)
         album_key = canonical_key(album) if album is not None else None
         return effective_link(row, self.by_key().get(canonical_key(credit), []), album_key=album_key,
-                              track_path=track_path)
+                              track_path=track_path, instance_id=instance_id)
+
+    def backfill_instances(self) -> dict:
+        """Attach file-instance ids to decisions that were written when recordings were keyed by path.
+        Conservative: a path qualifies only if a present instance sits there and the file's modification time is not
+        later than the decision, i.e. nothing suggests it is a different or changed file. Nothing else is applied.
+        The decision itself (action, ID, paths, time) is never altered; only the derived `instances` list is filled."""
+        registry = FileRegistry(self.database)
+        instance_of = registry.instance_ids_by_path()
+        summary = {'backfilled': 0, 'unresolved': 0}
+        with self.database.write() as db:
+            rows = db.execute("""SELECT id, at, tracks FROM artist_link_decisions
+                                 WHERE action IN ('accept','reject') AND instances='[]' AND tracks<>'[]'""").fetchall()
+            for row in rows:
+                qualified = []
+                for path in json.loads(row['tracks']):
+                    instance = instance_of.get(path)
+                    track = db.execute('SELECT mtime_ns FROM tracks WHERE path=?', (path,)).fetchone()
+                    if instance and track and track['mtime_ns'] / 1e9 <= row['at']:
+                        qualified.append(instance)
+                if qualified:
+                    db.execute('UPDATE artist_link_decisions SET instances=? WHERE id=?',
+                               (json.dumps(sorted(set(qualified))), row['id']))
+                    summary['backfilled'] += 1
+                else:
+                    summary['unresolved'] += 1
+        return summary
 
     def decide(self, credit: str, action: str, mb_artist_id: str | None = None, albums=None, tracks=None) -> int:
         """Record a decision. An accept or reject names EITHER the albums it covers OR the exact recordings (file
@@ -69,7 +98,7 @@ class SuggestionDecisions:
         row = ArtistLinks(self.database).get(credit)
         if row is None:
             raise SuggestionError('The provider has not answered for this name yet.')
-        scope, recordings = [], []
+        scope, recordings, instances = [], [], []
         if action in ('accept', 'reject'):
             offered = {c['mb_artist_id'] for c in row['candidates']}
             if mb_artist_id not in offered:
@@ -78,15 +107,22 @@ class SuggestionDecisions:
                 raise SuggestionError('Choose albums or individual recordings for one decision, not both.')
             if tracks:
                 recordings = _recordings_for(self.database, credit, tracks)
+                # The decision follows the physical file: resolve each path to its instance id (created if needed).
+                registry = FileRegistry(self.database)
+                registry.reconcile(only=recordings)
+                by_path = registry.instance_ids_by_path()
+                if any(p not in by_path for p in recordings):
+                    raise SuggestionError('A selected recording could not be identified as a file yet.')
+                instances = sorted({by_path[p] for p in recordings})
             else:
                 scope = _scope_for(self.database, credit, albums)
         else:
             mb_artist_id = None
         with self.database.write() as db:
-            cursor = db.execute('''INSERT INTO artist_link_decisions(credit_key,action,mb_artist_id,ref,fingerprint,at,scope,tracks)
-                                   VALUES(?,?,?,NULL,?,?,?,?)''',
+            cursor = db.execute('''INSERT INTO artist_link_decisions(credit_key,action,mb_artist_id,ref,fingerprint,at,scope,tracks,instances)
+                                   VALUES(?,?,?,NULL,?,?,?,?,?)''',
                                 (canonical_key(credit), action, mb_artist_id, fingerprint(row['candidates']),
-                                 time.time(), json.dumps(scope), json.dumps(recordings)))
+                                 time.time(), json.dumps(scope), json.dumps(recordings), json.dumps(instances)))
             return cursor.lastrowid
 
     def undo(self, event_id: int) -> int:
@@ -119,8 +155,12 @@ class SuggestionDecisions:
             everywhere = False
             historical_accept = False
             for decision in standing:
-                if decision['tracks']:
-                    continue  # recording-level decisions cover only those recordings, never a whole album
+                if decision['tracks'] or decision['instances']:
+                    # recording-level decisions cover only those files, never a whole album; one that was written
+                    # by path and has no file instance yet is kept and flagged, not applied
+                    if decision['action'] == 'accept' and not decision['instances']:
+                        historical_accept = True
+                    continue
                 if decision['action'] == 'accept' and is_historical(decision):
                     historical_accept = True  # kept and flagged; it does not decide anything any more
                     continue

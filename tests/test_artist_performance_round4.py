@@ -141,3 +141,49 @@ def test_corrections_and_links_survive_a_restart_and_a_reindex(tmp_path):
     reopened.initialize()
     assert ArtistCorrections(reopened).state().is_separated('Artist 00001', 'Artist 00002')
     assert ArtistLinks(reopened).get('Artist 00001')['mb_artist_id'] == 'mb-1'
+
+
+class _FakeFile:
+    def __init__(self, size):
+        self.size, self.pos = size, 0
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def read(self, n=-1):
+        n = self.size - self.pos if n < 0 else min(n, self.size - self.pos)
+        self.pos += n
+        return b'x' * n
+
+    def seek(self, position):
+        self.pos = position
+
+
+@pytest.mark.parametrize('total', [10_000, 50_000])
+def test_file_instance_reconciliation_scales_and_a_repeat_scan_reads_nothing(tmp_path, total):
+    from meloshelf.infrastructure.file_identity import FileRegistry
+    db = build(tmp_path / f'fi{total}.sqlite3', total)
+    opened = []
+
+    def opener(path, mode='rb'):
+        opened.append(path)
+        return _FakeFile(1000)
+
+    registry = FileRegistry(db, opener=opener, max_fingerprints_per_run=500)
+    started = time.perf_counter()
+    first = registry.reconcile()
+    first_seconds = time.perf_counter() - started
+    record(total, 'instances_first_reconcile_seconds', first_seconds)
+    record(total, 'instances_first_reads', len(opened))
+    assert first['new'] == total
+    assert len(opened) <= 500, 'a first reconcile reads at most the per-run cap of files'
+    opened.clear()
+    started = time.perf_counter()
+    again = registry.reconcile()
+    record(total, 'instances_second_reconcile_seconds', time.perf_counter() - started)
+    assert again['new'] == 0 and again['unchanged'] == total
+    assert len(opened) <= 500, 'only the deferred fingerprints are read; unchanged files are not re-read'
+    assert first_seconds < (60 if total == 50_000 else 15)
