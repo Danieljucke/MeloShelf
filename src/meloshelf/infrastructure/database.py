@@ -129,7 +129,22 @@ def _create_artwork(connection: sqlite3.Connection) -> None:
     connection.execute('CREATE INDEX ix_artwork_fetched ON artwork(status, fetched_at)')
 
 
-MIGRATIONS = (_create_tables, _create_job_tables, _add_decision_state, _create_artwork)
+def _create_human_labels(connection: sqlite3.Connection) -> None:
+    # Human reference judgements. Kept apart from automatic decisions and never written by a scan.
+    connection.execute('''
+        CREATE TABLE human_labels (
+            path TEXT PRIMARY KEY,
+            label TEXT NOT NULL CHECK (label IN ('correct','incorrect','unsure')),
+            proposal_recording_id TEXT NOT NULL DEFAULT '',
+            proposal_status TEXT NOT NULL DEFAULT '',
+            corrected_recording_id TEXT NOT NULL DEFAULT '',
+            corrected_title TEXT NOT NULL DEFAULT '',
+            corrected_artist TEXT NOT NULL DEFAULT '',
+            labeled_at REAL NOT NULL
+        )''')
+
+
+MIGRATIONS = (_create_tables, _create_job_tables, _add_decision_state, _create_artwork, _create_human_labels)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 
