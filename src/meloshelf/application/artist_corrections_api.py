@@ -55,6 +55,13 @@ def preview_undo(database, event_id: int) -> dict:
     event = next((e for e in ArtistCorrections(database).events() if e['id'] == event_id), None)
     if event is None or event['action'] == 'undo':
         return {'allowed': False, 'total': 0, 'recordings': [], 'shown': 0, **_coded_reason('That decision cannot be undone.')}
+    if event['action'] == 'split':
+        # A keep-separate decision set two names apart; undoing it regroups both, so both are listed.
+        first = _recordings(database, event['source_key'])
+        second = _recordings(database, event['target_key'])
+        return {'allowed': True, 'reason': '', 'total': first['total'] + second['total'],
+                'recordings': (first['recordings'] + second['recordings'])[:PREVIEW_LIMIT],
+                'shown': min(PREVIEW_LIMIT, first['shown'] + second['shown'])}
     return {'allowed': True, 'reason': '', **_recordings(database, event['source_key'] or event['target_key'])}
 
 

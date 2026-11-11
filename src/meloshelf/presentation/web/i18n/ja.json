@@ -792,5 +792,12 @@
   "err.musicbrainz_contact_missing": "MusicBrainz の連絡先が設定されていません。",
   "err.musicbrainz_unreachable": "MusicBrainz に接続できませんでした（HTTP {status}）。",
   "err.musicbrainz_answered": "MusicBrainz が応答しました。",
-  "err.musicbrainz_unexpected_answer": "MusicBrainz が予期しない応答を返しました。"
+  "err.musicbrainz_unexpected_answer": "MusicBrainz が予期しない応答を返しました。",
+  "m.awaiting-review-note": "あなたの確認待ちです：確定または却下してください。",
+  "m.version-pending-note": "録音は承認されていますが、バージョンの確認は保留中です。",
+  "m.version-pending-tag": "バージョン保留中",
+  "m.recordings-affected.one": "{n} 件の録音に影響",
+  "m.recordings-affected.other": "{n} 件の録音に影響",
+  "m.showing-n": "（{n} 件を表示）",
+  "m.preview-note": "音声ファイルとタグは変更されません。この判断は後から取り消せます。"
 }

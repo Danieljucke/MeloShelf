@@ -792,5 +792,12 @@
   "err.musicbrainz_contact_missing": "未配置 MusicBrainz 联系方式。",
   "err.musicbrainz_unreachable": "无法连接 MusicBrainz（HTTP {status}）。",
   "err.musicbrainz_answered": "MusicBrainz 已响应。",
-  "err.musicbrainz_unexpected_answer": "MusicBrainz 返回了意外的响应。"
+  "err.musicbrainz_unexpected_answer": "MusicBrainz 返回了意外的响应。",
+  "m.awaiting-review-note": "等待你的审核：请确认或拒绝。",
+  "m.version-pending-note": "录音已通过，但版本仍待确认。",
+  "m.version-pending-tag": "版本待确认",
+  "m.recordings-affected.one": "{n} 首录音受影响",
+  "m.recordings-affected.other": "{n} 首录音受影响",
+  "m.showing-n": "（显示 {n} 项）",
+  "m.preview-note": "音频和标签不会被更改；你可以稍后撤销此决定。"
 }

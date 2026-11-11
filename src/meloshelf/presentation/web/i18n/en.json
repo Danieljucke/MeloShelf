@@ -792,5 +792,12 @@
   "err.musicbrainz_contact_missing": "No MusicBrainz contact is configured.",
   "err.musicbrainz_unreachable": "MusicBrainz could not be reached (HTTP {status}).",
   "err.musicbrainz_answered": "MusicBrainz answered.",
-  "err.musicbrainz_unexpected_answer": "MusicBrainz answered with an unexpected response."
+  "err.musicbrainz_unexpected_answer": "MusicBrainz answered with an unexpected response.",
+  "m.awaiting-review-note": "Awaiting your review: confirm or reject.",
+  "m.version-pending-note": "The recording is approved; its version is still pending.",
+  "m.version-pending-tag": "Version pending",
+  "m.recordings-affected.one": "{n} recording affected",
+  "m.recordings-affected.other": "{n} recordings affected",
+  "m.showing-n": "(showing {n})",
+  "m.preview-note": "Your audio and tags are not changed; you can undo this decision later."
 }

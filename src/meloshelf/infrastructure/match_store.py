@@ -8,6 +8,8 @@ from meloshelf.domain.matching import Evidence
 from meloshelf.infrastructure.database import Database, as_database
 
 THRESHOLD_KEY = 'auto_approve_threshold'
+# Earlier results carry the instruction in their reason; it is evidence, not a request, so it is shown without it.
+_LEGACY_REASONS = {'Fingerprint, duration and tags agree; confirm to accept': 'Fingerprint, duration and tags agree.'}
 
 
 class MatchStore:
@@ -69,6 +71,7 @@ class MatchStore:
         records=[]
         for r in rows:
             data=json.loads(r['data'])
+            data['reason']=_LEGACY_REASONS.get(data.get('reason',''),data.get('reason',''))
             # Results stored before the status column existed are evaluated now, without being written.
             stored=r['recording_status'] or status_for(
                 [Evidence.from_stored(c['evidence']) for c in data.get('candidates',[]) if c.get('evidence')],

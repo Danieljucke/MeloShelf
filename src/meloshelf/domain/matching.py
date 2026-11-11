@@ -161,5 +161,5 @@ def assess_match(ranked: list[Evidence]) -> Assessment:
     if len(ranked) > 1 and ranked[1].score >= MINIMUM_SCORE and top.score - ranked[1].score < CLEAR_MARGIN:
         return Assessment('ambiguous', 'Several candidates are similarly supported; choose the right recording')
     if top.score >= STRONG_SCORE:
-        return Assessment('strong', 'Fingerprint, duration and tags agree; confirm to accept')
+        return Assessment('strong', 'Fingerprint, duration and tags agree.')
     return Assessment('plausible', 'Acoustic match without enough supporting evidence; review before accepting')

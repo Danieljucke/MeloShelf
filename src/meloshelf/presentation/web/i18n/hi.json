@@ -792,5 +792,12 @@
   "err.musicbrainz_contact_missing": "कोई MusicBrainz संपर्क कॉन्फ़िगर नहीं है।",
   "err.musicbrainz_unreachable": "MusicBrainz तक पहुँचा नहीं जा सका (HTTP {status})।",
   "err.musicbrainz_answered": "MusicBrainz ने उत्तर दिया।",
-  "err.musicbrainz_unexpected_answer": "MusicBrainz ने अप्रत्याशित उत्तर दिया।"
+  "err.musicbrainz_unexpected_answer": "MusicBrainz ने अप्रत्याशित उत्तर दिया।",
+  "m.awaiting-review-note": "आपकी समीक्षा बाकी है: पुष्टि करें या अस्वीकार करें।",
+  "m.version-pending-note": "रिकॉर्डिंग स्वीकृत है; उसका संस्करण अभी लंबित है।",
+  "m.version-pending-tag": "संस्करण लंबित",
+  "m.recordings-affected.one": "{n} रिकॉर्डिंग प्रभावित",
+  "m.recordings-affected.other": "{n} रिकॉर्डिंग प्रभावित",
+  "m.showing-n": "({n} दिखाए जा रहे हैं)",
+  "m.preview-note": "आपकी ऑडियो फ़ाइलें और टैग नहीं बदले जाते; आप यह निर्णय बाद में पूर्ववत कर सकते हैं।"
 }

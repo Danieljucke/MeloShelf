@@ -792,5 +792,12 @@
   "err.musicbrainz_contact_missing": "Não há nenhum contacto do MusicBrainz configurado.",
   "err.musicbrainz_unreachable": "Não foi possível contactar o MusicBrainz (HTTP {status}).",
   "err.musicbrainz_answered": "O MusicBrainz respondeu.",
-  "err.musicbrainz_unexpected_answer": "O MusicBrainz respondeu com uma resposta inesperada."
+  "err.musicbrainz_unexpected_answer": "O MusicBrainz respondeu com uma resposta inesperada.",
+  "m.awaiting-review-note": "A aguardar a sua revisão: confirme ou rejeite.",
+  "m.version-pending-note": "A gravação está aprovada; a versão continua pendente.",
+  "m.version-pending-tag": "Versão pendente",
+  "m.recordings-affected.one": "{n} gravação afetada",
+  "m.recordings-affected.other": "{n} gravações afetadas",
+  "m.showing-n": "(a mostrar {n})",
+  "m.preview-note": "O seu áudio e as etiquetas não são alterados; pode anular esta decisão mais tarde."
 }
