@@ -220,7 +220,7 @@ def test_one_unreadable_file_does_not_stop_the_scan(tmp_path, database):
     assert job['counters']['done'] == 3 and job['counters']['error'] == 1
     assert job['errors'][0]['code'] == 'file_unreadable'
     details = service.error_items(job['id'], 'file_unreadable')
-    assert details[0]['path'].endswith('0002.mp3') and 'access denied' in details[0]['detail']
+    assert details[0]['path'].endswith('0002.mp3') and details[0]['detail'] == 'PermissionError'
 
 
 def test_same_folder_is_not_queued_twice(tmp_path, database):

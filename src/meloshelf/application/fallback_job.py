@@ -17,6 +17,12 @@ SAVE_EVERY = 5          # files between saves of the progress record
 COUNTERS = ('examined', 'suggested', 'unidentified', 'provider_failed', 'offline_skipped')
 
 
+from meloshelf.application import error_codes as ec
+import logging
+
+log = logging.getLogger(__name__)
+
+
 class FallbackJobs:
     def __init__(self, database, client_factory):
         """``client_factory(offline)`` returns the text-search client, or None when none can be made."""
@@ -47,20 +53,20 @@ class FallbackJobs:
 
     def start(self, *, limit, offline) -> tuple[int, dict]:
         if type(limit) is not int or not 1 <= limit <= MAX_LIMIT:
-            return 400, {'error': f'limit must be 1 to {MAX_LIMIT}'}
+            return 400, ec.body('limit_out_of_range', max=MAX_LIMIT)
         if not isinstance(offline, bool):
-            return 400, {'error': 'offline must be boolean'}
+            return 400, ec.body('offline_not_boolean')
         with self._lock:
             if self._thread is not None and self._thread.is_alive():
-                return 409, {'error': 'A text search is already running.'}
+                return 409, ec.body('fallback_running')
             client = self.client_factory(offline)
             if client is None and not offline:
-                return 409, {'error': 'Save a MusicBrainz contact in Settings before text search, or run offline'}
+                return 409, ec.body('search_contact_required')
             service = FallbackService(self.database, client, offline=offline)
             runner = FallbackRunner(self.database, service, should_cancel=self._cancel.is_set)
             planned = len(runner._pending(limit))
             if planned == 0:
-                return 409, {'error': 'There is nothing left to search: every file without an acoustic match has an answer.'}
+                return 409, ec.body('fallback_nothing_left')
             self._cancel.clear()
             run = {'state': 'running', 'planned': planned, **{k: 0 for k in COUNTERS}, 'started_at': time.time(),
                    'finished_at': None, 'error': ''}
@@ -83,7 +89,8 @@ class FallbackJobs:
                 run[key] = summary[key]
             run['state'] = 'cancelled' if summary['cancelled'] else 'done'
         except Exception as exc:  # the worker must always end in a recorded state
-            run['state'], run['error'] = 'failed', f'{type(exc).__name__}: {exc}'
+            log.exception('text search stopped unexpectedly')
+            run['state'], run['error'] = 'failed', type(exc).__name__
         run['finished_at'] = time.time()
         self._save(run)
 

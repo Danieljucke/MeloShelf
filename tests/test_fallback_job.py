@@ -199,7 +199,8 @@ def test_a_worker_crash_is_reported_as_failed_and_the_next_run_is_possible(serve
     monkeypatch.setattr(module, 'FallbackRunner', Boom)
     start(running, base, limit=4)
     failed = wait_for(base, lambda s: s['state'] == 'failed')
-    assert 'provider blew up' in failed['error']
+    assert failed['error'] == 'RuntimeError', 'the run reports the exception class; its text stays in the server log'
+    assert 'provider blew up' not in json.dumps(failed)
     monkeypatch.undo()
     assert start(running, base, limit=4)[0] == 202
 

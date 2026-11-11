@@ -11,6 +11,7 @@ from urllib.parse import urlparse, parse_qs
 
 from meloshelf import __version__
 from meloshelf.application import error_codes as errors
+from meloshelf.application import error_codes as ec
 from meloshelf.application.jobs import JobService
 from meloshelf.application.recognition import RecognitionService
 from meloshelf.domain.outcomes import describe
@@ -649,10 +650,12 @@ class ApiHandler(BaseHTTPRequestHandler):
         return handler_json(self,404,errors.body('not_found'))
 
 
-def _result(ok: bool, state: str, message: str, *, http_status=None, provider_code=None, retryable=False) -> dict:
-    """One shape for every check. Values such as keys never appear here."""
-    return {'ok': ok, 'state': state, 'message': message, 'http_status': http_status,
-            'provider_code': provider_code, 'retryable': retryable}
+def _result(ok: bool, state: str, code: str, *, params=None, http_status=None, provider_code=None, retryable=False) -> dict:
+    """One shape for every check. The text is the registered sentence for ``code``; keys, provider text and
+    local paths never appear in it."""
+    answer = ec.body(code, **(params or {}))
+    return {'ok': ok, 'state': state, 'code': code, 'params': answer['params'], 'message': answer['error'],
+            'http_status': http_status, 'provider_code': ec.provider_number(provider_code), 'retryable': retryable}
 
 
 def _probe_fingerprint(config: AppConfig) -> tuple[str, int]:
@@ -679,23 +682,32 @@ def _probe_fingerprint(config: AppConfig) -> tuple[str, int]:
 
 
 _ACOUSTID_FAILURES = {
-    'invalid_key': ('invalid_key', 'AcoustID rejected the saved key (code {code}). Replace it in Settings with the key from your AcoustID application page.'),
-    'request_rejected': ('request_rejected', "AcoustID rejected MeloShelf's test request (code {code}: {detail}). This is a request problem, not a judgement about your key."),
-    'rate_limited': ('rate_limited', 'AcoustID is limiting requests from this computer (HTTP 429). Wait a minute, then retry.'),
-    'dns': ('unreachable', 'The name api.acoustid.org could not be resolved (DNS). Check the connection, proxy or VPN settings.'),
-    'tls': ('unreachable', 'The secure connection to AcoustID failed (TLS or certificate). A security product or proxy may be intercepting it.'),
-    'timeout': ('unreachable', 'AcoustID did not answer before the timeout. Retry in a moment.'),
-    'connection': ('unreachable', 'The connection to AcoustID was refused or reset. Retry, and check the network.'),
-    'provider_error': ('provider_error', 'AcoustID had a server problem (HTTP {status}). Retry later.'),
-    'malformed': ('provider_error', 'AcoustID sent an answer MeloShelf cannot read. Retry later.'),
+    'invalid_key': ('invalid_key', 'acoustid_invalid_key'),
+    'request_rejected': ('request_rejected', 'acoustid_request_rejected'),
+    'rate_limited': ('rate_limited', 'acoustid_rate_limited'),
+    'dns': ('unreachable', 'acoustid_dns'),
+    'tls': ('unreachable', 'acoustid_tls'),
+    'timeout': ('unreachable', 'acoustid_timeout'),
+    'connection': ('unreachable', 'acoustid_connection'),
+    'provider_error': ('provider_error', 'acoustid_provider_error'),
+    'malformed': ('provider_error', 'acoustid_malformed'),
 }
 
 
+def _failure_params(code: str, exc: APIError) -> dict:
+    if code in ('acoustid_invalid_key', 'acoustid_request_rejected'):
+        number = ec.provider_number(exc.provider_code)
+        return {'code': str(number) if number is not None else 'no code'}
+    if code in ('acoustid_provider_error', 'acoustid_rejected'):
+        return {'status': ec.http_status(exc.status)}
+    return {}
+
+
 def _acoustid_failure(exc: APIError) -> dict:
-    state, template = _ACOUSTID_FAILURES.get(exc.kind, ('provider_rejected', 'AcoustID rejected the request (HTTP {status}).'))
-    detail = exc.provider_message or 'no detail'
-    message = template.format(code=exc.provider_code, detail=detail, status=exc.status or 'no status')
-    return _result(False, state, message, http_status=exc.status, provider_code=exc.provider_code, retryable=exc.retryable)
+    state, code = _ACOUSTID_FAILURES.get(exc.kind, ('provider_rejected', 'acoustid_rejected'))
+    log.warning('acoustid check refused kind=%s status=%s', exc.kind, exc.status)
+    return _result(False, state, code, params=_failure_params(code, exc), http_status=exc.status,
+                   provider_code=exc.provider_code, retryable=exc.retryable)
 
 
 def run_connection_test(target: str, config: AppConfig, *, transport=None, fingerprint=None) -> dict:
@@ -707,10 +719,10 @@ def run_connection_test(target: str, config: AppConfig, *, transport=None, finge
     if target == 'fpcalc':
         location = config.fpcalc_location()
         if not location.path:
-            return _result(False, 'missing', location.problem or 'fpcalc was not found.')
+            log.info('fpcalc unavailable: %s', location.problem)
+            return _result(False, 'missing', 'fpcalc_missing')
         ok = check_fpcalc(location.path)
-        return _result(ok, 'available' if ok else 'failed',
-                       'fpcalc runs.' if ok else 'fpcalc was found but did not run.')
+        return _result(ok, 'available' if ok else 'failed', 'fpcalc_available' if ok else 'fpcalc_failed')
     if target == 'acoustid':
         return _test_acoustid(config, transport=transport, fingerprint=fingerprint)
     return _test_musicbrainz(config, transport=transport)
@@ -720,12 +732,13 @@ def _test_acoustid(config: AppConfig, *, transport=None, fingerprint=None) -> di
     key, _source, store_error = config.acoustid_key_detail()
     if not key:
         if store_error:
-            return _result(False, 'store_unavailable', 'The saved AcoustID key could not be read from the secure credential store. Unlock the store or save the key again.')
-        return _result(False, 'missing', 'No AcoustID key is saved or set in the environment.')
+            return _result(False, 'store_unavailable', 'acoustid_key_store_unavailable')
+        return _result(False, 'missing', 'acoustid_key_missing')
     try:
         fingerprint_value, duration = (fingerprint or (lambda: _probe_fingerprint(config)))()
     except Exception:  # the key is not sent when no real fingerprint exists
-        return _result(False, 'fingerprint_unavailable', 'Chromaprint could not create a test fingerprint, so the key was not sent. Install Chromaprint or set its location.')
+        log.info('chromaprint could not create a test fingerprint')
+        return _result(False, 'fingerprint_unavailable', 'fingerprint_unavailable')
     client = AcoustIDClient(key, transport=transport or _request_json,
                             retry=RetryPolicy(max_attempts=2, base_delay=0.5), timeout=15)
     try:
@@ -733,25 +746,26 @@ def _test_acoustid(config: AppConfig, *, transport=None, fingerprint=None) -> di
     except APIError as exc:
         return _acoustid_failure(exc)
     except Exception as exc:  # never let a provider problem crash the page; the text may hold request data
-        return _result(False, 'unreachable', f'The AcoustID check failed unexpectedly ({type(exc).__name__}). Retry; the key was not shown.')
-    return _result(True, 'valid', 'AcoustID accepted the key and answered a real lookup.', http_status=200)
+        log.error('acoustid check failed unexpectedly (%s)', type(exc).__name__)
+        return _result(False, 'unreachable', 'acoustid_unexpected', params={'exception': type(exc).__name__})
+    return _result(True, 'valid', 'acoustid_valid', http_status=200)
 
 
 def _test_musicbrainz(config: AppConfig, *, transport=None) -> dict:
     agent = config.musicbrainz_user_agent()[0]
     if not agent:
-        return _result(False, 'missing', 'No MusicBrainz contact is configured.')
+        return _result(False, 'missing', 'musicbrainz_contact_missing')
     url = 'https://musicbrainz.org/ws/2/recording/?query=recording:meloshelf&limit=1&fmt=json'
     try:
         payload = (transport or _request_json)(url, headers={'User-Agent': agent, 'Accept': 'application/json'}, timeout=20)
     except APIError as exc:
-        state, message = _ACOUSTID_FAILURES.get(exc.kind, ('unreachable', 'MusicBrainz could not be reached (HTTP {status}).'))
-        text = message.format(code=exc.provider_code, detail=exc.provider_message or '', status=exc.status or 'no status')
-        return _result(False, 'unreachable' if state != 'provider_error' else state, text,
+        log.warning('musicbrainz check refused kind=%s status=%s', exc.kind, exc.status)
+        state = 'provider_error' if exc.kind in ('provider_error', 'malformed') else 'unreachable'
+        return _result(False, state, 'musicbrainz_unreachable', params={'status': ec.http_status(exc.status)},
                        http_status=exc.status, retryable=exc.retryable)
     ok = isinstance(payload, dict) and 'recordings' in payload
     return _result(ok, 'valid' if ok else 'unexpected',
-                   'MusicBrainz answered.' if ok else 'MusicBrainz answered with an unexpected response.',
+                   'musicbrainz_answered' if ok else 'musicbrainz_unexpected_answer',
                    http_status=200 if ok else None)
 
 

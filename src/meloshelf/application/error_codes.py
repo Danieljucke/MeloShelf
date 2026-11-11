@@ -4,8 +4,9 @@ Every refusal the web layer sends carries ``code`` (stable, never translated), `
 and ``error`` (the English sentence, kept for logs and older callers). The page translates ``code`` through the
 catalogue key ``err.<code>`` in all eight languages.
 
-Nothing sent to the browser is raw exception text: an unrecognised message becomes ``request_refused``. The
-library database path, credentials, file contents and tracebacks never appear in a body.
+Nothing sent to the browser is raw exception text, provider text, a local path or a credential. An unrecognised
+sentence becomes ``request_refused``; an unexpected exception becomes ``unexpected_error`` with only its class name.
+The full detail goes to the server log, where the caller writes it.
 """
 import re
 
@@ -18,6 +19,7 @@ MESSAGES = {
     'not_found': 'Not found',
     'payload_too_large': 'Payload too large',
     'request_refused': 'The request was refused.',
+    'unexpected_error': 'An unexpected error stopped this step ({exception}). The details are in the log.',
     'library_database_error': 'The library database could not be read or written. Restart MeloShelf and try again.',
     'library_busy': 'The library database is busy: another program is holding it. Close other MeloShelf windows or programs and try again.',
     'invalid_track_status': 'Invalid status',
@@ -51,6 +53,9 @@ MESSAGES = {
     'job_finished': 'This job is already finished.',
     'job_not_resumable': 'This job cannot be resumed.',
     'job_retry_later': 'Failed files can be retried once the job is not running.',
+    'job_nothing_to_retry': 'No failed file can be retried.',
+    'item_changed_while_reading': 'Modified while its tags were being read',
+    'item_changed': 'Changed since it was scanned. Scan the folder again.',
     'nothing_to_identify': 'Nothing left to identify: every indexed file already has a result',
     'identify_limit': 'Limit must be 1–{max}',
     'offline_not_boolean': 'offline must be boolean',
@@ -77,6 +82,72 @@ MESSAGES = {
     'qa_overwrite_invalid': 'overwrite must be a list of file paths.',
     'invalid_decision': 'Invalid decision',
     'recording_candidate_required': 'Select an available recording candidate explicitly',
+    # images and covers
+    'image_base64_invalid': 'The image data is not valid base64.',
+    'image_type_invalid': 'Use a JPEG or PNG image.',
+    'image_not_valid': 'That file is not a real JPEG or PNG image.',
+    'image_too_large': 'The image is larger than {kb} KB.',
+    'choice_not_undoable': 'That choice cannot be undone.',
+    'choice_already_undone': 'That choice has already been undone.',
+    'artist_mb_id_invalid': 'That is not a MusicBrainz artist ID.',
+    'album_artist_missing': 'An album and an artist are required.',
+    # enrichment
+    'enrichment_job_running': 'An enrichment job is already running. Pause or cancel it first.',
+    'enrichment_other_running': 'Another enrichment job is still running.',
+    'enrichment_contact_required': 'Save a MusicBrainz contact in Settings before enriching artists',
+    'enrichment_contact_required_resume': 'Save a MusicBrainz contact in Settings before resuming',
+    'job_id_not_integer': 'id must be an integer',
+    'enrichment_action_invalid': 'action must be pause, resume or cancel',
+    'auto_enrich_not_boolean': 'auto_enrich must be true or false',
+    'max_names_out_of_range': 'max_names must be between 1 and {max}',
+    'batch_out_of_range': 'batch must be between 1 and {max}',
+    'enrichment_no_job': 'No enrichment job has this number.',
+    'enrichment_not_pausable': 'Only a queued or running job can be paused.',
+    'enrichment_not_resumable': 'Only a paused or interrupted job can be resumed.',
+    'enrichment_finished': 'This job has already finished or been cancelled.',
+    'enrichment_auto_off': 'Automatic artist enrichment is off.',
+    'enrichment_auto_contact_required': 'Save a MusicBrainz contact in Settings to enable automatic enrichment.',
+    'enrichment_nothing_to_do': 'Every artist name already has a stored answer.',
+    # artist corrections
+    'source_target_required': 'source and target are required',
+    'a_b_required': 'a and b are required',
+    'confirmation_required': 'Review the affected recordings, then confirm',
+    'correction_names_required': 'Both artist names are needed to merge them.',
+    'correction_same_artist': 'These names are already the same artist.',
+    'correction_kept_separate': 'These artists were kept separate. Undo that decision before merging them.',
+    'correction_undo_unknown': 'An undo refers to a decision that does not exist.',
+    'correction_not_undoable': 'That decision cannot be undone.',
+    'correction_undone_twice': 'A decision was undone twice.',
+    # fallback text search
+    'fallback_running': 'A text search is already running.',
+    'fallback_nothing_left': 'There is nothing left to search: every file without an acoustic match has an answer.',
+    # interface preferences
+    'preferences_not_object': 'Expected an object',
+    'preference_invalid': '{field} must be one of: {allowed}',
+    'preferences_empty': 'Nothing to change: send language and/or theme',
+    # provider checks (Settings)
+    'fpcalc_missing': 'fpcalc was not found.',
+    'fpcalc_available': 'fpcalc runs.',
+    'fpcalc_failed': 'fpcalc was found but did not run.',
+    'acoustid_key_store_unavailable': 'The saved AcoustID key could not be read from the secure credential store. Unlock the store or save the key again.',
+    'acoustid_key_missing': 'No AcoustID key is saved or set in the environment.',
+    'fingerprint_unavailable': 'Chromaprint could not create a test fingerprint, so the key was not sent. Install Chromaprint or set its location.',
+    'acoustid_unexpected': 'The AcoustID check failed unexpectedly ({exception}). Retry; the key was not shown.',
+    'acoustid_valid': 'AcoustID accepted the key and answered a real lookup.',
+    'acoustid_invalid_key': 'AcoustID rejected the saved key (code {code}). Replace it in Settings with the key from your AcoustID application page.',
+    'acoustid_request_rejected': "AcoustID rejected MeloShelf's test request (code {code}). This is a request problem, not a judgement about your key.",
+    'acoustid_rate_limited': 'AcoustID is limiting requests from this computer (HTTP 429). Wait a minute, then retry.',
+    'acoustid_dns': 'The name api.acoustid.org could not be resolved (DNS). Check the connection, proxy or VPN settings.',
+    'acoustid_tls': 'The secure connection to AcoustID failed (TLS or certificate). A security product or proxy may be intercepting it.',
+    'acoustid_timeout': 'AcoustID did not answer before the timeout. Retry in a moment.',
+    'acoustid_connection': 'The connection to AcoustID was refused or reset. Retry, and check the network.',
+    'acoustid_provider_error': 'AcoustID had a server problem (HTTP {status}). Retry later.',
+    'acoustid_malformed': 'AcoustID sent an answer MeloShelf cannot read. Retry later.',
+    'acoustid_rejected': 'AcoustID rejected the request (HTTP {status}).',
+    'musicbrainz_contact_missing': 'No MusicBrainz contact is configured.',
+    'musicbrainz_unreachable': 'MusicBrainz could not be reached (HTTP {status}).',
+    'musicbrainz_answered': 'MusicBrainz answered.',
+    'musicbrainz_unexpected_answer': 'MusicBrainz answered with an unexpected response.',
 }
 
 # code -> the parameters its English sentence and every translation may use.
@@ -119,6 +190,9 @@ _EXACT = {
     'This job is already finished.': 'job_finished',
     'This job cannot be resumed.': 'job_not_resumable',
     'Failed files can be retried once the job is not running.': 'job_retry_later',
+    'No failed file can be retried.': 'job_nothing_to_retry',
+    'Modified while its tags were being read': 'item_changed_while_reading',
+    'Changed since it was scanned. Scan the folder again.': 'item_changed',
     'Identification is already running.': 'job_busy',
     'offline must be boolean': 'offline_not_boolean',
     'Save your AcoustID key in Settings or set MELOSHELF_ACOUSTID_KEY, or choose offline mode': 'acoustid_key_required',
@@ -140,6 +214,49 @@ _EXACT = {
     'Invalid review decision': 'invalid_decision',
     'Select an available recording candidate explicitly': 'recording_candidate_required',
     'No secure credential store is available, so the key cannot be saved safely. Set MELOSHELF_ACOUSTID_KEY instead.': 'credential_store_unavailable',
+    'The image data is not valid base64.': 'image_base64_invalid',
+    'Use a JPEG or PNG image.': 'image_type_invalid',
+    'That file is not a real JPEG or PNG image.': 'image_not_valid',
+    'That choice cannot be undone.': 'choice_not_undoable',
+    'That choice has already been undone.': 'choice_already_undone',
+    'That is not a MusicBrainz artist ID.': 'artist_mb_id_invalid',
+    'An album and an artist are required.': 'album_artist_missing',
+    'An enrichment job is already running. Pause or cancel it first.': 'enrichment_job_running',
+    'Another enrichment job is still running.': 'enrichment_other_running',
+    'Save a MusicBrainz contact in Settings before enriching artists': 'enrichment_contact_required',
+    'Save a MusicBrainz contact in Settings before resuming': 'enrichment_contact_required_resume',
+    'id must be an integer': 'job_id_not_integer',
+    'action must be pause, resume or cancel': 'enrichment_action_invalid',
+    'auto_enrich must be true or false': 'auto_enrich_not_boolean',
+    'No enrichment job has this number.': 'enrichment_no_job',
+    'Only a queued or running job can be paused.': 'enrichment_not_pausable',
+    'Only a paused or interrupted job can be resumed.': 'enrichment_not_resumable',
+    'This job has already finished or been cancelled.': 'enrichment_finished',
+    'Automatic artist enrichment is off.': 'enrichment_auto_off',
+    'Save a MusicBrainz contact in Settings to enable automatic enrichment.': 'enrichment_auto_contact_required',
+    'Every artist name already has a stored answer.': 'enrichment_nothing_to_do',
+    'source and target are required': 'source_target_required',
+    'a and b are required': 'a_b_required',
+    'Review the affected recordings, then confirm': 'confirmation_required',
+    'Both artist names are needed to merge them.': 'correction_names_required',
+    'Both artist names are needed.': 'correction_names_required',
+    'These names are already the same artist.': 'correction_same_artist',
+    'These artists were kept separate. Undo that decision before merging them.': 'correction_kept_separate',
+    'An undo refers to a decision that does not exist.': 'correction_undo_unknown',
+    'That decision cannot be undone.': 'correction_not_undoable',
+    'A decision was undone twice.': 'correction_undone_twice',
+    'A text search is already running.': 'fallback_running',
+    'There is nothing left to search: every file without an acoustic match has an answer.': 'fallback_nothing_left',
+    'Expected an object': 'preferences_not_object',
+    'Nothing to change: send language and/or theme': 'preferences_empty',
+    'fpcalc was not found.': 'fpcalc_missing',
+    'fpcalc runs.': 'fpcalc_available',
+    'fpcalc was found but did not run.': 'fpcalc_failed',
+    'No AcoustID key is saved or set in the environment.': 'acoustid_key_missing',
+    'AcoustID accepted the key and answered a real lookup.': 'acoustid_valid',
+    'No MusicBrainz contact is configured.': 'musicbrainz_contact_missing',
+    'MusicBrainz answered.': 'musicbrainz_answered',
+    'MusicBrainz answered with an unexpected response.': 'musicbrainz_unexpected_answer',
 }
 
 # Sentences with values in them: a pattern, its code, and how to read the parameters from the match.
@@ -154,10 +271,16 @@ _PATTERNS = [
     (re.compile(r'The fpcalc path does not exist: (.+)'), 'fpcalc_path_missing', lambda m: {'path': m.group(1)}),
     (re.compile(r'(\w+) must be text of at most (\d+) characters\.'), 'qa_text_too_long',
      lambda m: {'field': m.group(1), 'max': int(m.group(2))}),
+    (re.compile(r'The image is larger than (\d+) KB\.'), 'image_too_large', lambda m: {'kb': int(m.group(1))}),
+    (re.compile(r'max_names must be between 1 and ([\d,]+)'), 'max_names_out_of_range',
+     lambda m: {'max': int(m.group(1).replace(',', ''))}),
+    (re.compile(r'batch must be between 1 and (\d+)'), 'batch_out_of_range', lambda m: {'max': int(m.group(1))}),
+    (re.compile(r'(\w+) must be one of: (.+)'), 'preference_invalid', lambda m: {'field': m.group(1), 'allowed': m.group(2)}),
+    (re.compile(r'Another (\w+) job is running\.'), 'job_busy', lambda m: {}),
 ]
 
 
-def body(code: str, **params) -> dict:
+def body(code: str, /, **params) -> dict:
     """The response body for a registered code. Unknown codes are a programming error, not a user error."""
     if code not in MESSAGES:
         raise KeyError(f'unregistered error code: {code}')
@@ -177,3 +300,18 @@ def from_text(text: str) -> dict:
         if match:
             return body(code, **read(match))
     return body('request_refused')
+
+
+def unexpected(exc: BaseException) -> dict:
+    """An unexpected exception: the class name only. The caller logs the full detail on the server."""
+    return body('unexpected_error', exception=type(exc).__name__)
+
+
+def provider_number(value):
+    """A provider's numeric code as an integer, or None: a provider's text is never passed to the browser."""
+    text = str(value or '')
+    return int(text) if text.isdigit() and len(text) <= 10 else None
+
+
+def http_status(value) -> str:
+    return str(value) if value else 'no status'

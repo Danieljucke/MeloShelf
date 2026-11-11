@@ -11,6 +11,12 @@ from meloshelf.infrastructure.repository import LibraryRepository
 PREVIEW_LIMIT = 200
 
 
+from meloshelf.application import error_codes as ec
+def _coded_reason(text):
+    answer = ec.from_text(text)
+    return {'reason': answer['error'], 'code': answer['code'], 'params': answer['params']}
+
+
 def _public_event(event: dict) -> dict:
     return {k: event[k] for k in ('id', 'action', 'source_key', 'source_name', 'target_key', 'target_name', 'ref', 'at')}
 
@@ -28,16 +34,16 @@ def preview_merge(database, source: str, target: str) -> dict:
     try:
         check_merge(source, target, ArtistCorrections(database).state())
     except ArtistCorrectionError as exc:
-        return {'allowed': False, 'reason': str(exc), 'total': 0, 'recordings': [], 'shown': 0}
+        return {'allowed': False, 'total': 0, 'recordings': [], 'shown': 0, **_coded_reason(str(exc))}
     affected = _recordings(database, source)
     return {'allowed': True, 'reason': '', **affected}
 
 
 def preview_keep_separate(database, a: str, b: str) -> dict:
     if not canonical_key(a) or not canonical_key(b):
-        return {'allowed': False, 'reason': 'Both artist names are needed.', 'total': 0, 'recordings': [], 'shown': 0}
+        return {'allowed': False, 'total': 0, 'recordings': [], 'shown': 0, **_coded_reason('Both artist names are needed.')}
     if canonical_key(a) == canonical_key(b):
-        return {'allowed': False, 'reason': 'These names are already the same artist.', 'total': 0, 'recordings': [], 'shown': 0}
+        return {'allowed': False, 'total': 0, 'recordings': [], 'shown': 0, **_coded_reason('These names are already the same artist.')}
     first = _recordings(database, a)
     second = _recordings(database, b)
     return {'allowed': True, 'reason': '', 'total': first['total'] + second['total'],
@@ -48,7 +54,7 @@ def preview_keep_separate(database, a: str, b: str) -> dict:
 def preview_undo(database, event_id: int) -> dict:
     event = next((e for e in ArtistCorrections(database).events() if e['id'] == event_id), None)
     if event is None or event['action'] == 'undo':
-        return {'allowed': False, 'reason': 'That decision cannot be undone.', 'total': 0, 'recordings': [], 'shown': 0}
+        return {'allowed': False, 'total': 0, 'recordings': [], 'shown': 0, **_coded_reason('That decision cannot be undone.')}
     return {'allowed': True, 'reason': '', **_recordings(database, event['source_key'] or event['target_key'])}
 
 
@@ -60,24 +66,24 @@ def write(database, path: str, payload: dict) -> tuple[int, dict]:
         if path == '/api/artist-corrections/merge':
             source, target = payload.get('source'), payload.get('target')
             if not isinstance(source, str) or not isinstance(target, str):
-                return 400, {'error': 'source and target are required'}
+                return 400, ec.body('source_target_required')
             if not confirmed:
-                return 409, {'error': 'Review the affected recordings, then confirm', 'preview': preview_merge(database, source, target)}
+                return 409, {**ec.body('confirmation_required'), 'preview': preview_merge(database, source, target)}
             return 200, {'saved': True, 'event_id': corrections.merge(source, target)}
         if path == '/api/artist-corrections/keep-separate':
             a, b = payload.get('a'), payload.get('b')
             if not isinstance(a, str) or not isinstance(b, str):
-                return 400, {'error': 'a and b are required'}
+                return 400, ec.body('a_b_required')
             if not confirmed:
-                return 409, {'error': 'Review the affected recordings, then confirm', 'preview': preview_keep_separate(database, a, b)}
+                return 409, {**ec.body('confirmation_required'), 'preview': preview_keep_separate(database, a, b)}
             return 200, {'saved': True, 'event_id': corrections.keep_separate(a, b)}
         if path == '/api/artist-corrections/undo':
             event_id = payload.get('event_id')
             if type(event_id) is not int:
-                return 400, {'error': 'event_id must be an integer'}
+                return 400, ec.body('correction_event_id_invalid')
             if not confirmed:
-                return 409, {'error': 'Review the affected recordings, then confirm', 'preview': preview_undo(database, event_id)}
+                return 409, {**ec.body('confirmation_required'), 'preview': preview_undo(database, event_id)}
             return 200, {'saved': True, 'event_id': corrections.undo(event_id)}
     except ArtistCorrectionError as exc:
-        return 400, {'error': str(exc)}
+        return 400, ec.from_text(exc)
     return 404, {}

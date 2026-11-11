@@ -6,16 +6,17 @@ from urllib.parse import urlencode
 from meloshelf.application.artist_photos import PhotoError
 
 
+from meloshelf.application import error_codes as ec
 def manual(server, payload: dict) -> tuple[int, dict]:
     try:
         data = base64.b64decode(payload.get('data') or '', validate=True)
     except (binascii.Error, ValueError):
-        return 400, {'error': 'The image data is not valid base64.'}
+        return 400, ec.body('image_base64_invalid')
     try:
         event = server.covers.set_manual(payload.get('album'), payload.get('artist'), payload.get('content_type'),
                                          data, note=str(payload.get('note') or ''))
     except PhotoError as exc:
-        return 400, {'error': str(exc)}
+        return 400, ec.from_text(exc)
     return 200, {'saved': True, 'event_id': event}
 
 
@@ -23,17 +24,17 @@ def clear(server, payload: dict) -> tuple[int, dict]:
     try:
         return 200, {'saved': True, 'event_id': server.covers.clear_manual(payload.get('album'), payload.get('artist'))}
     except PhotoError as exc:
-        return 400, {'error': str(exc)}
+        return 400, ec.from_text(exc)
 
 
 def undo(server, payload: dict) -> tuple[int, dict]:
     event_id = payload.get('event_id')
     if type(event_id) is not int:
-        return 400, {'error': 'event_id must be an integer'}
+        return 400, ec.body('correction_event_id_invalid')
     try:
         return 200, {'saved': True, 'event_id': server.covers.undo(event_id)}
     except PhotoError as exc:
-        return 400, {'error': str(exc)}
+        return 400, ec.from_text(exc)
 
 
 def annotate(server, albums: list[dict]) -> list[dict]:

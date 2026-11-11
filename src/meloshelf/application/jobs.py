@@ -315,9 +315,11 @@ class JobService:
                 tracks.append(track)
                 updates.append((text, 'done', '', ''))
             except FileNotFoundError as exc:
-                updates.append((text, 'error', 'file_missing', str(exc)))
+                log.info('file missing while indexing: %s', exc)
+                updates.append((text, 'error', 'file_missing', ''))
             except OSError as exc:
-                updates.append((text, 'error', 'file_unreadable', f'{type(exc).__name__}: {exc}'))
+                log.info('file unreadable while indexing: %s', exc)
+                updates.append((text, 'error', 'file_unreadable', type(exc).__name__))
         if not updates:
             return
         # One transaction for the index rows and their job items: a crash leaves both or neither.
@@ -372,9 +374,11 @@ class JobService:
         try:
             info = path.stat()
         except FileNotFoundError as exc:
-            return 'error', 'file_missing', str(exc)
+            log.info('file missing while indexing: %s', exc)
+            return 'error', 'file_missing', ''
         except OSError as exc:
-            return 'error', 'file_unreadable', f'{type(exc).__name__}: {exc}'
+            log.info('file unreadable while indexing: %s', exc)
+            return 'error', 'file_unreadable', type(exc).__name__
         if track is None or (info.st_size, info.st_mtime_ns) != (track['size'], track['mtime_ns']):
             return 'error', 'file_changed', 'Changed since it was scanned. Scan the folder again.'
         try:

@@ -16,6 +16,20 @@ SETTING = 'artist_enrichment_auto'   # opt-in; off unless the person turns it on
 AUTO_LIMIT = 200                      # names per automatic run, so one scan never starts an unbounded lookup
 
 
+from meloshelf.application import error_codes as ec
+def _coded_fields(answer):
+    return {'reason': answer['error'], 'code': answer['code'], 'params': answer['params']}
+
+
+def _coded_start(text):
+    return {'started': False, **_coded_fields(ec.from_text(text))}
+
+
+def _unexpected_start(exc):
+    log.exception('automatic enrichment could not start')
+    return {'started': False, **_coded_fields(ec.unexpected(exc))}
+
+
 def _client(server):
     if server.artist_client is not None:
         return server.artist_client
@@ -38,15 +52,15 @@ def _launch(server, service, job_id):
 def start(server, payload: dict) -> tuple[int, dict]:
     max_names = payload.get('max_names', 500)
     if _worker_busy(server):
-        return 409, {'error': 'An enrichment job is already running. Pause or cancel it first.'}
+        return 409, ec.body('enrichment_job_running')
     client = _client(server)
     if client is None:
-        return 409, {'error': 'Save a MusicBrainz contact in Settings before enriching artists'}
+        return 409, ec.body('enrichment_contact_required')
     service = EnrichmentService(server.database, client)
     try:
         job = service.create(max_names=max_names)
     except JobError as exc:
-        return 400, {'error': str(exc)}
+        return 400, ec.from_text(exc)
     if job['planned'] == 0:
         return 200, {'id': job['id'], 'planned': 0, 'status': 'done', 'nothing_to_do': True}
     _launch(server, service, job['id'])
@@ -56,7 +70,7 @@ def start(server, payload: dict) -> tuple[int, dict]:
 def control(server, payload: dict) -> tuple[int, dict]:
     job_id, action = payload.get('id'), payload.get('action')
     if type(job_id) is not int:
-        return 400, {'error': 'id must be an integer'}
+        return 400, ec.body('job_id_not_integer')
     client = _client(server)
     service = EnrichmentService(server.database, client)
     try:
@@ -66,15 +80,15 @@ def control(server, payload: dict) -> tuple[int, dict]:
             service.cancel(job_id)
         elif action == 'resume':
             if _worker_busy(server):
-                return 409, {'error': 'Another enrichment job is still running.'}
+                return 409, ec.body('enrichment_other_running')
             if client is None:
-                return 409, {'error': 'Save a MusicBrainz contact in Settings before resuming'}
+                return 409, ec.body('enrichment_contact_required_resume')
             service.resume(job_id)
             _launch(server, service, job_id)
         else:
-            return 400, {'error': 'action must be pause, resume or cancel'}
+            return 400, ec.body('enrichment_action_invalid')
     except JobError as exc:
-        return 400, {'error': str(exc)}
+        return 400, ec.from_text(exc)
     return 200, service.status(job_id)
 
 
@@ -90,11 +104,11 @@ def status(server, job_id_text: str | None) -> tuple[int, dict]:
         try:
             job_id = int(job_id_text)
         except ValueError:
-            return 400, {'error': 'id must be an integer'}
+            return 400, ec.body('job_id_not_integer')
     try:
         return 200, service.status(job_id)
     except JobError as exc:
-        return 400, {'error': str(exc)}
+        return 400, ec.from_text(exc)
 
 
 def auto_enabled(server) -> bool:
@@ -106,21 +120,21 @@ def after_scan(server) -> dict:
     Refusals are returned, not raised: a scan that finished must stay finished."""
     try:
         if not auto_enabled(server):
-            return {'started': False, 'reason': 'Automatic artist enrichment is off.'}
+            return _coded_start('Automatic artist enrichment is off.')
         if _worker_busy(server):
-            return {'started': False, 'reason': 'An enrichment job is already running. Pause or cancel it first.'}
+            return _coded_start('An enrichment job is already running. Pause or cancel it first.')
         client = _client(server)
         if client is None:
-            return {'started': False, 'reason': 'Save a MusicBrainz contact in Settings to enable automatic enrichment.'}
+            return _coded_start('Save a MusicBrainz contact in Settings to enable automatic enrichment.')
         service = EnrichmentService(server.database, client)
         job = service.create(max_names=AUTO_LIMIT)
         if job['planned'] == 0:
-            return {'started': False, 'reason': 'Every artist name already has a stored answer.'}
+            return _coded_start('Every artist name already has a stored answer.')
         _launch(server, service, job['id'])
         return {'started': True, 'id': job['id'], 'planned': job['planned']}
     except Exception as exc:  # logged, never raised into the scan
         log.exception('automatic enrichment could not start')
-        return {'started': False, 'reason': f'{type(exc).__name__}: {exc}'}
+        return _unexpected_start(exc)
 
 
 def get_settings(server) -> tuple[int, dict]:
@@ -130,7 +144,7 @@ def get_settings(server) -> tuple[int, dict]:
 def set_settings(server, payload: dict) -> tuple[int, dict]:
     value = payload.get('auto_enrich')
     if not isinstance(value, bool):
-        return 400, {'error': 'auto_enrich must be true or false'}
+        return 400, ec.body('auto_enrich_not_boolean')
     server.store.set_setting(SETTING, value)
     return 200, {'auto_enrich': value, 'limit_per_scan': AUTO_LIMIT}
 
