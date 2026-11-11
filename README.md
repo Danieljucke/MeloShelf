@@ -49,7 +49,14 @@ and serves its interface on a loopback address.
 4. **Needs Review:** anything unresolved (no match, weak evidence, live/studio unclear, contradictory
    tags) is moved unchanged to `À vérifier` and listed under *Needs Review* with the reason, the
    candidates the evidence suggested and an audio player. Fill in title/artist/album, or pick a
-   candidate, and the file moves from `À vérifier` into its Artist/Album folder. Your correction, the
+   candidate, and the file moves from `À vérifier` into its Artist/Album folder. Edits to many songs are kept as
+   drafts (across cards, navigation and reloads); one **Save all changes & organize** shows a preview, validates
+   each song (a title and an artist are required; an album may stay empty), never overwrites an earlier decision of
+   yours without your say-so, and moves exactly the corrected songs through the same journaled engine, reporting how many
+   were saved and moved, skipped or failed. A failed song keeps its edits and is simply retried. File-name suggestions
+   understand both `Artist - Title` and `Title - Artist`: the order is decided by evidence (the artist tag, the folder name, a
+   name repeated across the folder, an artist already in your library) and, when nothing decides it, both readings are offered
+   for you to choose. A file-name reading is never treated as verified. Your correction, the
    recognition record and the file's stable instance id travel with the file.
 5. **Organized Library:** your music as it sits in the destination, by artist and album, with each
    album's cover labelled **Confirmed** (the album's own embedded art, a cover you chose, or the cover
