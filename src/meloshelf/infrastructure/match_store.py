@@ -25,14 +25,26 @@ class MatchStore:
         with self.database.write() as db:
             db.execute('INSERT OR REPLACE INTO remote_cache VALUES(?,?,?)',(key,json.dumps(data,ensure_ascii=False),int(time.time())))
 
+    @staticmethod
+    def _present_instance(db,path) -> str:
+        """The file instance currently at this path, or '' when the file has not been reconciled yet."""
+        row=db.execute("SELECT instance_id FROM file_instances WHERE path=? AND state='present' LIMIT 1",(str(path),)).fetchone()
+        return row['instance_id'] if row else ''
+
     def put_result(self,path,size,mtime_ns,status,data,*,recording_status=''):
+        from meloshelf.infrastructure.decision_binding import archive_decision
         with self.database.write() as db:
-            db.execute("""INSERT INTO match_results(path,file_size,file_mtime_ns,status,data,created_at,decision,recording_status)
-                VALUES(?,?,?,?,?,?, 'pending', ?) ON CONFLICT(path) DO UPDATE SET file_size=excluded.file_size,
+            # A human decision is never overwritten silently: the earlier one is archived before the new result replaces it.
+            previous=db.execute('SELECT * FROM match_results WHERE path=?',(str(path),)).fetchone()
+            if previous is not None and previous['decision'] in ('accepted','rejected'):
+                archive_decision(db,previous,'replaced by a new identification')
+            instance=self._present_instance(db,path)
+            db.execute("""INSERT INTO match_results(path,file_size,file_mtime_ns,status,data,created_at,decision,recording_status,instance_id)
+                VALUES(?,?,?,?,?,?, 'pending', ?, ?) ON CONFLICT(path) DO UPDATE SET file_size=excluded.file_size,
                 file_mtime_ns=excluded.file_mtime_ns,status=excluded.status,data=excluded.data,
                 created_at=excluded.created_at,decision='pending',recording_status=excluded.recording_status,
-                selected_recording_id='',selected_release_id=''""",
-                (str(path),size,mtime_ns,status,json.dumps(data,ensure_ascii=False),int(time.time()),recording_status))
+                selected_recording_id='',selected_release_id='',instance_id=excluded.instance_id""",
+                (str(path),size,mtime_ns,status,json.dumps(data,ensure_ascii=False),int(time.time()),recording_status,instance))
 
     @staticmethod
     def _get_result(db,path):
@@ -83,8 +95,11 @@ class MatchStore:
             # The displayed status follows the user's decision; 'pending' returns to the automatic policy.
             evidence=[Evidence.from_stored(c['evidence']) for c in existing['data'].get('candidates',[]) if c.get('evidence')]
             status=status_for(evidence,user_decision=decision,**self.automation_policy())
-            row=db.execute('UPDATE match_results SET decision=?,selected_recording_id=?,selected_release_id=?,recording_status=? WHERE path=?',
-                           (decision,recording_id,'',status,str(path)))
+            # The decision is bound to the file instance it was made for; an unknown instance leaves the binding empty.
+            instance=self._present_instance(db,path)
+            row=db.execute("""UPDATE match_results SET decision=?,selected_recording_id=?,selected_release_id=?,recording_status=?,
+                              instance_id=CASE WHEN ?<>'' THEN ? ELSE instance_id END WHERE path=?""",
+                           (decision,recording_id,'',status,instance,instance,str(path)))
             return row.rowcount>0
 
     # ── settings ─────────────────────────────────────────────────────────────

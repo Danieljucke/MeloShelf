@@ -131,8 +131,8 @@ class JobStore:
         with self.database.read() as db:
             rows = db.execute('SELECT state, COUNT(*) AS n FROM job_items WHERE job_id=? GROUP BY state',
                               (job['id'],)).fetchall()
-        if not rows and job.get('summary'):
-            return dict(job['summary']['counters'])
+        if not rows and job.get('summary') and 'counters' in job['summary']:
+            return dict(job['summary']['counters'])  # items pruned after completion: keep the stored totals
         counters = {state: 0 for state in ITEM_STATES}
         counters.update({row['state']: row['n'] for row in rows})
         return {'total': sum(counters.values()), **counters}

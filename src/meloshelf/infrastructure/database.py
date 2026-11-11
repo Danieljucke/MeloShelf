@@ -411,6 +411,33 @@ def _add_track_numbers(connection: sqlite3.Connection) -> None:
         connection.execute('ALTER TABLE tracks ADD COLUMN numbers_indexed INTEGER NOT NULL DEFAULT 0')
 
 
+def _bind_decisions_to_instances(connection: sqlite3.Connection) -> None:
+    # A recognition decision records the file instance it was made for, so it can follow the physical file when the
+    # file is renamed or moved. Decisions that are replaced or whose file changed are archived, never silently lost.
+    # Idempotent: a column or table that is already there is left alone.
+    have = {row[1] for row in connection.execute('PRAGMA table_info(match_results)')}
+    if 'instance_id' not in have:
+        connection.execute("ALTER TABLE match_results ADD COLUMN instance_id TEXT NOT NULL DEFAULT ''")
+    connection.execute('''
+        CREATE TABLE IF NOT EXISTS match_decision_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            path TEXT NOT NULL,
+            instance_id TEXT NOT NULL DEFAULT '',
+            decision TEXT NOT NULL,
+            recording_id TEXT NOT NULL DEFAULT '',
+            recording_status TEXT NOT NULL DEFAULT '',
+            file_size INTEGER,
+            file_mtime_ns INTEGER,
+            reason TEXT NOT NULL,
+            created_at INTEGER NOT NULL
+        )''')
+    # Existing path-keyed decisions are bound only to the file version they were made for.
+    connection.execute("""UPDATE match_results SET instance_id=COALESCE((
+        SELECT f.instance_id FROM file_instances f
+        WHERE f.path=match_results.path AND f.state='present'
+          AND f.size=match_results.file_size AND f.mtime_ns=match_results.file_mtime_ns LIMIT 1), '')""")
+
+
 def _add_embedded_art_flag(connection: sqlite3.Connection) -> None:
     # Whether the file's own tags hold a picture entry: NULL = not read yet, 1 = present, 0 = absent or unusable.
     # Written by the scan and by the thumbnail endpoint, so the tracks listing never has to open an audio file.
@@ -452,7 +479,8 @@ MIGRATIONS = (_create_tables, _create_job_tables, _add_decision_state, _create_a
               _create_artist_enrichment, _create_artist_link_decisions, _scope_artist_link_decisions,
               _scope_artist_link_decisions_to_recordings, _create_file_instances, _create_artwork_tables,
               _create_human_label_history, _create_human_label_batches,
-              _create_human_version_labels, _add_track_numbers, _add_embedded_art_flag)
+              _create_human_version_labels, _add_track_numbers, _add_embedded_art_flag,
+              _bind_decisions_to_instances)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 

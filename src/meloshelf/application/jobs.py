@@ -223,16 +223,21 @@ class JobService:
         processed = counters['total'] - counters['pending']
         noun = 'files indexed' if job['kind'] == 'scan' else 'files analysed'
         message = f"{processed:,} {noun}" + (f", {counters['error']:,} with problems" if counters['error'] else '')
-        self.store.update(job_id, state='completed_with_errors' if counters['error'] else 'completed',
-                          stage='', current_path='', message=message, active_seconds=seconds, summary=summary)
         if job['kind'] == 'scan':
-            try:  # keep each file's stable identity current; reads at most a bounded sample of new or changed files
+            try:  # keep each file's stable identity current (a bounded sample of new or changed files), then bind decisions
                 from meloshelf.infrastructure.artist_suggestions import SuggestionDecisions
+                from meloshelf.infrastructure.decision_binding import bind_after_scan
                 from meloshelf.infrastructure.file_identity import FileRegistry
                 summary['file_identity'] = FileRegistry(self.database).reconcile()
                 SuggestionDecisions(self.database).backfill_instances()
+                bound = bind_after_scan(self.database)
+                summary['decisions_transferred'] = bound['transferred']
+                summary['decisions_archived'] = bound['archived']
+                summary['decisions_awaiting_review'] = bound['awaiting_review']
             except Exception:
                 log.exception('file identity reconciliation failed job=%s', job_id)
+        self.store.update(job_id, state='completed_with_errors' if counters['error'] else 'completed',
+                          stage='', current_path='', message=message, active_seconds=seconds, summary=summary)
         if job['kind'] == 'scan' and self.on_scan_completed is not None:
             try:
                 self.on_scan_completed(job_id)
