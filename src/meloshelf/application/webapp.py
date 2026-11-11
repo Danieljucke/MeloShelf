@@ -10,6 +10,7 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
 from meloshelf import __version__
+from meloshelf.application import error_codes as errors
 from meloshelf.application.jobs import JobService
 from meloshelf.application.recognition import RecognitionService
 from meloshelf.domain.outcomes import describe
@@ -132,6 +133,13 @@ def handler_json(handler, status, data):
     handler.end_headers();handler.wfile.write(raw)
 
 
+def _job_answer(result, accepted=None):
+    """Started or accepted jobs answer with no error; a refused job answers with its translated reason."""
+    if result.get('started') or accepted:
+        return {**result, 'error': ''}
+    return {**result, **errors.from_text(result.get('reason', ''))}
+
+
 class BadRequest(ValueError):
     pass
 
@@ -181,13 +189,13 @@ class ApiHandler(BaseHTTPRequestHandler):
     def _guarded(self,route):
         """Turn failures into a JSON answer instead of a dropped connection."""
         try:return route()
-        except BadRequest as exc:return handler_json(self,400,{'error':str(exc)})
+        except BadRequest as exc:return handler_json(self,400,errors.from_text(exc))
         except DatabaseBusyError as exc:
             log.warning('database busy method=%s path=%s detail=%s',self.command,self.path,exc)
-            return handler_json(self,503,{'error':str(exc)})
+            return handler_json(self,503,errors.body('library_busy'))
         except sqlite3.Error as exc:
             log.exception('database error method=%s path=%s',self.command,self.path)
-            return handler_json(self,500,{'error':f'Library database error: {type(exc).__name__}: {exc}'})
+            return handler_json(self,500,errors.body('library_database_error'))
 
     def _csv_export(self):
         import csv, io
@@ -212,9 +220,9 @@ class ApiHandler(BaseHTTPRequestHandler):
         wanted=requested.replace('\\','/')
         with self.server.database.read() as db:
             row=db.execute("SELECT path FROM tracks WHERE replace(path,'\\','/')=?",(wanted,)).fetchone()
-        if row is None:return handler_json(self,404,{'error':'Not an indexed library file'})
+        if row is None:return handler_json(self,404,errors.body('file_not_indexed'))
         path=Path(row['path'])
-        if not path.is_file():return handler_json(self,404,{'error':'The file is no longer on disk'})
+        if not path.is_file():return handler_json(self,404,errors.body('file_missing'))
         size=path.stat().st_size
         start,end,status=0,size-1,200
         spec=self.headers.get('Range','')
@@ -224,7 +232,7 @@ class ApiHandler(BaseHTTPRequestHandler):
                 if first=='' :start=max(0,size-int(last));
                 else:start=int(first)
                 if last and first!='':end=min(size-1,int(last))
-            except ValueError:return handler_json(self,416,{'error':'Invalid range'})
+            except ValueError:return handler_json(self,416,errors.body('invalid_range'))
             if start>end or start>=size:
                 self.send_response(416);self.send_header('Content-Range',f'bytes */{size}');self.end_headers();return
             status=206
@@ -255,7 +263,7 @@ class ApiHandler(BaseHTTPRequestHandler):
         self.end_headers();self.wfile.write(raw)
 
     def _get(self):
-        if not self._authorized_host():return handler_json(self,403,{'error':'Host not allowed'})
+        if not self._authorized_host():return handler_json(self,403,errors.body('host_not_allowed'))
         parsed=urlparse(self.path);q=parse_qs(parsed.query);server=self.server
         route=parsed.path
         if route in ('/','/index.html'):return self._page()
@@ -278,7 +286,7 @@ class ApiHandler(BaseHTTPRequestHandler):
             return handler_json(self,200,server.qa.item(path) if path else {'path':None})
         if route=='/api/qa/item':
             item=server.qa.item(q.get('path',[''])[0])
-            return handler_json(self,200,item) if item else handler_json(self,404,{'error':'No proposal for this file'})
+            return handler_json(self,200,item) if item else handler_json(self,404,errors.body('no_proposal'))
         if route in ('/api/qa/version/next','/api/qa/version/progress','/api/qa/version/report'):
             from meloshelf.infrastructure.version_qa import VersionQa
             version_qa=VersionQa(server.database)
@@ -314,16 +322,16 @@ class ApiHandler(BaseHTTPRequestHandler):
             return handler_json(self,200,{'groups':memory.annotate(groups)})
         if route=='/api/artist-recordings':
             credit=_text(q,'credit')
-            if not credit:return handler_json(self,400,{'error':'credit is required'})
+            if not credit:return handler_json(self,400,errors.body('credit_required'))
             try:
                 offset=int(_text(q,'offset') or 0);limit=int(_text(q,'limit') or 50)
-            except ValueError:return handler_json(self,400,{'error':'offset and limit must be integers'})
-            if not 1<=limit<=200 or offset<0:return handler_json(self,400,{'error':'limit must be 1 to 200 and offset 0 or more'})
+            except ValueError:return handler_json(self,400,errors.body('paging_not_integer'))
+            if not 1<=limit<=200 or offset<0:return handler_json(self,400,errors.body('paging_out_of_range',max=200))
             rows,total=server.repo.credit_recordings(credit,query=_text(q,'q'),offset=offset,limit=limit)
             return handler_json(self,200,{'credit':credit,'total':total,'offset':offset,'limit':limit,'recordings':rows})
         if route=='/api/artist-recordings/paths':
             credit=_text(q,'credit')
-            if not credit:return handler_json(self,400,{'error':'credit is required'})
+            if not credit:return handler_json(self,400,errors.body('credit_required'))
             paths,total=server.repo.credit_recording_paths(credit,query=_text(q,'q'),cap=5000)
             return handler_json(self,200,{'credit':credit,'total':total,'paths':paths,'capped':total>len(paths)})
         if route=='/api/artist-suggestions':
@@ -348,9 +356,9 @@ class ApiHandler(BaseHTTPRequestHandler):
             elif action=='keep-separate':body=artist_api.preview_keep_separate(server.database,_text(q,'a'),_text(q,'b'))
             elif action=='undo':
                 try:event_id=int(_text(q,'event_id'))
-                except ValueError:return handler_json(self,400,{'error':'event_id must be an integer'})
+                except ValueError:return handler_json(self,400,errors.body('correction_event_id_invalid'))
                 body=artist_api.preview_undo(server.database,event_id)
-            else:return handler_json(self,400,{'error':'action must be merge, keep-separate or undo'})
+            else:return handler_json(self,400,errors.body('correction_action_invalid'))
             return handler_json(self,200,body)
         if route=='/api/metadata/decisions':
             current=MetadataService(server.database).groups()
@@ -373,15 +381,15 @@ class ApiHandler(BaseHTTPRequestHandler):
         if route=='/api/track-artwork':
             # The picture inside an indexed file's own tags (read-only). Never served for a path that is not in the index.
             wanted=_text(q,'path')
-            if not wanted:return handler_json(self,400,{'error':'path is required'})
+            if not wanted:return handler_json(self,400,errors.body('path_required'))
             with server.database.read() as db:
                 indexed=db.execute('SELECT 1 FROM tracks WHERE path=?',(wanted,)).fetchone()
-            if not indexed:return handler_json(self,404,{'error':'That file is not in the library'})
+            if not indexed:return handler_json(self,404,errors.body('file_not_in_library'))
             from meloshelf.infrastructure.embedded_art import read_embedded_art
             found=read_embedded_art(wanted)
             if found is None:
                 server.repo.record_embedded_art(wanted,False)      # remember the answer: the listing stops asking
-                return handler_json(self,404,{'error':'No picture is embedded in this file'})
+                return handler_json(self,404,errors.body('no_embedded_picture'))
             server.repo.record_embedded_art(wanted,True)
             content_type,data=found
             self.send_response(200);self.send_header('Content-Type',content_type)
@@ -389,10 +397,10 @@ class ApiHandler(BaseHTTPRequestHandler):
             self.send_header('Content-Length',str(len(data)));self.end_headers();self.wfile.write(data);return
         if route in ('/api/album-cover','/api/album-cover/info'):
             album,artist=_text(q,'album'),_text(q,'artist')
-            if not album or not artist:return handler_json(self,400,{'error':'album and artist are required'})
+            if not album or not artist:return handler_json(self,400,errors.body('album_and_artist_required'))
             if route.endswith('/info'):return handler_json(self,200,server.covers.info(album,artist))
             found=server.covers.cover(album,artist)
-            if found is None:return handler_json(self,404,{'error':'No cover applies to this album'})
+            if found is None:return handler_json(self,404,errors.body('no_album_cover'))
             content_type,data=found
             self.send_response(200);self.send_header('Content-Type',content_type)
             self.send_header('Cache-Control','private, max-age=300');self.send_header('X-Content-Type-Options','nosniff')
@@ -400,20 +408,20 @@ class ApiHandler(BaseHTTPRequestHandler):
         if route in ('/api/artist-image','/api/artist-image/info'):
             from meloshelf.domain.artwork import UUID
             mb=_text(q,'mb')
-            if not UUID.match(mb or ''):return handler_json(self,400,{'error':'mb must be a MusicBrainz artist ID'})
+            if not UUID.match(mb or ''):return handler_json(self,400,errors.body('artist_id_invalid'))
             if route.endswith('/info'):
                 info=server.photos.info(mb)
-                return handler_json(self,200 if info else 404,info or {'error':'No photograph for this artist'})
+                return handler_json(self,200 if info else 404,info or errors.body('no_artist_photo'))
             found=server.photos.image(mb)
-            if found is None:return handler_json(self,404,{'error':'No photograph for this artist'})
+            if found is None:return handler_json(self,404,errors.body('no_artist_photo'))
             content_type,data=found
             self.send_response(200);self.send_header('Content-Type',content_type)
             self.send_header('Cache-Control','private, max-age=300');self.send_header('X-Content-Type-Options','nosniff')
             self.send_header('Content-Length',str(len(data)));self.end_headers();self.wfile.write(data);return
         if route=='/api/artwork':
             try:cover=server.artwork.cover(_text(q,'release'))
-            except ArtworkError:return handler_json(self,400,{'error':'Invalid release identifier'})
-            if cover is None:return handler_json(self,404,{'error':'No cover is available for this release'})
+            except ArtworkError:return handler_json(self,400,errors.body('release_id_invalid'))
+            if cover is None:return handler_json(self,404,errors.body('no_release_cover'))
             content_type,data=cover
             self.send_response(200);self.send_header('Content-Type',content_type)
             self.send_header('Cache-Control','max-age=86400');self.send_header('X-Content-Type-Options','nosniff')
@@ -443,7 +451,7 @@ class ApiHandler(BaseHTTPRequestHandler):
             outcome=describe(code)
             return handler_json(self,200,{'items':server.jobs.error_items(job_id,code or None,limit=limit,offset=offset),
                                           'outcome':{'label':outcome.label,'hint':outcome.hint,'retryable':outcome.retryable}})
-        return handler_json(self,404,{'error':'Not found'})
+        return handler_json(self,404,errors.body('not_found'))
 
     # ── POST ─────────────────────────────────────────────────────────────────
 
@@ -455,7 +463,7 @@ class ApiHandler(BaseHTTPRequestHandler):
             if 0<size<=65536:self.rfile.read(size)
             else:self.close_connection=True
         except ValueError:self.close_connection=True
-        return handler_json(self,403,{'error':message})
+        return handler_json(self,403,errors.from_text(message))
 
     def _post(self):
         if not self._authorized_host():return self._refuse('Host not allowed')
@@ -468,28 +476,28 @@ class ApiHandler(BaseHTTPRequestHandler):
         route_path=urlparse(self.path).path
         payload=self._read_json(9_000_000 if route_path=='/api/qa/import' else
                                 2_000_000 if route_path in ('/api/artist-images/manual','/api/album-covers/manual') else 32768)
-        if not isinstance(payload,dict):return handler_json(self,400,{'error':'Invalid JSON'})
+        if not isinstance(payload,dict):return handler_json(self,400,errors.body('invalid_json'))
         path=urlparse(self.path).path;jobs=self.server.jobs
         if path=='/api/scan':
             folder=payload.get('folder')
             if not isinstance(folder,str) or not folder.strip() or not Path(folder).expanduser().is_dir():
-                return handler_json(self,400,{'error':'Select an existing folder on this computer'})
+                return handler_json(self,400,errors.body('folder_not_found'))
             result=jobs.start_scan(folder)
-            return handler_json(self,202 if result['started'] else 409,{**result,'error':result.get('reason','')})
+            return handler_json(self,202 if result['started'] else 409,_job_answer(result))
         if path=='/api/identify':
             limit=payload.get('limit',5)
             if not type(limit) is int or not 1<=limit<=MAX_IDENTIFY_BATCH:
-                return handler_json(self,400,{'error':f'Limit must be 1–{MAX_IDENTIFY_BATCH}'})
+                return handler_json(self,400,errors.body('identify_limit',max=MAX_IDENTIFY_BATCH))
             offline=payload.get('offline',False)
-            if not isinstance(offline,bool):return handler_json(self,400,{'error':'offline must be boolean'})
+            if not isinstance(offline,bool):return handler_json(self,400,errors.body('offline_not_boolean'))
             if not offline and not self.server.config.acoustid_key()[0]:
-                return handler_json(self,409,{'error':'Save your AcoustID key in Settings or set MELOSHELF_ACOUSTID_KEY, or choose offline mode'})
+                return handler_json(self,409,errors.body('acoustid_key_required'))
             result=jobs.start_identify(limit,offline)
             accepted=result['started'] or result.get('nothing_to_do',False)  # an empty queue is not a conflict
-            return handler_json(self,202 if accepted else 409,{**result,'error':result.get('reason','')})
+            return handler_json(self,202 if accepted else 409,_job_answer(result,accepted))
         if path=='/api/settings':
             try:reevaluated=self.server.store.update_automation_settings(payload)
-            except ValueError as exc:return handler_json(self,400,{'error':str(exc)})
+            except ValueError as exc:return handler_json(self,400,errors.from_text(exc))
             return handler_json(self,200,{'settings':self.server.store.automation_settings(),'reevaluated':reevaluated})
         if path=='/api/config':
             try:
@@ -499,12 +507,12 @@ class ApiHandler(BaseHTTPRequestHandler):
                         else:self.server.config.set_acoustid_key(str(value))
                     elif name=='musicbrainz_contact':self.server.config.set_musicbrainz_contact(str(value or ''))
                     elif name=='fpcalc_path':self.server.config.set_fpcalc_path(str(value or ''))
-                    else:return handler_json(self,400,{'error':f'Unknown setting: {name}'})
-            except ConfigError as exc:return handler_json(self,400,{'error':str(exc)})
+                    else:return handler_json(self,400,errors.body('setting_unknown',name=name))
+            except ConfigError as exc:return handler_json(self,400,errors.from_text(exc))
             return handler_json(self,200,{'configuration':self.server.config.summary()})
         if path=='/api/config/test':
             target=payload.get('target')
-            if target not in ('acoustid','musicbrainz','fpcalc'):return handler_json(self,400,{'error':'target must be acoustid, musicbrainz or fpcalc'})
+            if target not in ('acoustid','musicbrainz','fpcalc'):return handler_json(self,400,errors.body('config_target_invalid'))
             return handler_json(self,200,self.server.connection_tester(target,self.server.config))
         if path=='/api/artist-suggestions/decide':
             from meloshelf.application import suggestion_api
@@ -533,11 +541,11 @@ class ApiHandler(BaseHTTPRequestHandler):
             from meloshelf.application.artist_lookup import ArtistLookup
             from meloshelf.infrastructure.music_api import MusicBrainzClient
             limit=payload.get('limit',25)
-            if not type(limit) is int or not 1<=limit<=100:return handler_json(self,400,{'error':'limit must be 1 to 100'})
+            if not type(limit) is int or not 1<=limit<=100:return handler_json(self,400,errors.body('limit_out_of_range',max=100))
             client=self.server.artist_client
             if client is None:
                 agent=self.server.config.musicbrainz_user_agent()[0]
-                if not agent:return handler_json(self,409,{'error':'Save a MusicBrainz contact in Settings before looking up artists'})
+                if not agent:return handler_json(self,409,errors.body('lookup_contact_required'))
                 client=MusicBrainzClient(agent)
             return handler_json(self,202,ArtistLookup(self.server.database,client).run(limit=limit))
         if path in ('/api/artist-corrections/merge','/api/artist-corrections/keep-separate','/api/artist-corrections/undo'):
@@ -547,15 +555,15 @@ class ApiHandler(BaseHTTPRequestHandler):
         if path=='/api/metadata/decision':
             from meloshelf.infrastructure.metadata_store import MetadataError
             key=payload.get('key');action=payload.get('action')
-            if not isinstance(key,str) or not key:return handler_json(self,400,{'error':'key is required'})
+            if not isinstance(key,str) or not key:return handler_json(self,400,errors.body('key_required'))
             # The proposal comes from the server's own analysis; anything the browser sends besides key and action is ignored.
             group=next((g for g in MetadataService(self.server.database).groups() if g['key']==key),None)
-            if group is None:return handler_json(self,404,{'error':'No correction group with this key in the library'})
+            if group is None:return handler_json(self,404,errors.body('group_not_found'))
             try:
                 MetadataStore(self.server.database).decide(key,action,folder=group['folder'],field=group['field'],
                     original=group['original'],proposed=group['proposed'],classification=group['classification'],
                     paths=group['paths'])
-            except MetadataError as exc:return handler_json(self,400,{'error':str(exc)})
+            except MetadataError as exc:return handler_json(self,400,errors.from_text(exc))
             return handler_json(self,200,{'saved':True,'decision':MetadataStore(self.server.database).get(key)})
         if path=='/api/fallback/start':
             return handler_json(self,*self.server.fallback_jobs.start(limit=payload.get('limit',25),offline=payload.get('offline',False)))
@@ -565,35 +573,35 @@ class ApiHandler(BaseHTTPRequestHandler):
             from meloshelf.application.fallback_runner import FallbackRunner
             from meloshelf.infrastructure.music_api import MusicBrainzClient
             limit=payload.get('limit',25)
-            if not type(limit) is int or not 1<=limit<=100:return handler_json(self,400,{'error':'limit must be 1 to 100'})
+            if not type(limit) is int or not 1<=limit<=100:return handler_json(self,400,errors.body('limit_out_of_range',max=100))
             offline=payload.get('offline',False)
-            if not isinstance(offline,bool):return handler_json(self,400,{'error':'offline must be boolean'})
+            if not isinstance(offline,bool):return handler_json(self,400,errors.body('offline_not_boolean'))
             client=self.server.fallback_client
             if client is None and not offline:
                 agent=self.server.config.musicbrainz_user_agent()[0]
-                if not agent:return handler_json(self,409,{'error':'Save a MusicBrainz contact in Settings before text search, or run offline'})
+                if not agent:return handler_json(self,409,errors.body('search_contact_required'))
                 client=MusicBrainzClient(agent)
             service=FallbackService(self.server.database,client,offline=offline)
             summary=FallbackRunner(self.server.database,service).run(limit=limit)
             return handler_json(self,202,summary)
         if path=='/api/qa/label':
             from meloshelf.infrastructure.qa_store import QaError
-            if not isinstance(payload.get('path'),str):return handler_json(self,400,{'error':'path is required'})
+            if not isinstance(payload.get('path'),str):return handler_json(self,400,errors.body('path_required'))
             try:
                 server_qa=self.server.qa
                 server_qa.set_label(payload['path'],payload.get('label'),
                                     corrected_recording_id=str(payload.get('corrected_recording_id') or ''),
                                     corrected_title=str(payload.get('corrected_title') or ''),
                                     corrected_artist=str(payload.get('corrected_artist') or ''))
-            except QaError as exc:return handler_json(self,400,{'error':str(exc)})
+            except QaError as exc:return handler_json(self,400,errors.from_text(exc))
             return handler_json(self,200,{'saved':True,'progress':self.server.qa.progress()})
         if path=='/api/qa/version/label':
             from meloshelf.infrastructure.qa_store import QaError
             from meloshelf.infrastructure.version_qa import VersionQa
-            if not isinstance(payload.get('path'),str):return handler_json(self,400,{'error':'path is required'})
+            if not isinstance(payload.get('path'),str):return handler_json(self,400,errors.body('path_required'))
             version_qa=VersionQa(self.server.database)
             try:version_qa.set_label(payload['path'],payload.get('verdict'))
-            except QaError as exc:return handler_json(self,400,{'error':str(exc)})
+            except QaError as exc:return handler_json(self,400,errors.from_text(exc))
             return handler_json(self,200,{'saved':True,'progress':version_qa.progress()})
         if path in ('/api/qa/bulk','/api/qa/bulk/undo'):
             from meloshelf.infrastructure.qa_bulk import QaBulk
@@ -603,42 +611,42 @@ class ApiHandler(BaseHTTPRequestHandler):
                 if path.endswith('/undo'):
                     return handler_json(self,200,{**bulk.undo(payload.get('batch_id')),'progress':self.server.qa.progress()})
                 mode=payload.get('mode')
-                if mode not in ('preview','apply'):return handler_json(self,400,{'error':'mode must be "preview" or "apply".'})
+                if mode not in ('preview','apply'):return handler_json(self,400,errors.body('qa_mode_invalid'))
                 if mode=='preview':return handler_json(self,200,bulk.preview(payload.get('paths'),payload.get('label')))
                 result=bulk.apply(payload.get('paths'),payload.get('label'))
-            except (ValueError,QaError) as exc:return handler_json(self,400,{'error':str(exc)})
+            except (ValueError,QaError) as exc:return handler_json(self,400,errors.from_text(exc))
             return handler_json(self,200,{**result,'progress':self.server.qa.progress()})
         if path=='/api/qa/import':
             from meloshelf.infrastructure.qa_import import QaImporter
             mode,text,overwrite=payload.get('mode'),payload.get('csv'),payload.get('overwrite',[])
             if mode not in ('preview','apply') or not isinstance(text,str):
-                return handler_json(self,400,{'error':'Send csv (text) and mode "preview" or "apply".'})
+                return handler_json(self,400,errors.body('qa_import_request_invalid'))
             if not isinstance(overwrite,list) or not all(isinstance(p,str) for p in overwrite) or len(overwrite)>20000:
-                return handler_json(self,400,{'error':'overwrite must be a list of file paths.'})
+                return handler_json(self,400,errors.body('qa_overwrite_invalid'))
             importer=QaImporter(self.server.database)
             try:
                 if mode=='preview':return handler_json(self,200,importer.plan(text))
                 result=importer.apply(text,overwrite)
-            except ValueError as exc:return handler_json(self,400,{'error':str(exc)})
+            except ValueError as exc:return handler_json(self,400,errors.from_text(exc))
             return handler_json(self,200,{**result,'progress':self.server.qa.progress()})
         if path=='/api/stop':
             jobs.pause_all();return handler_json(self,200,{'stopping':True})
         if path.startswith('/api/jobs/'):
             action={'pause':jobs.pause,'resume':jobs.resume,'cancel':jobs.cancel,'retry':jobs.retry_failed}.get(path.rsplit('/',1)[1])
-            if not action:return handler_json(self,404,{'error':'Not found'})
+            if not action:return handler_json(self,404,errors.body('not_found'))
             job_id=payload.get('job_id')
-            if not isinstance(job_id,str) or not job_id:return handler_json(self,400,{'error':'job_id is required'})
+            if not isinstance(job_id,str) or not job_id:return handler_json(self,400,errors.body('job_id_required'))
             result=action(job_id)
             accepted=result.get('started',result.get('ok',False))
-            return handler_json(self,202 if accepted else 409,{**result,'error':result.get('reason','')})
+            return handler_json(self,202 if accepted else 409,_job_answer(result,accepted))
         if path=='/api/decision':
             decision=payload.get('decision');f=payload.get('path');recording_id=payload.get('recording_id','')
             if not isinstance(f,str) or decision not in ('accepted','rejected','pending'):
-                return handler_json(self,400,{'error':'Invalid decision'})
+                return handler_json(self,400,errors.body('invalid_decision'))
             try:ok=self.server.store.set_decision(f,decision,recording_id=recording_id)
-            except ValueError as exc:return handler_json(self,400,{'error':str(exc)})
+            except ValueError as exc:return handler_json(self,400,errors.from_text(exc))
             return handler_json(self,200 if ok else 404,{'saved':ok,'note':'Recording decision only: album edition unresolved, audio unchanged'})
-        return handler_json(self,404,{'error':'Not found'})
+        return handler_json(self,404,errors.body('not_found'))
 
 
 def _result(ok: bool, state: str, message: str, *, http_status=None, provider_code=None, retryable=False) -> dict:
