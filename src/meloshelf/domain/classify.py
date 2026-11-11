@@ -9,6 +9,7 @@ from dataclasses import dataclass
 
 from meloshelf.domain.artists import canonical_key
 from meloshelf.domain.fallback import _is_download_id, parse_filename
+from meloshelf.domain.filename_order import OrderHints, order_candidates, sides
 from meloshelf.domain.metadata import credits_agree
 from meloshelf.domain.models import is_generic_title, is_unknown_name
 from meloshelf.domain.organize import Decision
@@ -38,12 +39,20 @@ def _title_unreliable(title: str) -> bool:
 
 
 def _contradicts_filename(tags: dict, filename: str) -> bool:
-    parsed = parse_filename(filename)
-    if not (parsed.artist and parsed.title) or _title_unreliable(parsed.title):
+    """The tags disagree with the name only if they fit NEITHER reading: "Artist - Title" and "Title - Artist" both exist."""
+    split = sides(filename)
+    if split is None:
+        return False
+    left, right = split
+    if _title_unreliable(left) and _title_unreliable(right):
         return False                      # "03 - Song.mp3" says nothing about the artist: not a contradiction
     title, artist = _text(tags, 'title'), _text(tags, 'artist')
-    return (canonical_key(title) != canonical_key(parsed.title)
-            and canonical_key(artist) != canonical_key(parsed.artist) and not credits_agree(artist, parsed.artist))
+
+    def fits(song: str, who: str) -> bool:
+        return canonical_key(title) == canonical_key(song) or canonical_key(artist) == canonical_key(who)             or credits_agree(artist, who)
+    if _title_unreliable(right):
+        return not fits(right, left)
+    return not (fits(right, left) or fits(left, right))
 
 
 def needs_recognition(tags: dict, filename: str) -> tuple[bool, str]:
@@ -71,22 +80,25 @@ def _album_from(recognized: Recognized, tag_album: str) -> str:
     return '' if titles else (tag_album if not is_unknown_name(tag_album) else '')
 
 
-def _candidates(recognized: Recognized | None, filename: str) -> tuple:
+def _candidates(recognized: Recognized | None, filename: str, hints: OrderHints | None = None) -> tuple:
     found = []
     if recognized and recognized.title and recognized.artist:
         found.append({'title': recognized.title, 'artist': recognized.artist, 'source': 'recognition'})
-    parsed = parse_filename(filename)
-    if parsed.title and not _title_unreliable(parsed.title) and not any(
-            canonical_key(c['title']) == canonical_key(parsed.title) for c in found):
-        found.append({'title': parsed.title, 'artist': parsed.artist, 'source': 'filename'})
+    for reading in order_candidates(filename, hints):
+        if _title_unreliable(reading['title']):
+            continue
+        if any(canonical_key(c['title']) == canonical_key(reading['title']) and canonical_key(c['artist']) == canonical_key(reading['artist'])
+               for c in found):
+            continue
+        found.append(reading)
     return tuple(found)
 
 
-def _review(code: str, reason: str, recognized, filename) -> Decision:
-    return Decision('review', reason=reason, reason_code=code, candidates=_candidates(recognized, filename))
+def _review(code: str, reason: str, recognized, filename, hints=None) -> Decision:
+    return Decision('review', reason=reason, reason_code=code, candidates=_candidates(recognized, filename, hints))
 
 
-def decide(tags: dict, filename: str, recognized: Recognized | None) -> Decision:
+def decide(tags: dict, filename: str, recognized: Recognized | None, hints: OrderHints | None = None) -> Decision:
     title, artist, album = _text(tags, 'title'), _text(tags, 'artist'), _text(tags, 'album')
     album = '' if is_unknown_name(album) else album
     wanted, reason = needs_recognition(tags, filename)
@@ -104,7 +116,7 @@ def decide(tags: dict, filename: str, recognized: Recognized | None) -> Decision
     if recognized and recognized.approved and recognized.title and recognized.artist:
         if recognized.version_verdict in _VERSION_CONFLICTS:
             return _review('version_unclear', 'It is not clear which version of the recording this is (live, studio, remix…)',
-                           recognized, filename)
+                           recognized, filename, hints)
         filled = _album_from(recognized, album)
         number = number or parse_filename(filename).track_number
         return Decision('organize', artist=recognized.artist, album=filled, title=recognized.title,
@@ -112,13 +124,13 @@ def decide(tags: dict, filename: str, recognized: Recognized | None) -> Decision
 
     if reason == 'contradictory_tags':
         return _review('contradictory_tags', 'The tags disagree with the file name and nothing confirms either',
-                       recognized, filename)
+                       recognized, filename, hints)
     if recognized is None or not recognized.attempted:
-        return _review('not_checked', 'The file has no usable tags and was not recognised', recognized, filename)
+        return _review('not_checked', 'The file has no usable tags and was not recognised', recognized, filename, hints)
     code = recognized.reason_code or 'not_recognised'
     sentence = {'weak_evidence': 'A possible match exists but the evidence is too weak',
                 'not_recognised': 'No recording matched this file'}.get(code, 'The file could not be identified reliably')
-    return _review(code, sentence, recognized, filename)
+    return _review(code, sentence, recognized, filename, hints)
 
 
 def fields_to_write(tags: dict, decision: Decision) -> dict:

@@ -966,5 +966,6 @@
   "org.empty.title.already_in_place": "पहले से सही जगह पर",
   "org.empty.text.already_in_place": "हर फ़ाइल पहले से सही जगह पर है, इसलिए कुछ भी स्थानांतरित नहीं हुआ।",
   "org.breakdown": "{moved} फ़ाइलें स्थानांतरित: {organized} व्यवस्थित ({tags} ने अपने टैग रखे, {auto} स्वतः पहचानी गईं) और {review} “À vérifier” में समीक्षा की प्रतीक्षा में।",
-  "org.counts": "यह फ़ोल्डर: {scanned} ऑडियो फ़ाइलें मिलीं। पहचान: {analysed} विश्लेषित, {proposed} प्रस्तावित, {unknown} अज्ञात।"
+  "org.counts": "यह फ़ोल्डर: {scanned} ऑडियो फ़ाइलें मिलीं। पहचान: {analysed} विश्लेषित, {proposed} प्रस्तावित, {unknown} अज्ञात।",
+  "err.items_required": "कम से कम एक संपादित गीत भेजें।"
 }

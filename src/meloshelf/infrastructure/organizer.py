@@ -301,8 +301,16 @@ class Organizer:
             try:
                 self._process(run_id, dest, item)
             except OSError as exc:
-                if self.mode != 'move' or Path(item['source_path']).exists():
-                    self._discard_temp(self._temp_for(dest, item['relative']))     # never discard the only copy of a moved file
+                source, temp = Path(item['source_path']), self._temp_for(dest, item['relative'])
+                if self.mode == 'move' and not source.exists() and temp.is_file():
+                    try:
+                        os.rename(temp, source)                  # put the file back exactly where it was
+                    except OSError:
+                        log.warning('a staged file could not be put back; recovery will finish its move')
+                        self._set_item(run_id, item['seq'], error='copy_failed')       # stays 'staged': recovery completes it
+                        continue
+                if self.mode != 'move' or source.exists():
+                    self._discard_temp(temp)                     # never discard the only copy of a moved file
                 if getattr(exc, 'errno', None) == DISK_FULL:
                     self._set_item(run_id, item['seq'], state='failed', error='disk_full')
                     self._set_run(run_id, 'failed', 'disk_full')

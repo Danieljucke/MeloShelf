@@ -206,3 +206,31 @@ def test_an_accepted_cover_is_added_to_the_albums_copies(app):
     assert status == 200 and body['covers_added'] >= 3
     assert all(ID3(app['dest'] / 'Lecrae' / 'Anomaly' / name).getall('APIC') for name in ('01 - Give In.mp3', '02 - Fear.mp3', '03 - Broken.mp3'))
     assert not ID3(app['dest'] / 'Queen' / 'A Night at the Opera' / '11 - Bohemian Rhapsody.mp3').getall('APIC'), 'other albums are untouched'
+
+
+def test_bulk_resolve_validates_then_saves_and_moves_everything_valid_in_one_request(app):
+    begin(app)
+    items = [{'path': str(app['dest'] / 'À vérifier' / '0043.mp3'), 'title': 'Known Now', 'artist': 'Someone', 'album': 'Disc'},
+             {'path': str(app['dest'] / 'À vérifier' / '0044.mp3'), 'title': 'Needs Artist', 'artist': ''}]
+    status, preview = call(app, 'POST', '/api/organize/resolve-many', {'items': items, 'dry_run': True})
+    assert status == 200 and preview['ready'] == 1 and preview['incomplete'] == 1
+    assert 'Someone' in preview['items'][0]['to'] and not (app['dest'] / 'Someone').exists(), 'a preview moves nothing'
+    status, body = call(app, 'POST', '/api/organize/resolve-many', {'items': items})
+    assert status == 202 and body['started'] is True
+    deadline = time.time() + 60
+    while time.time() < deadline:
+        _, st = call(app, 'GET', '/api/organize/status')
+        if st['phase'] in ('completed', 'completed_with_errors', 'failed') and st['batch']:
+            break
+        time.sleep(0.2)
+    assert st['batch']['saved'] == 1 and st['batch']['moved'] == 1
+    assert [s['code'] for s in st['batch']['skipped']] == ['artist_required']
+    assert 'Someone/Disc/Known Now.mp3' in listing(app['dest'])
+    assert 'À vérifier/0044.mp3' in listing(app['dest'])
+
+
+def test_bulk_resolve_needs_the_token_and_a_list(app):
+    status, _ = call(app, 'POST', '/api/organize/resolve-many', {'items': [{'path': 'x'}]}, token=False)
+    assert status == 403
+    status, body = call(app, 'POST', '/api/organize/resolve-many', {'items': []})
+    assert status == 400 and body['code'] == 'items_required'

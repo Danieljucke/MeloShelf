@@ -966,5 +966,6 @@
   "org.empty.title.already_in_place": "Already in place",
   "org.empty.text.already_in_place": "Every file is already where it belongs, so nothing was moved.",
   "org.breakdown": "{moved} files moved: {organized} organized ({tags} kept their own tags, {auto} identified automatically) and {review} awaiting review in À vérifier.",
-  "org.counts": "This folder: {scanned} audio files found. Identification: {analysed} analysed, {proposed} proposed, {unknown} unknown."
+  "org.counts": "This folder: {scanned} audio files found. Identification: {analysed} analysed, {proposed} proposed, {unknown} unknown.",
+  "err.items_required": "Send at least one edited song."
 }

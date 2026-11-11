@@ -16,6 +16,8 @@ from pathlib import Path
 
 from meloshelf.domain.artists import canonical_key, parse_credit
 from meloshelf.domain.classify import Recognized, decide, fields_to_write, needs_recognition
+from meloshelf.domain.filename_order import OrderHints, recurring_sides
+from meloshelf.domain.models import is_unknown_name
 from meloshelf.domain.organize import REVIEW_FOLDER, PlanEntry, canonical_spellings, plan_destinations
 from meloshelf.infrastructure.match_store import MatchStore
 from meloshelf.infrastructure.organizer import DestinationError, Organizer, WorkItem, check_destination
@@ -79,7 +81,7 @@ class OrganizeService:
         saved = self.store.get_setting(SETTING, None)
         base = {'phase': 'idle', 'source': '', 'dest': '', 'run_id': '', 'scan_job': '', 'identify_job': '',
                 'phases_seen': [], 'summary': {}, 'warnings': [], 'recognition_blocker': '', 'artwork': {}, 'error_code': '',
-                'scanned': 0, 'identify': {}, 'empty_reason': '', 'started_at': None, 'updated_at': None}
+                'scanned': 0, 'identify': {}, 'empty_reason': '', 'batch': {}, 'started_at': None, 'updated_at': None}
         return {**base, **saved} if isinstance(saved, dict) else base
 
     def _persist(self) -> None:
@@ -131,6 +133,11 @@ class OrganizeService:
     def decisions(self, source: str) -> list[dict]:
         rows = self.repo.tracks_under(normalize_folder(source))
         manual = self._manual([r['path'] for r in rows])
+        known = self._known_artists()
+        by_folder: dict = {}
+        for row in rows:
+            by_folder.setdefault(os.path.dirname(row['path']), []).append(os.path.basename(row['path']))
+        recurring = {folder: recurring_sides(names) for folder, names in by_folder.items()}
         result = []
         for row in rows:
             tags = {'title': row['title'] or '', 'artist': row['artist'] or '', 'album': row['album'] or '',
@@ -142,10 +149,23 @@ class OrganizeService:
                                         (identity['album'],) if identity['album'] else (), 'verified_agreement')
             else:
                 recognized = recognized_from_row(row)
+            evidence = dict(known)
+            evidence.update(recurring.get(os.path.dirname(row['path']), {}))
+            folder = canonical_key(os.path.basename(os.path.dirname(row['path'])))
+            if folder and folder != canonical_key(REVIEW_FOLDER):
+                evidence[folder] = 'folder'
+            if tags['artist'] and not is_unknown_name(tags['artist']):
+                evidence[canonical_key(tags['artist'])] = 'tag'
             result.append({'row': row, 'tags': tags, 'name': name, 'recognized': recognized,
-                           'decision': decide(tags, name, recognized)})
+                           'decision': decide(tags, name, recognized, OrderHints(evidence))})
         self._unify_artist_spellings(result)
         return result
+
+    def _known_artists(self) -> dict:
+        """Artists the library already knows well enough to trust as an artist: named on two or more tracks."""
+        with self.database.read() as db:
+            rows = db.execute("SELECT artist FROM tracks WHERE artist<>'' GROUP BY artist HAVING COUNT(*)>=2").fetchall()
+        return {canonical_key(r['artist']): 'known_artist' for r in rows if not is_unknown_name(r['artist'])}
 
     @staticmethod
     def _unify_artist_spellings(items: list[dict]) -> None:
@@ -513,6 +533,142 @@ class OrganizeService:
                 'needs_recovery': sum(1 for i in items if i['state'] == 'failed' and i['error'] in ('source_not_removed', 'recovery_required', 'destination_unverified')),
                 'tags_not_written': sum(1 for i in items if i['warning'] == 'tags_not_written'),
                 'dest': run['dest_root'] if run else ''}
+
+    # ── a person identifies several files at once ───────────────────────────────
+
+    def _review_entries(self, dest: str) -> dict:
+        review = self.review_root(dest)
+        if not os.path.isdir(review):
+            return {}
+        return {os.path.normcase(e['row']['path']): e for e in self.decisions(review) if os.path.isfile(e['row']['path'])}
+
+    def validate_review(self, items: list[dict]) -> dict:
+        """What saving these edits would do, per file. Changes nothing."""
+        dest = self.status().get('dest') or ''
+        if dest:
+            self._organizer().adopt_unfinished(dest)       # a crashed move is settled before judging what is still waiting
+        entries = self._review_entries(dest) if dest else {}
+        manual = self._manual(None)
+        results = []
+        for item in items:
+            path = str(item.get('path') or '')
+            title, artist, album = (str(item.get(k) or '').strip() for k in ('title', 'artist', 'album'))
+            entry = entries.get(os.path.normcase(path))
+            result = {'path': path, 'name': os.path.basename(path), 'title': title, 'artist': artist, 'album': album,
+                      'errors': [], 'to': '', 'status': 'ready'}
+            if entry is None:
+                result.update(status='not_in_review', errors=['not_in_review'])
+                results.append(result)
+                continue
+            real = entry['row']['path']
+            if not title:
+                result['errors'].append('title_required')
+            if not artist:
+                result['errors'].append('artist_required')
+            if result['errors']:
+                result['status'] = 'incomplete'
+            else:
+                current = manual.get(real)
+                same_file = current and current['size'] == entry['row']['size'] and current['mtime_ns'] == entry['row']['mtime_ns']
+                if same_file and (current['title'], current['artist'], current['album']) != (title, artist, album) \
+                        and not item.get('overwrite'):
+                    result.update(status='conflict', errors=['conflict_existing_decision'])
+                result['to'] = self._target_for(dest, entry, title, artist, album)
+            result['path'] = real
+            results.append(result)
+        count = lambda s: sum(1 for r in results if r['status'] == s)      # noqa: E731
+        return {'items': results, 'ready': count('ready'), 'incomplete': count('incomplete'), 'conflict': count('conflict'),
+                'not_in_review': count('not_in_review'), 'modified': len(results)}
+
+    def _target_for(self, dest: str, entry: dict, title: str, artist: str, album: str) -> str:
+        recognized = Recognized(True, True, title, artist, (album,) if album else (), 'verified_agreement')
+        decision = decide(entry['tags'], entry['name'], recognized)
+        planned = plan_destinations([PlanEntry(source=entry['row']['path'], decision=decision, extension=Path(entry['row']['path']).suffix,
+                                               original_name=entry['name'])], destination_root=dest)
+        return os.path.join(dest, *planned[0].relative.split('/'))
+
+    def apply_review(self, items: list[dict]) -> dict:
+        """Save every valid edit, then move exactly those files through the journaled engine. Partial success is normal:
+        files that fail keep their saved decision and stay in the review folder for a safe retry."""
+        validation = self.validate_review(items)
+        usable = [r for r in validation['items'] if r['status'] == 'ready']
+        skipped = [{'path': r['path'], 'name': r['name'], 'code': r['errors'][0]} for r in validation['items'] if r['status'] != 'ready']
+        moved, failed = 0, []
+        if usable:
+            self._save_identities(usable)
+            outcome = self._run_review({r['path'] for r in usable})
+            for entry in outcome:
+                if entry['state'] == 'done':
+                    moved += 1
+                elif entry['state'] == 'skipped':
+                    skipped.append({'path': entry['source_path'], 'name': os.path.basename(entry['source_path']), 'code': 'already_in_place'})
+                else:
+                    failed.append({'path': entry['source_path'], 'name': os.path.basename(entry['source_path']),
+                                   'code': entry['error'] or 'move_failed'})
+        report = {'saved': len(usable), 'moved': moved, 'skipped': skipped, 'failed': failed,
+                  'modified': validation['modified'], 'validation': validation}
+        with self._lock:
+            self._status['batch'] = {k: report[k] for k in ('saved', 'moved', 'skipped', 'failed', 'modified')}
+            self._persist()
+        return report
+
+    def _save_identities(self, usable: list[dict]) -> None:
+        now = self.clock()
+        with self.database.write() as db:
+            for r in usable:
+                stat = os.stat(r['path'])
+                db.execute("""INSERT INTO manual_identities(path,size,mtime_ns,title,artist,album,created_at) VALUES(?,?,?,?,?,?,?)
+                              ON CONFLICT(path) DO UPDATE SET size=excluded.size, mtime_ns=excluded.mtime_ns, title=excluded.title,
+                              artist=excluded.artist, album=excluded.album, created_at=excluded.created_at""",
+                           (r['path'], stat.st_size, stat.st_mtime_ns, r['title'], r['artist'], r['album'], now))
+
+    def _run_review(self, only: set) -> list[dict]:
+        """Move just these review files. No library scan and no recognition: the corrected identity is the evidence."""
+        status = self.status()
+        source, dest = status.get('source') or '', status.get('dest') or ''
+        if not source or not dest:
+            raise ValueError('Nothing has been organized yet.')
+        with self._lock:
+            self._status.update({'phases_seen': [], 'summary': {}, 'warnings': [], 'error_code': '', 'empty_reason': ''})
+        self._cover_cache = {}
+        self._phase('planning')
+        organizer = self._organizer()
+        wanted = {os.path.normcase(p) for p in only}
+        items = [e for e in self.decisions(self.review_root(dest)) if os.path.normcase(e['row']['path']) in wanted]
+        work = self._work(source, dest, items)
+        if self.covers is not None:
+            self._phase('artwork')
+            found = self._artwork(work, items)
+            if found is not None:
+                work = [replace(w, cover=found.get(w.source, '')) for w in work]
+        self._phase('moving')
+        run_id = organizer.create_run(source, dest, work)
+        self._status['run_id'] = run_id
+        self._persist()
+        result = organizer.execute(run_id, control=self._signal)
+        with self._lock:
+            self._status['summary'] = self.summary(run_id)
+        self._cover_cache = {}
+        self._phase({'paused': 'paused', 'cancelled': 'cancelled', 'failed': 'failed'}.get(result, result))
+        return organizer.items(run_id)
+
+    def start_review(self, items: list[dict]) -> dict:
+        with self._lock:
+            if self._thread and self._thread.is_alive():
+                return {'started': False, 'code': 'organize_running'}
+            self._control = None
+            self._status['batch'] = {}
+            self._thread = threading.Thread(target=self._guarded_review, args=(items,), name='organize-review', daemon=True)
+            self._thread.start()
+        return {'started': True}
+
+    def _guarded_review(self, items: list[dict]) -> None:
+        try:
+            self.apply_review(items)
+        except Exception as exc:
+            log.exception('review batch failed')
+            self._fail('organize_failed')
+            self._status['warnings'].append(type(exc).__name__)
 
     # ── a person identifies a file ───────────────────────────────────────────────
 

@@ -966,5 +966,6 @@
   "org.empty.title.already_in_place": "Déjà en place",
   "org.empty.text.already_in_place": "Chaque fichier est déjà à sa place ; rien n’a donc été déplacé.",
   "org.breakdown": "{moved} fichiers déplacés : {organized} organisés ({tags} ont gardé leurs propres étiquettes, {auto} identifiés automatiquement) et {review} en attente de vérification dans À vérifier.",
-  "org.counts": "Ce dossier : {scanned} fichiers audio trouvés. Identification : {analysed} analysés, {proposed} proposés, {unknown} inconnus."
+  "org.counts": "Ce dossier : {scanned} fichiers audio trouvés. Identification : {analysed} analysés, {proposed} proposés, {unknown} inconnus.",
+  "err.items_required": "Envoyez au moins un morceau modifié."
 }

@@ -84,6 +84,16 @@ def post(server, path: str, payload: dict) -> tuple[int, dict]:
             return 400, ec.body('organize_action_invalid')
         service.pause() if action == 'pause' else service.cancel()
         return 200, {'ok': True}
+    if path == '/api/organize/resolve-many':
+        items = payload.get('items')
+        if not isinstance(items, list) or not items or len(items) > 500 or not all(isinstance(i, dict) for i in items):
+            return 400, ec.body('items_required')
+        clean = [{'path': str(i.get('path') or ''), 'title': str(i.get('title') or ''), 'artist': str(i.get('artist') or ''),
+                  'album': str(i.get('album') or ''), 'overwrite': bool(i.get('overwrite'))} for i in items]
+        if payload.get('dry_run'):
+            return 200, service.validate_review(clean)
+        result = service.start_review(clean)
+        return (202, {'started': True}) if result['started'] else (409, ec.body(result['code']))
     if path == '/api/organize/resolve':
         try:
             service.resolve(str(payload.get('path') or ''), title=str(payload.get('title') or ''),

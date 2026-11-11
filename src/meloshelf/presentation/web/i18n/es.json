@@ -966,5 +966,6 @@
   "org.empty.title.already_in_place": "Ya en su lugar",
   "org.empty.text.already_in_place": "Cada archivo ya está donde debe, así que no se movió nada.",
   "org.breakdown": "{moved} archivos movidos: {organized} organizados ({tags} conservaron sus etiquetas, {auto} identificados automáticamente) y {review} pendientes de revisión en À vérifier.",
-  "org.counts": "Esta carpeta: {scanned} archivos de audio encontrados. Identificación: {analysed} analizados, {proposed} propuestos, {unknown} desconocidos."
+  "org.counts": "Esta carpeta: {scanned} archivos de audio encontrados. Identificación: {analysed} analizados, {proposed} propuestos, {unknown} desconocidos.",
+  "err.items_required": "Envía al menos una canción editada."
 }

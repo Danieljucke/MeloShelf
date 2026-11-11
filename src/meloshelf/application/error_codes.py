@@ -140,6 +140,7 @@ MESSAGES = {
     'organize_failed': 'Organizing stopped unexpectedly. Your original files were not changed. The details are in the log.',
     'disk_full': 'The disk is full. Free some space and run again; nothing was lost.',
     'identity_required': 'A title and an artist are required.',
+    'items_required': 'Send at least one edited song.',
     'nothing_organized_yet': 'Nothing has been organized yet.',
     'folder_pick_unavailable': 'The folder chooser is not available. Type the folder path instead.',
     'organize_action_invalid': 'action must be pause or cancel',
