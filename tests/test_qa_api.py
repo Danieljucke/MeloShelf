@@ -155,8 +155,8 @@ def test_a_listener_who_disconnects_mid_stream_does_not_produce_a_server_traceba
     running.handle_error = lambda request, address: failures.append(address)
     host = urlparse(base)
     client = socket.create_connection((host.hostname, host.port), timeout=10)
-    client.sendall(f'GET /api/audio?path={audio.as_posix()} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n'.encode())
-    assert client.recv(4096)
+    client.sendall(f'GET /api/audio?path={audio.as_posix()} HTTP/1.1\r\nHost: 127.0.0.1:{host.port}\r\n\r\n'.encode())
+    assert client.recv(4096).startswith(b'HTTP/1.0 200')
     client.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack('ii', 1, 0))  # close with a reset, like a seek
     client.close()
     time.sleep(1.5)

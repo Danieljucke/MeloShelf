@@ -181,6 +181,10 @@ def _qa_filter(query):
 
 class ApiHandler(BaseHTTPRequestHandler):
     def log_message(self,fmt,*args):pass
+    def finish(self):
+        """Closing the stream after a player has already gone away is normal, not an error."""
+        try:super().finish()
+        except (ConnectionAbortedError,ConnectionResetError,BrokenPipeError):pass
 
     def _authorized_host(self):
         host=self.headers.get('Host','')
