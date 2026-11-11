@@ -856,5 +856,18 @@
   "m.last-scan-read.other": "前回のスキャンで {n} 件のファイルを読み取りました。",
   "m.library-holds.one": "ライブラリには現在 {n} 件のファイルが登録されています。",
   "m.library-holds.other": "ライブラリには現在 {n} 件のファイルが登録されています。",
-  "m.now-file": "処理中: {file}"
+  "m.now-file": "処理中: {file}",
+  "err.organize_running": "整理はすでに実行中です。",
+  "err.destination_is_source": "整理先フォルダーを音楽フォルダーと同じにすることはできません。",
+  "err.destination_inside_source": "整理先フォルダーを音楽フォルダーの中に置くことはできません。",
+  "err.source_inside_destination": "音楽フォルダーを整理先フォルダーの中に置くことはできません。",
+  "err.destination_unusable": "整理先フォルダーは使用できません。別のフォルダーを選んでください。",
+  "err.not_enough_space": "整理先フォルダーのドライブに十分な空き容量がありません。",
+  "err.scan_failed": "音楽フォルダーのスキャンに失敗しました。フォルダーを確認して、もう一度お試しください。",
+  "err.organize_failed": "整理が予期せず停止しました。元のファイルは変更されていません。詳細はログをご覧ください。",
+  "err.disk_full": "ディスクがいっぱいです。空き容量を確保して再実行してください。失われたものはありません。",
+  "err.identity_required": "タイトルとアーティストが必要です。",
+  "err.nothing_organized_yet": "まだ何も整理されていません。",
+  "err.folder_pick_unavailable": "フォルダー選択を利用できません。フォルダーのパスを入力してください。",
+  "err.organize_action_invalid": "action は pause または cancel にしてください"
 }

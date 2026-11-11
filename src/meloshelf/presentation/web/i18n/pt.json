@@ -856,5 +856,18 @@
   "m.last-scan-read.other": "A última análise leu {n} ficheiros.",
   "m.library-holds.one": "A biblioteca tem agora {n} ficheiro indexado.",
   "m.library-holds.other": "A biblioteca tem agora {n} ficheiros indexados.",
-  "m.now-file": "Agora: {file}"
+  "m.now-file": "Agora: {file}",
+  "err.organize_running": "Já existe uma organização em andamento.",
+  "err.destination_is_source": "A pasta organizada não pode ser a pasta de música.",
+  "err.destination_inside_source": "A pasta organizada não pode ficar dentro da pasta de música.",
+  "err.source_inside_destination": "A pasta de música não pode ficar dentro da pasta organizada.",
+  "err.destination_unusable": "Não é possível usar a pasta organizada. Escolha outra pasta.",
+  "err.not_enough_space": "Não há espaço livre suficiente na unidade da pasta organizada.",
+  "err.scan_failed": "A análise da pasta de música falhou. Verifique a pasta e tente novamente.",
+  "err.organize_failed": "A organização parou inesperadamente. Seus arquivos originais não foram alterados. Os detalhes estão no registro.",
+  "err.disk_full": "O disco está cheio. Libere espaço e execute novamente; nada foi perdido.",
+  "err.identity_required": "São necessários um título e um artista.",
+  "err.nothing_organized_yet": "Nada foi organizado ainda.",
+  "err.folder_pick_unavailable": "O seletor de pastas não está disponível. Digite o caminho da pasta.",
+  "err.organize_action_invalid": "action deve ser pause ou cancel"
 }

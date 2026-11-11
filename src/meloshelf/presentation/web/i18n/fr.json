@@ -856,5 +856,18 @@
   "m.last-scan-read.other": "La dernière analyse a lu {n} fichiers.",
   "m.library-holds.one": "La bibliothèque contient maintenant {n} fichier indexé.",
   "m.library-holds.other": "La bibliothèque contient maintenant {n} fichiers indexés.",
-  "m.now-file": "En cours : {file}"
+  "m.now-file": "En cours : {file}",
+  "err.organize_running": "Une organisation est déjà en cours.",
+  "err.destination_is_source": "Le dossier organisé ne peut pas être le dossier de musique.",
+  "err.destination_inside_source": "Le dossier organisé ne peut pas se trouver dans le dossier de musique.",
+  "err.source_inside_destination": "Le dossier de musique ne peut pas se trouver dans le dossier organisé.",
+  "err.destination_unusable": "Le dossier organisé est inutilisable. Choisissez un autre dossier.",
+  "err.not_enough_space": "Il n’y a pas assez d’espace libre sur le disque du dossier organisé.",
+  "err.scan_failed": "L’analyse du dossier de musique a échoué. Vérifiez le dossier et réessayez.",
+  "err.organize_failed": "L’organisation s’est arrêtée de façon inattendue. Vos fichiers d’origine n’ont pas été modifiés. Les détails sont dans le journal.",
+  "err.disk_full": "Le disque est plein. Libérez de l’espace et relancez ; rien n’a été perdu.",
+  "err.identity_required": "Un titre et un artiste sont requis.",
+  "err.nothing_organized_yet": "Rien n’a encore été organisé.",
+  "err.folder_pick_unavailable": "Le sélecteur de dossier n’est pas disponible. Saisissez plutôt le chemin du dossier.",
+  "err.organize_action_invalid": "action doit être pause ou cancel"
 }

@@ -77,7 +77,7 @@ class MeloShelfServer(ThreadingHTTPServer):
 
     def __init__(self, address, db_path, html_path, *, fingerprinter=None, recognition_factory=None, preflight=None,
                  secret_store=None, environ=None, connection_tester=None, artwork_fetch=None, fallback_client=None,
-                 artist_client=None, photo_provider=None):
+                 artist_client=None, photo_provider=None, explorer_opener=None, folder_picker=None):
         super().__init__(address,ApiHandler)
         self.db_path=Path(db_path)
         self.html_path=Path(html_path)
@@ -102,6 +102,9 @@ class MeloShelfServer(ThreadingHTTPServer):
         self.fallback_jobs=FallbackJobs(self.database,self._fallback_client_for)
         self.artist_client=artist_client
         self.photo_provider=photo_provider
+        from meloshelf.application import organize_api
+        self.explorer_opener=explorer_opener or organize_api.open_in_explorer
+        self.folder_picker=folder_picker or organize_api.pick_folder
         from meloshelf.application.artist_photos import ArtistPhotoService
         self.photos=ArtistPhotoService(self.database,self.db_path.parent/'artist-photos',self._photo_provider_or_none)
         from meloshelf.application.album_covers import AlbumCoverService
@@ -114,6 +117,9 @@ class MeloShelfServer(ThreadingHTTPServer):
         self.jobs=JobService(self.database,recognition_factory=recognition_factory or factory,
                              preflight=preflight or check,
                              on_scan_completed=lambda _job_id: _enrichment.after_scan(self))
+        from meloshelf.application.organize_service import OrganizeService
+        from meloshelf.infrastructure.tag_writer import write_tags
+        self.organizer=OrganizeService(self.database,self.jobs,tagger=write_tags)
 
     def _fallback_client_for(self,offline):
         """The text-search client: the injected one, else MusicBrainz with the saved contact. None when there is no
@@ -270,6 +276,9 @@ class ApiHandler(BaseHTTPRequestHandler):
         parsed=urlparse(self.path);q=parse_qs(parsed.query);server=self.server
         route=parsed.path
         if route in ('/','/index.html'):return self._page()
+        if route.startswith('/api/organize/'):
+            from meloshelf.application import organize_api
+            return handler_json(self,*organize_api.get(server,route,q))
         if route=='/api/status':return handler_json(self,200,server.jobs.status())
         if route=='/api/activity':return handler_json(self,200,server.jobs.activity())
         if route=='/api/config':
@@ -481,6 +490,9 @@ class ApiHandler(BaseHTTPRequestHandler):
                                 2_000_000 if route_path in ('/api/artist-images/manual','/api/album-covers/manual') else 32768)
         if not isinstance(payload,dict):return handler_json(self,400,errors.body('invalid_json'))
         path=urlparse(self.path).path;jobs=self.server.jobs
+        if path.startswith('/api/organize/'):
+            from meloshelf.application import organize_api
+            return handler_json(self,*organize_api.post(self.server,path,payload))
         if path=='/api/scan':
             folder=payload.get('folder')
             if not isinstance(folder,str) or not folder.strip() or not Path(folder).expanduser().is_dir():

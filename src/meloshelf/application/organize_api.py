@@ -1,0 +1,138 @@
+"""HTTP-facing logic for organizing: preview, start, control, the organized library, review, resolve, open folder.
+
+Every refusal carries a registered code. Folder actions are limited to the destination the person configured: a request
+cannot ask MeloShelf to open or write anywhere else.
+"""
+import os
+import subprocess
+import sys
+from pathlib import Path
+from urllib.parse import quote
+
+from meloshelf.application import error_codes as ec
+
+_STATUS = {'organize_running': 409, 'folder_not_found': 400}
+
+
+def open_in_explorer(path: str) -> None:
+    if sys.platform == 'win32':
+        os.startfile(path)  # noqa: S606  (the destination the person chose, opened in their own file manager)
+    elif sys.platform == 'darwin':
+        subprocess.Popen(['open', path])
+    else:
+        subprocess.Popen(['xdg-open', path])
+
+
+_PICKER = """
+import tkinter, tkinter.filedialog
+root = tkinter.Tk(); root.withdraw(); root.attributes('-topmost', True)
+print(tkinter.filedialog.askdirectory(title=%r) or '', end='')
+"""
+
+
+def pick_folder(kind: str) -> str:
+    """A native folder chooser, run in its own process so it cannot disturb the server. '' when cancelled."""
+    title = 'Choose the folder with your music' if kind == 'source' else 'Choose where the organized music goes'
+    result = subprocess.run([sys.executable, '-c', _PICKER % title], capture_output=True, text=True, timeout=300)
+    if result.returncode != 0:
+        raise OSError('the folder chooser could not open')
+    return result.stdout.strip()
+
+
+def _folders(payload: dict):
+    source, dest = payload.get('source'), payload.get('dest')
+    if not isinstance(source, str) or not isinstance(dest, str) or not source.strip() or not dest.strip():
+        return None
+    return source.strip(), dest.strip()
+
+
+def get(server, route: str, query: dict) -> tuple[int, dict]:
+    service = server.organizer
+    if route == '/api/organize/status':
+        return 200, service.status()
+    if route == '/api/organize/review':
+        return 200, {'items': review_items(server)}
+    if route == '/api/organize/library':
+        return 200, library(server)
+    return 404, ec.body('not_found')
+
+
+def post(server, path: str, payload: dict) -> tuple[int, dict]:
+    service = server.organizer
+    if path == '/api/organize/preview':
+        folders = _folders(payload)
+        if folders is None:
+            return 400, ec.body('folder_not_found')
+        result = service.preview(*folders)
+        return (200, result) if result['ok'] else (400, ec.body(result['code']))
+    if path == '/api/organize/start':
+        folders = _folders(payload)
+        if folders is None:
+            return 400, ec.body('folder_not_found')
+        result = service.start(*folders, offline=bool(payload.get('offline')))
+        if result['started']:
+            return 202, {'started': True}
+        return _STATUS.get(result['code'], 400), ec.body(result['code'])
+    if path == '/api/organize/control':
+        action = payload.get('action')
+        if action not in ('pause', 'cancel'):
+            return 400, ec.body('organize_action_invalid')
+        service.pause() if action == 'pause' else service.cancel()
+        return 200, {'ok': True}
+    if path == '/api/organize/resolve':
+        try:
+            service.resolve(str(payload.get('path') or ''), title=str(payload.get('title') or ''),
+                            artist=str(payload.get('artist') or ''), album=str(payload.get('album') or ''))
+        except ValueError as exc:
+            return 400, ec.from_text(str(exc))
+        except OSError:
+            return 404, ec.body('file_missing')
+        return 200, {'saved': True}
+    if path == '/api/organize/open':
+        dest = service.status().get('dest') or ''
+        if not dest or not Path(dest).is_dir():
+            return 409, ec.body('nothing_organized_yet')
+        server.explorer_opener(dest)           # always the configured destination, never a path from the request
+        return 200, {'opened': True}
+    if path == '/api/organize/pick':
+        try:
+            return 200, {'path': server.folder_picker(payload.get('kind') if payload.get('kind') in ('source', 'dest') else 'source')}
+        except (OSError, subprocess.SubprocessError):
+            return 503, ec.body('folder_pick_unavailable')
+    return 404, ec.body('not_found')
+
+
+def review_items(server) -> list[dict]:
+    source = server.organizer.status().get('source') or ''
+    if not source:
+        return []
+    items = []
+    for entry in server.organizer.decisions(source):
+        decision = entry['decision']
+        if decision.status != 'review':
+            continue
+        path = entry['row']['path']
+        items.append({'path': path, 'name': entry['name'], 'reason_code': decision.reason_code, 'reason': decision.reason,
+                      'candidates': [dict(c) for c in decision.candidates], 'size': entry['row']['size'],
+                      'audio_url': '/api/audio?path=' + quote(path, safe='')})
+    return items
+
+
+def library(server) -> dict:
+    status = server.organizer.status()
+    dest = status.get('dest') or ''
+    if not dest:
+        return {'dest': '', 'artists': [], 'review_count': 0, 'organized_count': 0}
+    known = server.organizer._organizer().known_outputs(dest)
+    artists: dict[str, dict[str, list]] = {}
+    review = organized = 0
+    for entry in sorted(known.values(), key=lambda e: e['relative'].lower()):
+        parts = entry['relative'].split('/')
+        if entry['kind'] != 'organize' or len(parts) < 3:
+            review += 1 if entry['kind'] == 'review' else 0
+            continue
+        organized += 1
+        artists.setdefault(parts[0], {}).setdefault(parts[1], []).append({'file': parts[-1], 'relative': entry['relative']})
+    return {'dest': dest, 'review_count': review, 'organized_count': organized,
+            'artists': [{'name': name, 'albums': [{'name': album, 'tracks': tracks} for album, tracks in albums.items()]}
+                        for name, albums in artists.items()]}

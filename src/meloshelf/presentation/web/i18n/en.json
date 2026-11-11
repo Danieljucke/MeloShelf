@@ -856,5 +856,18 @@
   "m.last-scan-read.other": "Last scan read {n} files.",
   "m.library-holds.one": "The library now holds {n} indexed file.",
   "m.library-holds.other": "The library now holds {n} indexed files.",
-  "m.now-file": "Now: {file}"
+  "m.now-file": "Now: {file}",
+  "err.organize_running": "An organization is already running.",
+  "err.destination_is_source": "The organized folder cannot be the music folder.",
+  "err.destination_inside_source": "The organized folder cannot be inside the music folder.",
+  "err.source_inside_destination": "The music folder cannot be inside the organized folder.",
+  "err.destination_unusable": "The organized folder cannot be used. Choose a different folder.",
+  "err.not_enough_space": "There is not enough free space on the organized folder’s drive.",
+  "err.scan_failed": "Scanning the music folder failed. Check the folder and try again.",
+  "err.organize_failed": "Organizing stopped unexpectedly. Your original files were not changed. The details are in the log.",
+  "err.disk_full": "The disk is full. Free some space and run again; nothing was lost.",
+  "err.identity_required": "A title and an artist are required.",
+  "err.nothing_organized_yet": "Nothing has been organized yet.",
+  "err.folder_pick_unavailable": "The folder chooser is not available. Type the folder path instead.",
+  "err.organize_action_invalid": "action must be pause or cancel"
 }

@@ -856,5 +856,18 @@
   "m.last-scan-read.other": "지난 스캔에서 파일 {n}개를 읽었습니다.",
   "m.library-holds.one": "라이브러리에 이제 색인된 파일 {n}개가 있습니다.",
   "m.library-holds.other": "라이브러리에 이제 색인된 파일 {n}개가 있습니다.",
-  "m.now-file": "현재: {file}"
+  "m.now-file": "현재: {file}",
+  "err.organize_running": "이미 정리가 진행 중입니다.",
+  "err.destination_is_source": "정리된 폴더는 음악 폴더와 같을 수 없습니다.",
+  "err.destination_inside_source": "정리된 폴더는 음악 폴더 안에 있을 수 없습니다.",
+  "err.source_inside_destination": "음악 폴더는 정리된 폴더 안에 있을 수 없습니다.",
+  "err.destination_unusable": "정리된 폴더를 사용할 수 없습니다. 다른 폴더를 선택하세요.",
+  "err.not_enough_space": "정리된 폴더의 드라이브에 여유 공간이 부족합니다.",
+  "err.scan_failed": "음악 폴더 검사에 실패했습니다. 폴더를 확인하고 다시 시도하세요.",
+  "err.organize_failed": "정리가 예기치 않게 중단되었습니다. 원본 파일은 변경되지 않았습니다. 자세한 내용은 로그에 있습니다.",
+  "err.disk_full": "디스크가 가득 찼습니다. 공간을 확보한 뒤 다시 실행하세요. 손실된 것은 없습니다.",
+  "err.identity_required": "제목과 아티스트가 필요합니다.",
+  "err.nothing_organized_yet": "아직 정리된 것이 없습니다.",
+  "err.folder_pick_unavailable": "폴더 선택기를 사용할 수 없습니다. 폴더 경로를 직접 입력하세요.",
+  "err.organize_action_invalid": "action은 pause 또는 cancel이어야 합니다"
 }

@@ -856,5 +856,18 @@
   "m.last-scan-read.other": "上次扫描读取了 {n} 个文件。",
   "m.library-holds.one": "音乐库现在有 {n} 个已索引文件。",
   "m.library-holds.other": "音乐库现在有 {n} 个已索引文件。",
-  "m.now-file": "当前：{file}"
+  "m.now-file": "当前：{file}",
+  "err.organize_running": "已有整理任务正在运行。",
+  "err.destination_is_source": "整理后的文件夹不能是音乐文件夹。",
+  "err.destination_inside_source": "整理后的文件夹不能位于音乐文件夹内。",
+  "err.source_inside_destination": "音乐文件夹不能位于整理后的文件夹内。",
+  "err.destination_unusable": "无法使用该整理文件夹，请选择其他文件夹。",
+  "err.not_enough_space": "整理文件夹所在的磁盘空间不足。",
+  "err.scan_failed": "扫描音乐文件夹失败。请检查文件夹后重试。",
+  "err.organize_failed": "整理意外停止。您的原始文件未被更改。详情请查看日志。",
+  "err.disk_full": "磁盘已满。请释放空间后重新运行；没有任何内容丢失。",
+  "err.identity_required": "需要填写标题和艺术家。",
+  "err.nothing_organized_yet": "尚未整理任何内容。",
+  "err.folder_pick_unavailable": "文件夹选择器不可用。请直接输入文件夹路径。",
+  "err.organize_action_invalid": "action 必须是 pause 或 cancel"
 }

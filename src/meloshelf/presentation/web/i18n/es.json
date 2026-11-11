@@ -856,5 +856,18 @@
   "m.last-scan-read.other": "El último análisis leyó {n} archivos.",
   "m.library-holds.one": "La biblioteca contiene ahora {n} archivo indexado.",
   "m.library-holds.other": "La biblioteca contiene ahora {n} archivos indexados.",
-  "m.now-file": "Ahora: {file}"
+  "m.now-file": "Ahora: {file}",
+  "err.organize_running": "Ya hay una organización en curso.",
+  "err.destination_is_source": "La carpeta organizada no puede ser la carpeta de música.",
+  "err.destination_inside_source": "La carpeta organizada no puede estar dentro de la carpeta de música.",
+  "err.source_inside_destination": "La carpeta de música no puede estar dentro de la carpeta organizada.",
+  "err.destination_unusable": "No se puede usar la carpeta organizada. Elige otra carpeta.",
+  "err.not_enough_space": "No hay suficiente espacio libre en la unidad de la carpeta organizada.",
+  "err.scan_failed": "Falló el análisis de la carpeta de música. Revisa la carpeta e inténtalo de nuevo.",
+  "err.organize_failed": "La organización se detuvo de forma inesperada. Tus archivos originales no se modificaron. Los detalles están en el registro.",
+  "err.disk_full": "El disco está lleno. Libera espacio y vuelve a ejecutar; no se perdió nada.",
+  "err.identity_required": "Se requieren un título y un artista.",
+  "err.nothing_organized_yet": "Todavía no se ha organizado nada.",
+  "err.folder_pick_unavailable": "El selector de carpetas no está disponible. Escribe la ruta de la carpeta.",
+  "err.organize_action_invalid": "action debe ser pause o cancel"
 }
