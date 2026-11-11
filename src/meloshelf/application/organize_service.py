@@ -47,12 +47,13 @@ def recognized_from_row(row: dict) -> Recognized | None:
 
 
 class OrganizeService:
-    def __init__(self, database, jobs, *, tagger=None, free_space=None, clock=time.time, covers=None):
+    def __init__(self, database, jobs, *, tagger=None, free_space=None, clock=time.time, covers=None, hooks=None):
         self.database = database
         self.jobs = jobs
         self.tagger = tagger
         self.free_space = free_space
         self.clock = clock
+        self.hooks = hooks                      # test seam: simulated crashes at chosen steps
         self.covers = covers                    # optional: cover_for(decision, entries) -> path or ''
         self.store = MatchStore(database)
         self.repo = LibraryRepository(database)
@@ -84,7 +85,7 @@ class OrganizeService:
             self._persist()
 
     def _organizer(self) -> Organizer:
-        return Organizer(self.database, tagger=self.tagger, free_space=self.free_space)
+        return Organizer(self.database, tagger=self.tagger, free_space=self.free_space, hooks=self.hooks)
 
     def status(self) -> dict:
         with self._lock:
@@ -169,6 +170,7 @@ class OrganizeService:
 
     def _work(self, source: str, dest: str, items: list[dict]) -> list[WorkItem]:
         organizer = self._organizer()
+        organizer.adopt_unfinished(dest)       # a file a crash left published counts as organized before names are planned
         known = organizer.known_outputs(dest)
         mine = {i['row']['path'] for i in items}
         occupied = self._existing(dest) - {v['relative'].lower() for k, v in known.items() if k in mine}

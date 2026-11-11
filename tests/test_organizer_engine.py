@@ -233,6 +233,28 @@ def test_a_crash_at_any_step_resumes_without_duplicates_or_loss(world, crash_at)
         assert sha(world['dest'] / 'Artist' / 'Album' / f'{i + 1:02d} - {name}') == before[name][0]
 
 
+@pytest.mark.parametrize('crash_at', ['after_stage', 'after_verify', 'after_tag', 'after_publish'])
+def test_a_brand_new_run_after_a_crash_adopts_what_the_dead_run_left_instead_of_duplicating_it(world, crash_at):
+    """The application starts a NEW run after a restart; the interrupted run's half-finished file must not become '(2)'."""
+    for i, name in enumerate(('a.mp3', 'b.mp3', 'c.mp3')):
+        make(world, name, i + 1)
+    before = snapshot(world['source'])
+
+    def boom(**_):
+        raise Crash()
+
+    organizer, run_id = run(world, items(world, 'a.mp3', 'b.mp3', 'c.mp3'), hooks={crash_at: boom})
+    with pytest.raises(Crash):
+        organizer.execute(run_id)
+    fresh = Organizer(world['db'], free_space=lambda path: 10**12)
+    second = fresh.create_run(str(world['source']), str(world['dest']), items(world, 'a.mp3', 'b.mp3', 'c.mp3'))
+    assert fresh.execute(second) == 'completed'
+    produced = sorted(p.name for p in (world['dest'] / 'Artist' / 'Album').iterdir())
+    assert produced == ['01 - a.mp3', '02 - b.mp3', '03 - c.mp3'], produced
+    assert not stray_temp_files(world['dest'])
+    assert snapshot(world['source']) == before
+
+
 # ── pause and cancel ────────────────────────────────────────────────────────────
 
 def test_pause_stops_between_files_and_resume_finishes_the_rest(world):

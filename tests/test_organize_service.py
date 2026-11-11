@@ -220,6 +220,30 @@ def test_a_missing_recogniser_is_reported_not_hidden(tmp_path, library):
     assert recognition.calls == []
 
 
+def test_a_crash_right_after_a_file_was_published_does_not_duplicate_it_on_the_next_run(world):
+    calls = {'n': 0}
+
+    class Crash(BaseException):
+        pass
+
+    def boom(**_):
+        calls['n'] += 1
+        if calls['n'] == 4:
+            raise Crash()
+
+    world['service'].hooks = {'after_publish': boom}
+    with pytest.raises(Crash):
+        organize(world)
+    world['service'].hooks = None
+    resumed = organize(world)
+    files = listing(world['dest'])
+    assert resumed['state'] == 'completed'
+    assert files == ['Duo/Pair/Same Name (2).mp3', 'Duo/Pair/Same Name.mp3', 'Lecrae/Anomaly/01 - Give In.mp3',
+                     'Lecrae/Anomaly/02 - Fear.mp3', 'Lecrae/Anomaly/03 - Broken.mp3',
+                     'Queen/A Night at the Opera/11 - Bohemian Rhapsody.mp3', 'Queen/Greatest Hits/Restored Song.mp3',
+                     'À vérifier/0043.mp3', 'À vérifier/0044.mp3'], files
+
+
 class CountingCovers:
     def __init__(self, tmp_path):
         self.calls, self.path = [], tmp_path / 'cover.jpg'

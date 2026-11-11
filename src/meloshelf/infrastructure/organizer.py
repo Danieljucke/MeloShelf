@@ -122,8 +122,18 @@ class Organizer:
                 found[row['source_path']] = dict(row)
         return found
 
+    def adopt_unfinished(self, dest_root: str) -> None:
+        """Settle runs a crash left half-way for this destination, so a file they had already published is counted as
+        organized (and a stray temporary file is removed) before a new run plans names."""
+        with self.database.read() as db:
+            runs = db.execute("""SELECT DISTINCT r.id FROM organize_runs r JOIN organize_items i ON i.run_id=r.id
+                                  WHERE r.dest_root=? AND i.state IN ('planned','finalizing')""", (str(dest_root),)).fetchall()
+        for row in runs:
+            self._recover(row['id'], Path(dest_root))
+
     def create_run(self, source_root: str, dest_root: str, work: list[WorkItem]) -> str:
         check_destination(source_root, dest_root)
+        self.adopt_unfinished(dest_root)
         known = self.known_outputs(dest_root)
         pending_bytes, rows = 0, []
         for seq, item in enumerate(work):
