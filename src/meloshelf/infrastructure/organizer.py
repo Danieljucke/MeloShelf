@@ -1,0 +1,315 @@
+"""The copy engine: puts music into an organized destination without ever endangering the source.
+
+Guarantees (each one is a test):
+- The source is only ever opened for reading. Its content and modification times are unchanged.
+- A file is staged beside its final name, verified byte for byte against the source, tagged (the copy only), and
+  only then published with a rename. Nothing is overwritten: an existing name gets a numbered sibling.
+- Every step is recorded in a durable journal (organize_runs / organize_items). A crash at any point resumes without
+  duplicates and without losing a file; pause and cancel stop between files and leave nothing half written.
+- Running the same organization again skips what is already in place and changes nothing.
+"""
+import hashlib
+import json
+import logging
+import os
+import shutil
+import time
+import uuid
+from dataclasses import dataclass, field
+from pathlib import Path
+
+log = logging.getLogger(__name__)
+
+TEMP_MARK = '.meloshelf-partial'
+CHUNK = 1024 * 1024
+SPACE_MARGIN = 64 * 1024 * 1024
+DISK_FULL = 28
+
+
+class DestinationError(ValueError):
+    """The destination cannot be used. ``code`` is stable; the page shows a translated sentence for it."""
+
+    def __init__(self, code: str, message: str = ''):
+        super().__init__(message or code)
+        self.code = code
+
+
+@dataclass(frozen=True)
+class WorkItem:
+    source: str
+    relative: str                       # '/'-separated path under the destination
+    kind: str = 'organize'              # 'organize' | 'review'
+    tags: dict = field(default_factory=dict)
+    cover: str = ''
+    reason: str = ''
+
+
+def copy_stream(source, target) -> None:
+    shutil.copyfileobj(source, target, CHUNK)
+
+
+def file_sha256(path) -> str:
+    digest = hashlib.sha256()
+    with open(path, 'rb') as handle:
+        for block in iter(lambda: handle.read(CHUNK), b''):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def stray_temp_files(destination) -> list[str]:
+    root = Path(destination)
+    return [str(p) for p in root.rglob('*') if TEMP_MARK in p.name] if root.exists() else []
+
+
+def _norm(path) -> str:
+    return os.path.normcase(os.path.realpath(str(path)))
+
+
+def _is_inside(child: str, parent: str) -> bool:
+    return child != parent and child.startswith(parent.rstrip(os.sep) + os.sep)
+
+
+def check_destination(source_root: str, dest_root: str) -> None:
+    """Refuse a destination that could re-index or overwrite the source."""
+    source, dest = _norm(source_root), _norm(dest_root)
+    if source == dest:
+        raise DestinationError('destination_is_source')
+    if _is_inside(dest, source):
+        raise DestinationError('destination_inside_source')
+    if _is_inside(source, dest):
+        raise DestinationError('source_inside_destination')
+    if os.path.exists(dest_root) and not os.path.isdir(dest_root):
+        raise DestinationError('destination_unusable')
+
+
+def _nearest_existing(path: str) -> str:
+    current = os.path.abspath(path)
+    while current and not os.path.exists(current):
+        parent = os.path.dirname(current)
+        if parent == current:
+            break
+        current = parent
+    return current
+
+
+class Organizer:
+    def __init__(self, database, *, tagger=None, free_space=None, hooks=None, clock=time.time):
+        self.database = database
+        self.tagger = tagger                         # tagger(copy_path, tags, cover) -> bool; sees the copy only
+        self.free_space = free_space or (lambda path: shutil.disk_usage(path).free)
+        self.hooks = hooks or {}                     # named points where tests simulate a crash
+        self.clock = clock
+
+    def _hook(self, name: str, **info) -> None:
+        if name in self.hooks:
+            self.hooks[name](**info)
+
+    # ── creating a run ───────────────────────────────────────────────────────────
+
+    def known_outputs(self, dest_root: str) -> dict:
+        """{source path: (relative, size, mtime_ns, final_size)} for files already organized into this destination
+        whose copy is still in place."""
+        dest = str(dest_root)
+        with self.database.read() as db:
+            rows = db.execute("""SELECT i.source_path, i.relative, i.size, i.mtime_ns, i.final_size, i.run_id, i.seq
+                                 FROM organize_items i JOIN organize_runs r ON r.id=i.run_id
+                                 WHERE r.dest_root=? AND i.state IN ('done','skipped') ORDER BY r.created_at, i.seq""",
+                              (dest,)).fetchall()
+        found = {}
+        for row in rows:
+            final = Path(dest, *row['relative'].split('/'))
+            if final.is_file() and (not row['final_size'] or final.stat().st_size == row['final_size']):
+                found[row['source_path']] = (row['relative'], row['size'], row['mtime_ns'], row['final_size'])
+        return found
+
+    def create_run(self, source_root: str, dest_root: str, work: list[WorkItem]) -> str:
+        check_destination(source_root, dest_root)
+        known = self.known_outputs(dest_root)
+        pending_bytes, rows = 0, []
+        for seq, item in enumerate(work):
+            try:
+                stat = os.stat(item.source)
+                size, mtime = stat.st_size, stat.st_mtime_ns
+            except OSError:
+                size, mtime = 0, 0
+            prior = known.get(item.source)
+            if prior and prior[1] == size and prior[2] == mtime:
+                rows.append((seq, item, prior[0], 'skipped', size, mtime, prior[3], 'already organized'))
+            else:
+                pending_bytes += size
+                rows.append((seq, item, item.relative, 'planned', size, mtime, 0, item.reason))
+        probe = _nearest_existing(dest_root)
+        if pending_bytes and self.free_space(probe) < pending_bytes + SPACE_MARGIN:
+            raise DestinationError('not_enough_space', f'{pending_bytes} bytes needed')
+        run_id, now = uuid.uuid4().hex[:12], self.clock()
+        with self.database.write() as db:
+            db.execute("INSERT INTO organize_runs(id,source_root,dest_root,state,created_at,updated_at) VALUES(?,?,?,?,?,?)",
+                       (run_id, str(source_root), str(dest_root), 'planned', now, now))
+            db.executemany("""INSERT INTO organize_items(run_id,seq,source_path,relative,kind,state,size,mtime_ns,final_size,
+                              tags,cover,reason) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+                           [(run_id, seq, item.source, relative, item.kind, state, size, mtime, final_size,
+                             json.dumps(item.tags, ensure_ascii=False), item.cover, reason)
+                            for seq, item, relative, state, size, mtime, final_size, reason in rows])
+        return run_id
+
+    # ── reading ─────────────────────────────────────────────────────────────────
+
+    def run(self, run_id: str) -> dict | None:
+        with self.database.read() as db:
+            row = db.execute('SELECT * FROM organize_runs WHERE id=?', (run_id,)).fetchone()
+        return dict(row) if row else None
+
+    def items(self, run_id: str) -> list[dict]:
+        with self.database.read() as db:
+            rows = db.execute('SELECT * FROM organize_items WHERE run_id=? ORDER BY seq', (run_id,)).fetchall()
+        result = []
+        for row in rows:
+            item = dict(row)
+            item['source'] = item['source_path']
+            item['tags'] = json.loads(item['tags'] or '{}')
+            result.append(item)
+        return result
+
+    def counters(self, run_id: str) -> dict:
+        counts = {'planned': 0, 'finalizing': 0, 'done': 0, 'skipped': 0, 'failed': 0}
+        with self.database.read() as db:
+            for row in db.execute('SELECT state, COUNT(*) AS n FROM organize_items WHERE run_id=? GROUP BY state', (run_id,)):
+                counts[row['state']] = row['n']
+        counts['total'] = sum(counts.values())
+        return counts
+
+    def _set_run(self, run_id: str, state: str, message: str = '') -> None:
+        with self.database.write() as db:
+            db.execute('UPDATE organize_runs SET state=?, message=?, updated_at=? WHERE id=?',
+                       (state, message, self.clock(), run_id))
+
+    def _set_item(self, run_id: str, seq: int, **fields) -> None:
+        assignments = ','.join(f'{name}=?' for name in fields)
+        with self.database.write() as db:
+            db.execute(f'UPDATE organize_items SET {assignments} WHERE run_id=? AND seq=?', (*fields.values(), run_id, seq))
+
+    # ── running ──────────────────────────────────────────────────────────────────
+
+    def execute(self, run_id: str, *, control=None) -> str:
+        """Copy every pending item. Returns completed | completed_with_errors | paused | cancelled | failed."""
+        run = self.run(run_id)
+        if run is None:
+            raise KeyError(run_id)
+        dest = Path(run['dest_root'])
+        self._recover(run_id, dest)
+        self._set_run(run_id, 'running')
+        while True:
+            signal = control() if control else None
+            if signal in ('pause', 'cancel'):
+                state = 'paused' if signal == 'pause' else 'cancelled'
+                self._set_run(run_id, state)
+                return state
+            item = self._next(run_id)
+            if item is None:
+                break
+            try:
+                self._process(run_id, dest, item)
+            except OSError as exc:
+                self._discard_temp(self._temp_for(dest, item['relative']))
+                if getattr(exc, 'errno', None) == DISK_FULL:
+                    self._set_item(run_id, item['seq'], state='failed', error='disk_full')
+                    self._set_run(run_id, 'failed', 'disk_full')
+                    return 'failed'
+                log.info('organize item failed (%s, errno=%s)', type(exc).__name__, getattr(exc, 'errno', None))
+                self._set_item(run_id, item['seq'], state='failed', error='copy_failed')
+        failed = self.counters(run_id)['failed']
+        state = 'completed_with_errors' if failed else 'completed'
+        self._set_run(run_id, state)
+        return state
+
+    def _next(self, run_id: str) -> dict | None:
+        with self.database.read() as db:
+            row = db.execute("SELECT * FROM organize_items WHERE run_id=? AND state='planned' ORDER BY seq LIMIT 1",
+                             (run_id,)).fetchone()
+        if row is None:
+            return None
+        item = dict(row)
+        item['tags'] = json.loads(item['tags'] or '{}')
+        return item
+
+    @staticmethod
+    def _final_for(dest: Path, relative: str) -> Path:
+        return dest.joinpath(*relative.split('/'))
+
+    @staticmethod
+    def _temp_for(dest: Path, relative: str) -> Path:
+        final = dest.joinpath(*relative.split('/'))
+        return final.with_name(f'{final.stem}{TEMP_MARK}{final.suffix}')
+
+    @staticmethod
+    def _discard_temp(temp: Path) -> None:
+        try:
+            temp.unlink()
+        except FileNotFoundError:
+            pass
+
+    def _recover(self, run_id: str, dest: Path) -> None:
+        """Bring the journal and the disk back in agreement after a crash, a pause or a cancel."""
+        with self.database.read() as db:
+            rows = db.execute("SELECT * FROM organize_items WHERE run_id=? AND state IN ('planned','finalizing')",
+                              (run_id,)).fetchall()
+        for row in rows:
+            final, temp = self._final_for(dest, row['relative']), self._temp_for(dest, row['relative'])
+            if row['state'] == 'finalizing':
+                if final.is_file() and file_sha256(final) == row['final_sha']:
+                    self._discard_temp(temp)
+                    self._set_item(run_id, row['seq'], state='done')
+                    continue
+                if temp.is_file() and file_sha256(temp) == row['final_sha']:
+                    os.rename(temp, final)
+                    self._set_item(run_id, row['seq'], state='done')
+                    continue
+                self._set_item(run_id, row['seq'], state='planned')
+            self._discard_temp(temp)
+
+    def _process(self, run_id: str, dest: Path, item: dict) -> None:
+        seq, source = item['seq'], Path(item['source_path'])
+        if not source.is_file():
+            self._set_item(run_id, seq, state='failed', error='source_missing')
+            return
+        before = source.stat()
+        relative = item['relative']
+        final = self._final_for(dest, relative)
+        number = 1
+        while final.exists():                                         # never overwrite: take a numbered sibling
+            number += 1
+            stem, extension = os.path.splitext(item['relative'])
+            relative = f'{stem} ({number}){extension}'
+            final = self._final_for(dest, relative)
+        if relative != item['relative']:
+            self._set_item(run_id, seq, relative=relative)
+        temp = self._temp_for(dest, relative)
+        final.parent.mkdir(parents=True, exist_ok=True)
+        self._discard_temp(temp)
+        expected = file_sha256(source)
+        with open(source, 'rb') as reader, open(temp, 'wb') as writer:
+            copy_stream(reader, writer)
+            writer.flush()
+            os.fsync(writer.fileno())
+        self._hook('after_stage', source=str(source), temp=str(temp))
+        if temp.stat().st_size != before.st_size or file_sha256(temp) != expected:
+            self._discard_temp(temp)
+            self._set_item(run_id, seq, state='failed', error='verification_failed')
+            return
+        after = source.stat()
+        if (after.st_size, after.st_mtime_ns) != (before.st_size, before.st_mtime_ns):
+            self._discard_temp(temp)
+            self._set_item(run_id, seq, state='failed', error='source_changed')
+            return
+        self._hook('after_verify', source=str(source), temp=str(temp))
+        warning = ''
+        if self.tagger and (item['tags'] or item['cover']):
+            if not self.tagger(str(temp), item['tags'], item['cover']):
+                warning = 'tags_not_written'
+        self._hook('after_tag', source=str(source), temp=str(temp))
+        digest = file_sha256(temp)
+        self._set_item(run_id, seq, state='finalizing', final_sha=digest, final_size=temp.stat().st_size, warning=warning)
+        os.rename(temp, final)
+        self._hook('after_publish', source=str(source), final=str(final))
+        self._set_item(run_id, seq, state='done')
+

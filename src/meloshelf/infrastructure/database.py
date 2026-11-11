@@ -473,6 +473,44 @@ def _create_human_version_labels(connection: sqlite3.Connection) -> None:
         )""")
 
 
+def _create_organizer_journal(connection: sqlite3.Connection) -> None:
+    # The durable journal of the copy-based organizer. A run is one source folder organized into one destination;
+    # every file is an item with its own state, so a crash or a pause resumes exactly where it stopped.
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS organize_runs (
+            id TEXT PRIMARY KEY,
+            source_root TEXT NOT NULL,
+            dest_root TEXT NOT NULL,
+            mode TEXT NOT NULL DEFAULT 'copy',
+            state TEXT NOT NULL,
+            message TEXT NOT NULL DEFAULT '',
+            summary TEXT NOT NULL DEFAULT '{}',
+            created_at REAL NOT NULL,
+            updated_at REAL NOT NULL
+        )""")
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS organize_items (
+            run_id TEXT NOT NULL REFERENCES organize_runs(id) ON DELETE CASCADE,
+            seq INTEGER NOT NULL,
+            source_path TEXT NOT NULL,
+            relative TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            state TEXT NOT NULL,
+            size INTEGER NOT NULL DEFAULT 0,
+            mtime_ns INTEGER NOT NULL DEFAULT 0,
+            final_sha TEXT NOT NULL DEFAULT '',
+            final_size INTEGER NOT NULL DEFAULT 0,
+            tags TEXT NOT NULL DEFAULT '{}',
+            cover TEXT NOT NULL DEFAULT '',
+            reason TEXT NOT NULL DEFAULT '',
+            error TEXT NOT NULL DEFAULT '',
+            warning TEXT NOT NULL DEFAULT '',
+            PRIMARY KEY (run_id, seq)
+        )""")
+    connection.execute('CREATE INDEX IF NOT EXISTS organize_items_source ON organize_items(source_path)')
+    connection.execute('CREATE INDEX IF NOT EXISTS organize_items_state ON organize_items(run_id, state)')
+
+
 MIGRATIONS = (_create_tables, _create_job_tables, _add_decision_state, _create_artwork, _create_human_labels,
               _create_metadata_decisions, _create_correction_events, _create_fallback_results,
               _create_artist_corrections, _create_artist_links_and_names, _widen_artist_link_statuses,
@@ -480,7 +518,7 @@ MIGRATIONS = (_create_tables, _create_job_tables, _add_decision_state, _create_a
               _scope_artist_link_decisions_to_recordings, _create_file_instances, _create_artwork_tables,
               _create_human_label_history, _create_human_label_batches,
               _create_human_version_labels, _add_track_numbers, _add_embedded_art_flag,
-              _bind_decisions_to_instances)
+              _bind_decisions_to_instances, _create_organizer_journal)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 
