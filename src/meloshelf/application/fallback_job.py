@@ -57,7 +57,7 @@ class FallbackJobs:
         if not isinstance(offline, bool):
             return 400, ec.body('offline_not_boolean')
         with self._lock:
-            if self._thread is not None and self._thread.is_alive():
+            if self._busy():
                 return 409, ec.body('fallback_running')
             client = self.client_factory(offline)
             if client is None and not offline:
@@ -75,6 +75,10 @@ class FallbackJobs:
             self._thread = threading.Thread(target=self._work, args=(runner, limit, run), name='fallback-search', daemon=True)
             self._thread.start()
         return 202, {'started': True, 'planned': planned}
+
+    def _busy(self) -> bool:
+        """A run is busy until it records its end state, not merely until its thread exits (which follows a moment later)."""
+        return self._current is not None and self._current.get('state') == 'running'
 
     def _work(self, runner: FallbackRunner, limit: int, run: dict) -> None:
         def progress(summary: dict) -> None:
