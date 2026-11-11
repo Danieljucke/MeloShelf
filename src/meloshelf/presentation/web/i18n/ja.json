@@ -799,5 +799,8 @@
   "m.recordings-affected.one": "{n} 件の録音に影響",
   "m.recordings-affected.other": "{n} 件の録音に影響",
   "m.showing-n": "（{n} 件を表示）",
-  "m.preview-note": "音声ファイルとタグは変更されません。この判断は後から取り消せます。"
+  "m.preview-note": "音声ファイルとタグは変更されません。この判断は後から取り消せます。",
+  "err.photo_unverified": "このアーティストの ID は確認されていないため、写真は取得しません。",
+  "err.photo_contact_required": "写真を取得するには、設定で MusicBrainz の連絡先を保存してください。",
+  "err.photo_fetch_failed": "写真を取得できませんでした。接続を確認して、もう一度お試しください。"
 }

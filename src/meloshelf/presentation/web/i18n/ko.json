@@ -799,5 +799,8 @@
   "m.recordings-affected.one": "녹음 {n}개에 영향",
   "m.recordings-affected.other": "녹음 {n}개에 영향",
   "m.showing-n": "({n}개 표시)",
-  "m.preview-note": "오디오와 태그는 바뀌지 않습니다. 이 결정은 나중에 되돌릴 수 있습니다."
+  "m.preview-note": "오디오와 태그는 바뀌지 않습니다. 이 결정은 나중에 되돌릴 수 있습니다.",
+  "err.photo_unverified": "이 아티스트의 정체가 확인되지 않아 사진을 가져오지 않습니다.",
+  "err.photo_contact_required": "사진을 가져오려면 설정에서 MusicBrainz 연락처를 저장하세요.",
+  "err.photo_fetch_failed": "사진을 가져오지 못했습니다. 연결을 확인하고 다시 시도하세요."
 }

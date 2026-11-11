@@ -125,6 +125,10 @@ MESSAGES = {
     'preferences_not_object': 'Expected an object',
     'preference_invalid': '{field} must be one of: {allowed}',
     'preferences_empty': 'Nothing to change: send language and/or theme',
+    # artist photographs
+    'photo_unverified': 'This artist identity is not verified, so no photograph is fetched.',
+    'photo_contact_required': 'Save a MusicBrainz contact in Settings to fetch photographs.',
+    'photo_fetch_failed': 'The photograph could not be fetched. Check the connection and try again.',
     # provider checks (Settings)
     'fpcalc_missing': 'fpcalc was not found.',
     'fpcalc_available': 'fpcalc runs.',

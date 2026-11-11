@@ -799,5 +799,8 @@
   "m.recordings-affected.one": "{n} 首录音受影响",
   "m.recordings-affected.other": "{n} 首录音受影响",
   "m.showing-n": "（显示 {n} 项）",
-  "m.preview-note": "音频和标签不会被更改；你可以稍后撤销此决定。"
+  "m.preview-note": "音频和标签不会被更改；你可以稍后撤销此决定。",
+  "err.photo_unverified": "该艺术家身份尚未确认，因此不会获取照片。",
+  "err.photo_contact_required": "要获取照片，请先在设置中保存 MusicBrainz 联系方式。",
+  "err.photo_fetch_failed": "无法获取照片。请检查网络连接后重试。"
 }

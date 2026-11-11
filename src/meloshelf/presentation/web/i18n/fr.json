@@ -799,5 +799,8 @@
   "m.recordings-affected.one": "{n} enregistrement concerné",
   "m.recordings-affected.other": "{n} enregistrements concernés",
   "m.showing-n": "(affichage de {n})",
-  "m.preview-note": "Votre audio et vos étiquettes ne sont pas modifiés ; vous pourrez annuler cette décision plus tard."
+  "m.preview-note": "Votre audio et vos étiquettes ne sont pas modifiés ; vous pourrez annuler cette décision plus tard.",
+  "err.photo_unverified": "L’identité de cet artiste n’est pas vérifiée : aucune photographie n’est récupérée.",
+  "err.photo_contact_required": "Enregistrez un contact MusicBrainz dans Paramètres pour récupérer des photographies.",
+  "err.photo_fetch_failed": "La photographie n’a pas pu être récupérée. Vérifiez la connexion, puis réessayez."
 }

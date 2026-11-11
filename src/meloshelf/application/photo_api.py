@@ -4,7 +4,11 @@ import binascii
 
 from meloshelf.application.artist_photos import PhotoError
 
+import logging
+
 _REFUSED = {'unverified': 409, 'no_contact': 409, 'failed': 502}
+_CODES = {'unverified': 'photo_unverified', 'no_contact': 'photo_contact_required', 'failed': 'photo_fetch_failed'}
+log = logging.getLogger(__name__)
 
 
 from meloshelf.application import error_codes as ec
@@ -13,7 +17,13 @@ def fetch(server, payload: dict) -> tuple[int, dict]:
         result = server.photos.ensure(payload.get('mb_artist_id'))
     except PhotoError as exc:
         return 400, ec.from_text(exc)
-    return _REFUSED.get(result['status'], 200), result
+    status = result['status']
+    if status in _REFUSED:
+        # The provider's reason can carry its own text; it is logged here and the page receives the coded sentence.
+        log.info('photograph not fetched status=%s reason=%s', status, result.get('reason', ''))
+        coded = ec.body(_CODES[status])
+        return _REFUSED[status], {'status': status, 'reason': coded['error'], **coded}
+    return 200, result
 
 
 def manual(server, payload: dict) -> tuple[int, dict]:

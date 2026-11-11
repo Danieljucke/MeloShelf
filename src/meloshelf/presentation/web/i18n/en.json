@@ -799,5 +799,8 @@
   "m.recordings-affected.one": "{n} recording affected",
   "m.recordings-affected.other": "{n} recordings affected",
   "m.showing-n": "(showing {n})",
-  "m.preview-note": "Your audio and tags are not changed; you can undo this decision later."
+  "m.preview-note": "Your audio and tags are not changed; you can undo this decision later.",
+  "err.photo_unverified": "This artist identity is not verified, so no photograph is fetched.",
+  "err.photo_contact_required": "Save a MusicBrainz contact in Settings to fetch photographs.",
+  "err.photo_fetch_failed": "The photograph could not be fetched. Check the connection and try again."
 }

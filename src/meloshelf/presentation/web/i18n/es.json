@@ -799,5 +799,8 @@
   "m.recordings-affected.one": "{n} grabación afectada",
   "m.recordings-affected.other": "{n} grabaciones afectadas",
   "m.showing-n": "(se muestran {n})",
-  "m.preview-note": "Su audio y sus etiquetas no cambian; puede deshacer esta decisión más adelante."
+  "m.preview-note": "Su audio y sus etiquetas no cambian; puede deshacer esta decisión más adelante.",
+  "err.photo_unverified": "La identidad de este artista no está verificada, así que no se busca ninguna fotografía.",
+  "err.photo_contact_required": "Guarde un contacto de MusicBrainz en Ajustes para obtener fotografías.",
+  "err.photo_fetch_failed": "No se pudo obtener la fotografía. Compruebe la conexión e inténtelo de nuevo."
 }
