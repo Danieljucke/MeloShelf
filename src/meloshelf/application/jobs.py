@@ -196,7 +196,7 @@ class JobService:
                 stopped = runner(job, control)  # None, or (state, error_code, message) to stop early
             except Exception as exc:  # recorded so the user sees why; the job stays resumable
                 log.exception('job failed id=%s kind=%s', job_id, job['kind'])
-                stopped = ('failed', 'internal_error', f'{type(exc).__name__}: {exc}')
+                stopped = ('failed', 'internal_error', type(exc).__name__)  # the detail is in the log
             self._finish(job_id, control, stopped)
         finally:
             with self._lock:
