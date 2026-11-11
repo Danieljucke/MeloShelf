@@ -238,3 +238,29 @@ def test_a_paused_identification_resumes_and_completes_when_the_network_returns(
     assert len(recognition.calls) == 5 + 12, 'each file was attempted once after the network returned'
     assert done['errors'] == [], 'the recovered failures are no longer reported'
     assert done['can']['retry'] is False, 'nothing is left to retry'
+
+
+def test_an_enrichment_paused_by_an_outage_finishes_when_the_network_returns_and_loses_no_name(tmp_path):
+    from meloshelf.domain.models import Track
+    from meloshelf.infrastructure.repository import LibraryRepository
+    from test_artist_enrichment import FakeClient, service
+    db = Database(tmp_path / 'lib.sqlite3')
+    db.initialize()
+    names = ['Adele', 'Queen', 'Prince', 'Tauren Wells', 'Jenn Johnson']
+    LibraryRepository(db).save_many([Track(f'/{i}.mp3', 1, '.mp3', 1, 'T', n, 'A', '', 'tagged')
+                                     for i, n in enumerate(names)])
+    client = FakeClient(hard_down=True)
+    svc = service(db, client)
+    job = svc.create()
+    paused = svc.run_to_completion(job['id'])
+    assert paused['status'] == 'paused' and len(client.calls) <= 6, 'bounded while the provider is down'
+
+    client.hard_down = False                       # connectivity is back
+    svc.resume(job['id'])
+    finished = svc.run_to_completion(job['id'])
+    assert finished['status'] == 'done'
+    assert finished['linked'] + finished['failed'] == 5
+    # the names that failed during the outage have no stored answer, so the next job asks for them again
+    retry = svc.create()
+    assert retry['planned'] == finished['failed']
+    assert svc.run_to_completion(retry['id'])['linked'] == finished['failed']

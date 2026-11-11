@@ -315,10 +315,10 @@ class JobService:
                 tracks.append(track)
                 updates.append((text, 'done', '', ''))
             except FileNotFoundError as exc:
-                log.info('file missing while indexing: %s', exc)
+                log.info('file missing while indexing (%s, errno=%s)', type(exc).__name__, getattr(exc, 'errno', None))
                 updates.append((text, 'error', 'file_missing', ''))
             except OSError as exc:
-                log.info('file unreadable while indexing: %s', exc)
+                log.info('file unreadable while indexing (%s, errno=%s)', type(exc).__name__, getattr(exc, 'errno', None))
                 updates.append((text, 'error', 'file_unreadable', type(exc).__name__))
         if not updates:
             return
@@ -374,10 +374,10 @@ class JobService:
         try:
             info = path.stat()
         except FileNotFoundError as exc:
-            log.info('file missing while indexing: %s', exc)
+            log.info('file missing while indexing (%s, errno=%s)', type(exc).__name__, getattr(exc, 'errno', None))
             return 'error', 'file_missing', ''
         except OSError as exc:
-            log.info('file unreadable while indexing: %s', exc)
+            log.info('file unreadable while indexing (%s, errno=%s)', type(exc).__name__, getattr(exc, 'errno', None))
             return 'error', 'file_unreadable', type(exc).__name__
         if track is None or (info.st_size, info.st_mtime_ns) != (track['size'], track['mtime_ns']):
             return 'error', 'file_changed', 'Changed since it was scanned. Scan the folder again.'

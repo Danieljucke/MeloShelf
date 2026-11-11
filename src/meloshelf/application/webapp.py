@@ -15,6 +15,7 @@ from meloshelf.application import error_codes as ec
 from meloshelf.application.jobs import JobService
 from meloshelf.application.recognition import RecognitionService
 from meloshelf.domain.outcomes import describe
+from meloshelf.infrastructure import log_redaction
 from meloshelf.infrastructure.database import Database, DatabaseBusyError
 from meloshelf.infrastructure.repository import LibraryRepository
 from meloshelf.infrastructure.match_store import MatchStore
@@ -81,6 +82,7 @@ class MeloShelfServer(ThreadingHTTPServer):
         self.db_path=Path(db_path)
         self.html_path=Path(html_path)
         self.token=secrets.token_urlsafe(32)
+        log_redaction.install();log_redaction.register(self.token)
         # Schema and WAL are settled here, before the first request can arrive.
         self.database=Database(self.db_path)
         self.database.initialize()
@@ -192,10 +194,10 @@ class ApiHandler(BaseHTTPRequestHandler):
         try:return route()
         except BadRequest as exc:return handler_json(self,400,errors.from_text(exc))
         except DatabaseBusyError as exc:
-            log.warning('database busy method=%s path=%s detail=%s',self.command,self.path,exc)
+            log.warning('database busy method=%s route=%s detail=%s',self.command,urlparse(self.path).path,type(exc).__name__)
             return handler_json(self,503,errors.body('library_busy'))
         except sqlite3.Error as exc:
-            log.exception('database error method=%s path=%s',self.command,self.path)
+            log.exception('database error method=%s route=%s',self.command,urlparse(self.path).path)
             return handler_json(self,500,errors.body('library_database_error'))
 
     def _csv_export(self):

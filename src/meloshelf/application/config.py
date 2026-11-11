@@ -13,6 +13,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from meloshelf.infrastructure import log_redaction
 from meloshelf.infrastructure.fingerprint import FpcalcLocation, locate_fpcalc
 from meloshelf.infrastructure.secrets import SecretStoreError
 
@@ -62,9 +63,11 @@ class AppConfig:
         except SecretStoreError:
             stored, store_error = None, True
         if stored:
+            log_redaction.register(stored)
             return stored, 'secure store', False
         from_env = (self.env.get(ACOUSTID_ENV) or '').strip()
         if from_env:
+            log_redaction.register(from_env)
             return from_env, 'environment', store_error
         return '', 'none', store_error
 
@@ -86,14 +89,18 @@ class AppConfig:
     def musicbrainz_user_agent(self) -> tuple[str, str]:
         contact = self.store.get_setting(CONTACT_SETTING, '')
         if contact:
+            log_redaction.register(contact)
             return f'MeloShelf/{APP_VERSION} ({contact})', 'settings'
         from_env = (self.env.get(MUSICBRAINZ_ENV) or '').strip()
+        for contact_part in re.findall(r'\(([^)]+)\)', from_env):  # the contact inside the User-Agent
+            log_redaction.register(contact_part)
         return (from_env, 'environment') if from_env else ('', 'none')
 
     def set_musicbrainz_contact(self, contact: str) -> None:
         cleaned = (contact or '').strip()
         if len(cleaned) > 120 or not (_CONTACT_PATTERN.fullmatch(cleaned) or _is_web_url(cleaned)):
             raise ConfigError('The MusicBrainz contact must be an email address such as name@example.org.')
+        log_redaction.register(cleaned)
         self.store.set_setting(CONTACT_SETTING, cleaned)
 
     # ── fpcalc ───────────────────────────────────────────────────────────────
