@@ -107,3 +107,9 @@ def test_a_destination_path_stays_within_the_windows_path_limit():
     plan = plan_destinations(entries(('/a.mp3', long_decision, '.mp3')), destination_root='C:/Users/someone/Music/Organized')
     assert len('C:/Users/someone/Music/Organized/' + plan[0].relative) < 250
     assert plan[0].relative.endswith('.mp3')
+
+
+def test_files_already_in_the_destination_are_not_reused_by_the_plan():
+    taken = {'queen/a night at the opera/11 - bohemian rhapsody.mp3'}
+    plan = plan_destinations(entries(('/a.mp3', organized(), '.mp3')), occupied=taken)
+    assert plan[0].relative == 'Queen/A Night at the Opera/11 - Bohemian Rhapsody (2).mp3'

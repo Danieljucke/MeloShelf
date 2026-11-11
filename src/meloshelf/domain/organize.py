@@ -112,9 +112,10 @@ def _with_suffix(relative: str, number: int) -> str:
     return f'{stem} ({number}){extension}'
 
 
-def plan_destinations(entries, destination_root: str = '') -> list[PlannedFile]:
-    """A destination for every entry, in a stable order, with no two files sharing one."""
-    taken: set[str] = set()
+def plan_destinations(entries, destination_root: str = '', occupied=frozenset()) -> list[PlannedFile]:
+    """A destination for every entry, in a stable order, with no two files sharing one. ``occupied`` holds the
+    lower-case relative paths already present in the destination."""
+    taken: set[str] = {name.lower() for name in occupied}
     planned: list[PlannedFile] = []
     for entry in sorted(entries, key=lambda e: e.source):
         name = entry.original_name or os.path.basename(entry.source)

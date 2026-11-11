@@ -505,6 +505,7 @@ def _create_organizer_journal(connection: sqlite3.Connection) -> None:
             reason TEXT NOT NULL DEFAULT '',
             error TEXT NOT NULL DEFAULT '',
             warning TEXT NOT NULL DEFAULT '',
+            supersedes TEXT NOT NULL DEFAULT '',
             PRIMARY KEY (run_id, seq)
         )""")
     connection.execute('CREATE INDEX IF NOT EXISTS organize_items_source ON organize_items(source_path)')

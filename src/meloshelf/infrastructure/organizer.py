@@ -107,11 +107,11 @@ class Organizer:
     # ── creating a run ───────────────────────────────────────────────────────────
 
     def known_outputs(self, dest_root: str) -> dict:
-        """{source path: (relative, size, mtime_ns, final_size)} for files already organized into this destination
-        whose copy is still in place."""
+        """{source path: {relative, size, mtime_ns, final_size, final_sha, kind}} for files already organized into
+        this destination whose copy is still in place (the latest copy of each source)."""
         dest = str(dest_root)
         with self.database.read() as db:
-            rows = db.execute("""SELECT i.source_path, i.relative, i.size, i.mtime_ns, i.final_size, i.run_id, i.seq
+            rows = db.execute("""SELECT i.source_path, i.relative, i.size, i.mtime_ns, i.final_size, i.final_sha, i.kind
                                  FROM organize_items i JOIN organize_runs r ON r.id=i.run_id
                                  WHERE r.dest_root=? AND i.state IN ('done','skipped') ORDER BY r.created_at, i.seq""",
                               (dest,)).fetchall()
@@ -119,7 +119,7 @@ class Organizer:
         for row in rows:
             final = Path(dest, *row['relative'].split('/'))
             if final.is_file() and (not row['final_size'] or final.stat().st_size == row['final_size']):
-                found[row['source_path']] = (row['relative'], row['size'], row['mtime_ns'], row['final_size'])
+                found[row['source_path']] = dict(row)
         return found
 
     def create_run(self, source_root: str, dest_root: str, work: list[WorkItem]) -> str:
@@ -133,11 +133,13 @@ class Organizer:
             except OSError:
                 size, mtime = 0, 0
             prior = known.get(item.source)
-            if prior and prior[1] == size and prior[2] == mtime:
-                rows.append((seq, item, prior[0], 'skipped', size, mtime, prior[3], 'already organized'))
+            unchanged = prior and prior['size'] == size and prior['mtime_ns'] == mtime
+            if unchanged and (prior['relative'] == item.relative or prior['kind'] == item.kind == 'review'):
+                rows.append((seq, item, prior['relative'], 'skipped', size, mtime, prior['final_size'], 'already organized', ''))
             else:
                 pending_bytes += size
-                rows.append((seq, item, item.relative, 'planned', size, mtime, 0, item.reason))
+                replaced = prior['relative'] if unchanged else ''     # same file, new classification: replaces its copy
+                rows.append((seq, item, item.relative, 'planned', size, mtime, 0, item.reason, replaced))
         probe = _nearest_existing(dest_root)
         if pending_bytes and self.free_space(probe) < pending_bytes + SPACE_MARGIN:
             raise DestinationError('not_enough_space', f'{pending_bytes} bytes needed')
@@ -146,10 +148,10 @@ class Organizer:
             db.execute("INSERT INTO organize_runs(id,source_root,dest_root,state,created_at,updated_at) VALUES(?,?,?,?,?,?)",
                        (run_id, str(source_root), str(dest_root), 'planned', now, now))
             db.executemany("""INSERT INTO organize_items(run_id,seq,source_path,relative,kind,state,size,mtime_ns,final_size,
-                              tags,cover,reason) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+                              tags,cover,reason,supersedes) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                            [(run_id, seq, item.source, relative, item.kind, state, size, mtime, final_size,
-                             json.dumps(item.tags, ensure_ascii=False), item.cover, reason)
-                            for seq, item, relative, state, size, mtime, final_size, reason in rows])
+                             json.dumps(item.tags, ensure_ascii=False), item.cover, reason, replaced)
+                            for seq, item, relative, state, size, mtime, final_size, reason, replaced in rows])
         return run_id
 
     # ── reading ─────────────────────────────────────────────────────────────────
@@ -312,4 +314,17 @@ class Organizer:
         os.rename(temp, final)
         self._hook('after_publish', source=str(source), final=str(final))
         self._set_item(run_id, seq, state='done')
+        if item['supersedes']:
+            self._supersede(run_id, dest, item['supersedes'])
+
+    def _supersede(self, run_id: str, dest: Path, relative: str) -> None:
+        """Remove the earlier copy this one replaces, but only if it is still exactly what MeloShelf wrote."""
+        with self.database.read() as db:
+            row = db.execute("""SELECT i.run_id, i.seq, i.final_sha FROM organize_items i JOIN organize_runs r ON r.id=i.run_id
+                                 WHERE r.dest_root=? AND i.relative=? AND i.state='done' AND i.run_id<>?
+                                 ORDER BY r.created_at DESC, i.seq DESC LIMIT 1""", (str(dest), relative, run_id)).fetchone()
+        stale = self._final_for(dest, relative)
+        if row and stale.is_file() and file_sha256(stale) == row['final_sha']:
+            stale.unlink()
+            self._set_item(row['run_id'], row['seq'], state='superseded')
 
