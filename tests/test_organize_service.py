@@ -269,3 +269,23 @@ def test_covers_are_looked_up_once_per_album_in_their_own_phase(tmp_path, librar
     assert status['phases_seen'] == ['scanning', 'recognizing', 'planning', 'artwork', 'copying']
     copy = tmp_path / 'Organized' / 'Lecrae' / 'Anomaly' / '01 - Give In.mp3'
     assert ID3(copy).getall('APIC'), 'the confirmed cover reaches the copy'
+
+
+def test_a_cover_confirmed_after_the_run_is_added_to_the_copies_without_recopying(tmp_path, library):
+    from mutagen.id3 import ID3
+    db = Database(tmp_path / 'lib.sqlite3')
+    db.initialize()
+    recognition = ScriptedRecognition(MatchStore(db), SCRIPT)
+    jobs = JobService(db, recognition_factory=lambda offline, should_cancel: recognition)
+    service = OrganizeService(db, jobs, tagger=write_tags, free_space=lambda path: 10**12)
+    dest = tmp_path / 'Organized'
+    service.run(str(library), str(dest))
+    copy = dest / 'Lecrae' / 'Anomaly' / '01 - Give In.mp3'
+    assert not ID3(copy).getall('APIC')
+    before = hashes(library)
+    service.covers = CountingCovers(tmp_path)
+    assert service.apply_covers() == 7, 'every organized copy had no cover'
+    assert ID3(copy).getall('APIC'), 'the confirmed cover is now on the copy'
+    assert hashes(library) == before, 'the source is untouched'
+    again = service.run(str(library), str(dest))
+    assert again['copied'] == 0 and again['skipped'] == 9, 'covers added later do not trigger a second copy'

@@ -103,7 +103,7 @@ def post(server, path: str, payload: dict) -> tuple[int, dict]:
         album, artist = str(payload.get('album') or ''), str(payload.get('artist') or '')
         if not album or not artist or not server.album_art.accept(album, artist):
             return 404, ec.body('no_album_cover')
-        return 200, {'accepted': True}
+        return 200, {'accepted': True, 'covers_added': server.organizer.apply_covers()}
     if path == '/api/organize/pick':
         try:
             return 200, {'path': server.folder_picker(payload.get('kind') if payload.get('kind') in ('source', 'dest') else 'source')}

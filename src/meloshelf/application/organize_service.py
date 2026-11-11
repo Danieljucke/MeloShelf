@@ -54,6 +54,7 @@ class OrganizeService:
         self.free_space = free_space
         self.clock = clock
         self.hooks = hooks                      # test seam: simulated crashes at chosen steps
+        self._cover_cache: dict = {}            # (artist, album) -> cover file found during this run
         self.covers = covers                    # optional: cover_for(decision, entries) -> path or ''
         self.store = MatchStore(database)
         self.repo = LibraryRepository(database)
@@ -286,6 +287,7 @@ class OrganizeService:
                 self._status['started_at'] = self.clock()
         check_destination(source, dest)
 
+        self._cover_cache = {}
         self._phase('scanning')
         started = self.jobs.start_scan(source)
         if not started.get('job_id'):
@@ -337,6 +339,9 @@ class OrganizeService:
         phase = {'paused': 'paused', 'cancelled': 'cancelled', 'failed': 'failed'}.get(result, result)
         if result == 'failed':
             self._status['error_code'] = organizer.run(run_id)['message'] or 'organize_failed'
+        if result in ('completed', 'completed_with_errors'):
+            self._embed_covers(source, dest)       # copies made by earlier runs get covers confirmed since
+        self._cover_cache = {}                     # what a run found is only valid for that run
         self._phase(phase)
         return summary
 
@@ -362,11 +367,50 @@ class OrganizeService:
             except Exception:               # a cover that cannot be looked up is a missing cover, never a failed run
                 log.warning('cover lookup failed', exc_info=True)
                 cover = ''
+            decision = first_item['decision']
+            self._cover_cache[(decision.artist.lower(), decision.album.lower())] = cover
             for w, _ in members:
                 found[w.source] = cover
             with self._lock:
                 self._status['artwork'] = {'done': n, 'total': len(albums)}
         return found
+
+    def apply_covers(self) -> int:
+        """Embed each album's CONFIRMED cover in organized copies that lack one. Only copies are changed, never sources.
+        Returns how many copies received a cover."""
+        status = self.status()
+        if status['phase'] in ('scanning', 'recognizing', 'planning', 'artwork', 'copying'):
+            return 0                                # a run is in progress and will add covers itself
+        return self._embed_covers(status.get('source') or '', status.get('dest') or '')
+
+    def _embed_covers(self, source: str, dest: str) -> int:
+        if self.covers is None or not source or not dest:
+            return 0
+        organizer = self._organizer()
+        known = organizer.known_outputs(dest)
+        albums: dict = {}
+        for entry in self.decisions(source):
+            decision = entry['decision']
+            path = entry['row']['path']
+            if decision.status == 'organize' and decision.album and path in known and known[path]['kind'] == 'organize':
+                albums.setdefault((decision.artist, decision.album), []).append((path, decision))
+        count = 0
+        for members in albums.values():
+            copies = [str(Path(dest, *known[path]['relative'].split('/'))) for path, _ in members]
+            decision = members[0][1]
+            key = (decision.artist.lower(), decision.album.lower())
+            if key in self._cover_cache:
+                cover = self._cover_cache[key]
+            else:
+                try:
+                    cover = self.covers.cover_for(decision, {'paths': copies}) or ''
+                except Exception:
+                    log.warning('cover lookup failed', exc_info=True)
+                    continue
+            for path, _ in members:
+                if cover and organizer.embed_cover(dest, path, cover):
+                    count += 1
+        return count
 
     def _stopped(self) -> dict:
         self._phase('paused' if self._control == 'pause' else 'cancelled')

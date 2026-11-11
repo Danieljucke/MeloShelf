@@ -106,6 +106,39 @@ class Organizer:
 
     # ── creating a run ───────────────────────────────────────────────────────────
 
+    def embed_cover(self, dest_root: str, source_path: str, cover_path: str) -> bool:
+        """Add a cover to the already-organized COPY of ``source_path`` when it has none. The change is made on a temporary
+        copy and swapped in atomically, then the journal is updated so the copy still counts as organized. The source is
+        never opened for writing. False when nothing was changed."""
+        from meloshelf.infrastructure.tags import has_picture_frame
+        if self.tagger is None or not cover_path or not os.path.isfile(cover_path):
+            return False
+        with self.database.read() as db:
+            row = db.execute("""SELECT i.run_id, i.seq, i.relative FROM organize_items i JOIN organize_runs r ON r.id=i.run_id
+                                WHERE r.dest_root=? AND i.source_path=? AND i.state IN ('done','skipped')
+                                ORDER BY r.created_at DESC, i.seq DESC LIMIT 1""", (str(dest_root), source_path)).fetchone()
+        if row is None:
+            return False
+        dest = Path(dest_root)
+        final, temp = self._final_for(dest, row['relative']), self._temp_for(dest, row['relative'])
+        if not final.is_file() or has_picture_frame(final):
+            return False
+        self._discard_temp(temp)
+        try:
+            shutil.copyfile(final, temp)
+            if not self.tagger(str(temp), {}, cover_path) or not has_picture_frame(temp):
+                return False
+            with open(temp, 'r+b') as handle:                      # fsync needs a writable handle on Windows
+                os.fsync(handle.fileno())
+            digest, size = file_sha256(temp), temp.stat().st_size
+            os.replace(temp, final)
+            self._set_item(row['run_id'], row['seq'], final_sha=digest, final_size=size)
+            return True
+        except OSError:
+            return False
+        finally:
+            self._discard_temp(temp)
+
     def known_outputs(self, dest_root: str) -> dict:
         """{source path: {relative, size, mtime_ns, final_size, final_sha, kind}} for files already organized into
         this destination whose copy is still in place (the latest copy of each source)."""

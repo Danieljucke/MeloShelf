@@ -255,6 +255,43 @@ def test_a_brand_new_run_after_a_crash_adopts_what_the_dead_run_left_instead_of_
     assert snapshot(world['source']) == before
 
 
+def test_a_cover_can_be_added_to_an_existing_copy_without_breaking_idempotence_or_touching_the_source(world):
+    from mutagen.id3 import ID3
+    from meloshelf.infrastructure.tag_writer import write_tags
+    make(world, 'a.mp3', 1)
+    before = snapshot(world['source'])
+    organizer, run_id = run(world, items(world, 'a.mp3'))
+    assert organizer.execute(run_id) == 'completed'
+    cover = world['tmp'] / 'cover.jpg'
+    cover.write_bytes(bytes.fromhex('ffd8ffe000104a46494600') + b'' * 40 + bytes.fromhex('ffd9'))
+    final = world['dest'] / 'Artist' / 'Album' / '01 - a.mp3'
+    assert not ID3(final).getall('APIC')
+    fresh = Organizer(world['db'], tagger=write_tags, free_space=lambda path: 10**12)
+    assert fresh.embed_cover(str(world['dest']), str(world['source'] / 'a.mp3'), str(cover)) is True
+    assert ID3(final).getall('APIC'), 'the copy now carries the cover'
+    assert fresh.embed_cover(str(world['dest']), str(world['source'] / 'a.mp3'), str(cover)) is False, 'already has one'
+    again = fresh.create_run(str(world['source']), str(world['dest']), items(world, 'a.mp3'))
+    assert fresh.execute(again) == 'completed' and fresh.counters(again)['skipped'] == 1, 'not copied a second time'
+    assert [p.name for p in (world['dest'] / 'Artist' / 'Album').iterdir()] == ['01 - a.mp3']
+    assert not stray_temp_files(world['dest'])
+    assert snapshot(world['source']) == before
+
+
+def test_a_failed_cover_write_leaves_the_existing_copy_exactly_as_it_was(world):
+    make(world, 'a.mp3', 1)
+    organizer, run_id = run(world, items(world, 'a.mp3'))
+    organizer.execute(run_id)
+    final = world['dest'] / 'Artist' / 'Album' / '01 - a.mp3'
+    digest = sha(final)
+
+    def failing(path, tags, cover):
+        return False
+
+    fresh = Organizer(world['db'], tagger=failing, free_space=lambda path: 10**12)
+    assert fresh.embed_cover(str(world['dest']), str(world['source'] / 'a.mp3'), str(world['tmp'] / 'none.jpg')) is False
+    assert sha(final) == digest and not stray_temp_files(world['dest'])
+
+
 # ── pause and cancel ────────────────────────────────────────────────────────────
 
 def test_pause_stops_between_files_and_resume_finishes_the_rest(world):
