@@ -141,7 +141,11 @@ class JobStore:
         with self.database.read() as db:
             rows = db.execute('''SELECT code, COUNT(*) AS n FROM job_items WHERE job_id=? AND state='error'
                                  GROUP BY code ORDER BY n DESC, code''', (job['id'],)).fetchall()
-        if not rows and job.get('summary'):
+            # The stored summary stands in only when the job's items were pruned. When items exist and none is in
+            # error (for example after a successful retry), there is nothing to report.
+            has_items = bool(rows) or db.execute('SELECT 1 FROM job_items WHERE job_id=? LIMIT 1',
+                                                 (job['id'],)).fetchone() is not None
+        if not has_items and job.get('summary'):
             return [tuple(pair) for pair in job['summary'].get('errors', [])]
         return [(row['code'], row['n']) for row in rows]
 

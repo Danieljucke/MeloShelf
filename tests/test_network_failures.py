@@ -236,3 +236,5 @@ def test_a_paused_identification_resumes_and_completes_when_the_network_returns(
     done = job_of(service, 'identify')
     assert done['counters']['done'] == 12 and done['counters']['error'] == 0
     assert len(recognition.calls) == 5 + 12, 'each file was attempted once after the network returned'
+    assert done['errors'] == [], 'the recovered failures are no longer reported'
+    assert done['can']['retry'] is False, 'nothing is left to retry'
