@@ -289,7 +289,7 @@
   "m.last-undone": "आख़िरी सुझाव वाला फ़ैसला पूर्ववत किया गया।",
   "m.licence-not-stated": "लाइसेंस नहीं बताया गया",
   "m.listen-section": "एक हिस्सा सुनें",
-  "m.lookup-result": "{looked_up} की जाँच: {linked} जुड़े, {ambiguous} अस्पष्ट, {no_match} बिना मेल",
+  "m.lookup-result": "{looked_up} की जाँच: {linked} जुड़े, {suggested} सुझाए गए, {ambiguous} अस्पष्ट, {no_match} बिना मेल",
   "m.marked-as": "{n} को {label} के रूप में चिह्नित किया गया; {skipped} छोड़े गए।",
   "m.marked-later": "बाद में समीक्षा के लिए चिह्नित",
   "m.mb-ambiguous": "इसी नाम के कई MusicBrainz कलाकार हैं; जोड़ने से पहले चुनें",

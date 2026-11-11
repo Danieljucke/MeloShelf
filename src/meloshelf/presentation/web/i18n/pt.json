@@ -289,7 +289,7 @@
   "m.last-undone": "Última decisão sobre uma sugestão anulada.",
   "m.licence-not-stated": "licença não indicada",
   "m.listen-section": "Ouvir um trecho",
-  "m.lookup-result": "{looked_up} verificados: {linked} associados, {ambiguous} ambíguos, {no_match} sem correspondência",
+  "m.lookup-result": "{looked_up} verificados: {linked} associados, {suggested} sugeridos, {ambiguous} ambíguos, {no_match} sem correspondência",
   "m.marked-as": "Marcados {n} como {label}; {skipped} ignorados.",
   "m.marked-later": "marcado para rever mais tarde",
   "m.mb-ambiguous": "Vários artistas do MusicBrainz partilham este nome; escolha antes de associar",

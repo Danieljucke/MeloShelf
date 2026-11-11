@@ -289,7 +289,7 @@
   "m.last-undone": "直前の提案に対する判断を取り消しました。",
   "m.licence-not-stated": "ライセンス不明",
   "m.listen-section": "区間を聴く",
-  "m.lookup-result": "{looked_up} 件を確認：リンク {linked}、曖昧 {ambiguous}、一致なし {no_match}",
+  "m.lookup-result": "{looked_up} 件を確認：リンク {linked}、提案 {suggested}、曖昧 {ambiguous}、一致なし {no_match}",
   "m.marked-as": "{label} として {n} 件に印を付けました。{skipped} 件はスキップされました。",
   "m.marked-later": "後で確認するために印を付けました",
   "m.mb-ambiguous": "同名の MusicBrainz アーティストが複数あります。リンク前に選んでください",

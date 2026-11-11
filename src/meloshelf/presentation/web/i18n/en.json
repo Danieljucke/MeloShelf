@@ -289,7 +289,7 @@
   "m.last-undone": "Last suggestion decision undone.",
   "m.licence-not-stated": "licence not stated",
   "m.listen-section": "Listen to a section",
-  "m.lookup-result": "{looked_up} checked: {linked} linked, {ambiguous} ambiguous, {no_match} without a match",
+  "m.lookup-result": "{looked_up} checked: {linked} linked, {suggested} suggested, {ambiguous} ambiguous, {no_match} without a match",
   "m.marked-as": "Marked {n} as {label}; {skipped} skipped.",
   "m.marked-later": "marked for later review",
   "m.mb-ambiguous": "Several MusicBrainz artists share this name; choose before linking",

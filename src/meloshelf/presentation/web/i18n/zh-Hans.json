@@ -289,7 +289,7 @@
   "m.last-undone": "已撤销上一次建议决定。",
   "m.licence-not-stated": "未注明许可",
   "m.listen-section": "试听片段",
-  "m.lookup-result": "已检查 {looked_up} 个：已关联 {linked}、有歧义 {ambiguous}、无匹配 {no_match}",
+  "m.lookup-result": "已检查 {looked_up} 个：已关联 {linked}、建议 {suggested}、有歧义 {ambiguous}、无匹配 {no_match}",
   "m.marked-as": "已将 {n} 个标记为 {label}；跳过 {skipped} 个。",
   "m.marked-later": "已标记为稍后复核",
   "m.mb-ambiguous": "多位 MusicBrainz 艺术家同名，请先选择再关联",

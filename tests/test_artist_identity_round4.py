@@ -205,6 +205,16 @@ def test_an_alias_credit_is_a_suggestion_and_stays_out_of_the_identity_until_a_p
     assert suggested['link_status'] == 'suggested' and suggested['mb_artist_id'] is None
 
 
+def test_every_looked_up_name_is_counted_in_exactly_one_outcome_including_suggestions(db):
+    seed(db, [('/a.mp3', 'Tauren Wells', 'A'), ('/b.mp3', 'Tauren W.', 'B'), ('/c.mp3', 'Queen', 'C')])
+    client = FakeArtistClient({'tauren wells': [artist_hit('mb-t', 'Tauren Wells', aliases=['Tauren W.'])],
+                               'tauren w': [artist_hit('mb-t', 'Tauren Wells', aliases=['Tauren W.'])]})
+    summary = ArtistLookup(db, client).run()
+    outcomes = summary['linked'] + summary['suggested'] + summary['ambiguous'] + summary['no_match']
+    assert summary['looked_up'] == outcomes == 3
+    assert summary['suggested'] == 1, 'the alias credit is a suggestion, and it is reported as one'
+
+
 def test_a_name_and_an_alias_of_different_ids_never_merge_by_name(db):
     seed(db, [('/a.mp3', 'Prince', 'A'), ('/b.mp3', 'The Prince', 'B')])
     ArtistLookup(db, FakeArtistClient({
