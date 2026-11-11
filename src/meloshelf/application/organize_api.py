@@ -158,13 +158,21 @@ def album_art(server, root: Path, artist: str, album: str, tracks: list) -> dict
 
 
 def art_image(server, album: str, artist: str):
-    """(content type, bytes) of the cover MeloShelf currently has for this album, or None."""
+    """(content type, bytes) of the cover MeloShelf currently has for this album, or None.
+
+    The files consulted are the ones MeloShelf itself recorded under this artist and album in the destination; no part
+    of the request becomes a filesystem path."""
     if not album or not artist:
         return None
     dest = server.organizer.status().get('dest') or ''
-    paths = []
-    if dest:
-        folder = Path(dest) / artist / album
-        paths = [str(p) for p in sorted(folder.glob('*')) if p.is_file()] if folder.is_dir() else []
+    if not dest:
+        return None
+    root = Path(dest)
+    prefix = f'{artist}/{album}/'
+    known = server.organizer._organizer().known_outputs(dest)
+    paths = [str(root / entry['relative']) for entry in known.values()
+             if entry['kind'] == 'organize' and entry['relative'].startswith(prefix) and entry['relative'].count('/') == 2]
     found = server.album_art.lookup(album, artist, paths, network=False)
-    return (found['content_type'], found['data']) if found['state'] != 'missing' else None
+    if found['state'] == 'missing' or found.get('content_type') not in ('image/jpeg', 'image/png'):
+        return None
+    return found['content_type'], found['data']

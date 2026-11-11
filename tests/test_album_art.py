@@ -157,3 +157,10 @@ def test_a_listing_never_asks_the_catalogue_but_reuses_what_an_earlier_lookup_fo
     assert svc.lookup('Anomaly', 'Lecrae', [], network=False)['state'] == 'missing' and searcher.calls == 0
     svc.lookup('Anomaly', 'Lecrae', [])
     assert svc.lookup('Anomaly', 'Lecrae', [], network=False)['state'] == 'plausible' and searcher.calls == 1
+
+
+def test_embedded_art_is_only_trusted_when_the_bytes_really_are_an_image(tmp_path):
+    page = b'<script>alert(1)</script>'
+    assert read_cover(with_art(tmp_path, 'evil.mp3', data=page, mime='text/html')) is None, 'HTML is never an image'
+    declared_png = with_art(tmp_path, 'lies.mp3', data=JPEG, mime='image/png')
+    assert read_cover(declared_png) == ('image/jpeg', JPEG), 'the real type wins over the declared one'

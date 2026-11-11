@@ -182,3 +182,16 @@ def test_a_suggested_cover_can_be_previewed_then_accepted(app):
 def test_accepting_a_cover_needs_the_session_token(app):
     status, body = call(app, 'POST', '/api/organize/art/accept', {'album': 'Anomaly', 'artist': 'Lecrae'}, token=False)
     assert status == 403
+
+
+def test_a_cover_request_cannot_read_outside_the_organized_folder(app, tmp_path):
+    from mutagen.id3 import APIC, ID3
+    from audio_fixtures import write_mp3
+    begin(app)
+    secret = write_mp3(tmp_path / 'Secret' / 'x.mp3', seed=9, tags={'title': 'T'})
+    tags = ID3(secret)
+    tags.add(APIC(encoding=3, mime='image/jpeg', type=3, desc='c', data=JPEG))
+    tags.save(secret)
+    for album, artist in (('Secret', '..'), ('..', '..'), ('.', '.'), ('../Secret', 'x'), ('Secret', '../')):
+        status, _, _ = request(app['base'], 'GET', '/api/organize/art/image?album=' + album.replace('/', '%2F') + '&artist=' + artist.replace('/', '%2F'))
+        assert status == 404, (album, artist)

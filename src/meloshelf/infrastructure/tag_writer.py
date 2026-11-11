@@ -82,31 +82,7 @@ def write_tags(path: str, tags: dict, cover_path: str = '') -> bool:
 
 
 def read_cover(path: str):
-    """(content_type, bytes) of the picture a file carries, or None. Reading only; never writes."""
-    try:
-        import mutagen
-        from mutagen.flac import FLAC
-        from mutagen.id3 import ID3
-        from mutagen.mp4 import MP4, MP4Cover
-        suffix = str(path).lower().rsplit('.', 1)[-1]
-        if suffix == 'mp3':
-            frames = ID3(path).getall('APIC')
-            if frames:
-                return (frames[0].mime or 'image/jpeg'), bytes(frames[0].data)
-        elif suffix == 'flac':
-            pictures = FLAC(path).pictures
-            if pictures:
-                return pictures[0].mime or 'image/jpeg', bytes(pictures[0].data)
-        elif suffix in ('m4a', 'mp4', 'aac'):
-            covers = (MP4(path).tags or {}).get('covr') or []
-            if covers:
-                kind = 'image/png' if covers[0].imageformat == MP4Cover.FORMAT_PNG else 'image/jpeg'
-                return kind, bytes(covers[0])
-        else:
-            audio = mutagen.File(path)
-            pictures = getattr(audio, 'pictures', None) or []
-            if pictures:
-                return pictures[0].mime or 'image/jpeg', bytes(pictures[0].data)
-    except Exception:  # an unreadable tag block means no picture, never an error
-        return None
-    return None
+    """(content_type, bytes) of the picture a file carries, or None. Reading only; never writes.
+    Only real JPEG or PNG bytes within the size limit are returned, with their real type."""
+    from meloshelf.infrastructure.embedded_art import read_embedded_art
+    return read_embedded_art(path)
