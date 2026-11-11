@@ -14,7 +14,7 @@ import threading
 import time
 from pathlib import Path
 
-from meloshelf.domain.artists import canonical_key, parse_credit
+from meloshelf.domain.artists import canonical_key
 from meloshelf.domain.classify import Recognized, decide, fields_to_write, needs_recognition
 from meloshelf.domain.filename_order import OrderHints, recurring_sides
 from meloshelf.domain.models import is_unknown_name
@@ -167,21 +167,31 @@ class OrganizeService:
             rows = db.execute("SELECT artist FROM tracks WHERE artist<>'' GROUP BY artist HAVING COUNT(*)>=2").fetchall()
         return {canonical_key(r['artist']): 'known_artist' for r in rows if not is_unknown_name(r['artist'])}
 
-    @staticmethod
-    def _unify_artist_spellings(items: list[dict]) -> None:
-        """One folder per artist: spellings that differ only by case or accents share the most common one."""
+    def _unify_artist_spellings(self, items: list[dict]) -> None:
+        """One folder per canonical PRIMARY artist. "Kygo, Selena Gomez" files under Kygo; the full credit stays in the tags.
+        A merge or an MusicBrainz name the person's library already uses names the folder; spellings that differ only by
+        case or accents share the most common one."""
+        from meloshelf.infrastructure.artist_corrections import ArtistCorrections
+        from meloshelf.infrastructure.artist_identity_store import ArtistLinks
         organized = [i for i in items if i['decision'].status == 'organize']
-        primaries = [parse_credit(i['decision'].artist).primary[0] for i in organized if parse_credit(i['decision'].artist).primary]
-        spellings = canonical_spellings(primaries)
+        if not organized:
+            return
+        analyse = self.repo.credit_analyser()
+        state = ArtistCorrections(self.database).state()
+        links = ArtistLinks(self.database).all()
+
+        def canonical(name: str) -> str:
+            named = (state.resolve(name) if state else None) or name
+            link = links.get(canonical_key(named))
+            if link and link.get('status') in ('linked', 'accepted') and link.get('mb_name'):
+                return link['mb_name']
+            return named
+
+        primaries = {id(i): canonical(analyse(i['decision'].artist).primary or i['decision'].artist) for i in organized}
+        spellings = canonical_spellings(list(primaries.values()))
         for item in organized:
-            decision = item['decision']
-            credit = parse_credit(decision.artist)
-            if not credit.primary:
-                continue
-            primary = credit.primary[0]
-            spelled = spellings.get(canonical_key(primary), primary)
-            if spelled != primary:
-                item['decision'] = dataclasses.replace(decision, artist=decision.artist.replace(primary, spelled, 1))
+            primary = primaries[id(item)]
+            item['decision'] = dataclasses.replace(item['decision'], folder_artist=spellings.get(canonical_key(primary), primary))
 
     def _needing_recognition(self, items: list[dict]) -> list[str]:
         wanted = []

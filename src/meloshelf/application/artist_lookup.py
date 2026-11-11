@@ -6,7 +6,8 @@ nothing for the names that failed; the Artists view keeps working on the heurist
 import time
 
 from meloshelf.domain.artist_identity import ArtistCandidate, decide_link
-from meloshelf.domain.artists import canonical_key, is_standalone, parse_credit
+from meloshelf.domain.artists import canonical_key
+from meloshelf.domain.primary_artist import analyse_credit, known_artists
 from meloshelf.infrastructure.artist_identity_store import ArtistLinks
 from meloshelf.infrastructure.music_api import APIError
 
@@ -18,11 +19,11 @@ def distinct_names(database) -> list[str]:
     """Primary and featured names, one display form per normalised key, in library order."""
     with database.read() as db:
         credits = [r[0] for r in db.execute("SELECT DISTINCT artist FROM tracks WHERE artist<>'' ORDER BY artist").fetchall()]
-    known = {canonical_key(c) for c in credits if is_standalone(c)}
+    known = known_artists(credits)
     seen, names = set(), []
     for credit in credits:
-        parsed = parse_credit(credit, known)
-        for name in parsed.primary + parsed.featured:
+        parsed = analyse_credit(credit, known=known)
+        for name in (parsed.primary, *parsed.collaborators):
             key = canonical_key(name)
             if key and key not in seen:
                 seen.add(key)

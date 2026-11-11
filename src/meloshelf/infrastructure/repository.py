@@ -125,18 +125,32 @@ class LibraryRepository:
         from meloshelf.infrastructure.artist_corrections import ArtistCorrections
         return ArtistCorrections(self.database).state()
 
+    def credit_analyser(self, credits=None):
+        """A function credit text -> CreditAnalysis using what the library knows: artists that stand alone, names credited
+        first in several credits, and names MusicBrainz reports as one artist. Computed once per call."""
+        from meloshelf.domain.artists import canonical_key
+        from meloshelf.domain.primary_artist import analyse_credit, known_artists
+        from meloshelf.infrastructure.artist_identity_store import ArtistLinks
+        if credits is None:
+            with self.database.read() as connection:
+                credits=[r[0] for r in connection.execute("SELECT DISTINCT artist FROM tracks WHERE artist<>''").fetchall()]
+        known=known_artists(credits)
+        groups={key for key,link in ArtistLinks(self.database).all().items()
+                if link and link.get('status')=='linked' and canonical_key(link.get('mb_name') or '')==key}
+        cache={}
+        def analyse(text):
+            if text not in cache:
+                cache[text]=analyse_credit(text,known=known,groups=groups)
+            return cache[text]
+        return analyse
+
     def _credit_strings_for(self, connection, name:str) -> list:
-        """Every stored credit string in which this name is a primary or featured artist."""
-        from meloshelf.domain.artists import canonical_key, is_standalone, parse_credit
+        """Every stored credit string in which this name is the primary or a collaborating artist."""
+        from meloshelf.domain.artists import canonical_key
         credits=[r[0] for r in connection.execute("SELECT DISTINCT artist FROM tracks WHERE artist<>''").fetchall()]
-        known={canonical_key(c) for c in credits if is_standalone(c)}
+        analyse=self.credit_analyser(credits)
         wanted=canonical_key(name)
-        out=[]
-        for credit_text in credits:
-            parsed=parse_credit(credit_text,known)
-            if wanted in {canonical_key(x) for x in parsed.primary+parsed.featured}:
-                out.append(credit_text)
-        return out
+        return [c for c in credits if wanted in {canonical_key(x) for x in (analyse(c).primary,*analyse(c).collaborators)}]
 
     @staticmethod
     def _search_clause(query:str):
@@ -182,16 +196,9 @@ class LibraryRepository:
 
     def artist_albums(self, name:str) -> dict:
         """Album names this name appears on (primary or featured), keyed by normalised album name."""
-        from meloshelf.domain.artists import canonical_key, is_standalone, parse_credit
+        from meloshelf.domain.artists import canonical_key
         with self.database.read() as connection:
-            credits=[r[0] for r in connection.execute("SELECT DISTINCT artist FROM tracks WHERE artist<>''").fetchall()]
-            known={canonical_key(c) for c in credits if is_standalone(c)}
-            wanted=canonical_key(name)
-            matching=[]
-            for credit_text in credits:
-                parsed=parse_credit(credit_text,known)
-                if wanted in {canonical_key(x) for x in parsed.primary+parsed.featured}:
-                    matching.append(credit_text)
+            matching=self._credit_strings_for(connection,name)
             if not matching:
                 return {}
             marks=','.join('?'*len(matching))
@@ -200,16 +207,8 @@ class LibraryRepository:
 
     def artist_recordings(self, name:str, *, limit:int=200) -> tuple[list[dict], int]:
         """Recordings where this name is a primary or featured artist, and the total count."""
-        from meloshelf.domain.artists import canonical_key, is_standalone, parse_credit
         with self.database.read() as connection:
-            credits=[r[0] for r in connection.execute("SELECT DISTINCT artist FROM tracks WHERE artist<>''").fetchall()]
-            known={canonical_key(c) for c in credits if is_standalone(c)}
-            wanted=canonical_key(name)
-            matching=[]
-            for credit_text in credits:
-                parsed=parse_credit(credit_text,known)
-                if wanted in {canonical_key(x) for x in parsed.primary+parsed.featured}:
-                    matching.append(credit_text)
+            matching=self._credit_strings_for(connection,name)
             if not matching:
                 return [],0
             marks=','.join('?'*len(matching))
@@ -226,12 +225,12 @@ class LibraryRepository:
         so the cost follows the number of distinct credits rather than the number of tracks.
         """
         from collections import Counter, defaultdict
-        from meloshelf.domain.artists import canonical_key, is_standalone, parse_credit
+        from meloshelf.domain.artists import canonical_key
         from meloshelf.infrastructure.artist_identity_store import ArtistLinks
         with self.database.read() as connection:
             rows=connection.execute("""SELECT artist, album, COUNT(*) AS n FROM tracks
                 WHERE artist<>'' GROUP BY artist, album""").fetchall()
-        known={canonical_key(artist) for artist,_,_ in rows if is_standalone(artist)}
+        analyse=self.credit_analyser(sorted({artist for artist,_,_ in rows}))
         state=self._artist_state()
         links=ArtistLinks(self.database).all()
         def fix(name):
@@ -287,15 +286,15 @@ class LibraryRepository:
         collaborators=defaultdict(Counter)
         link_of={}
         for artist,album,n,path in units:
-            credit=parse_credit(artist,known)
-            primary_name=fix(credit.primary[0])
+            credit=analyse(artist)
+            primary_name=fix(credit.primary)
             primary,plink=identity(primary_name,album,path)
             link_of.setdefault(primary,plink)
             tracks[primary]+=n
             albums[primary].add(canonical_key(album))
             displays[primary][primary_name]+=n
             credits[primary][credit.display]+=n
-            for name in credit.featured:
+            for name in credit.collaborators:
                 name=fix(name)
                 key,flink=identity(name,album,path)
                 link_of.setdefault(key,flink)

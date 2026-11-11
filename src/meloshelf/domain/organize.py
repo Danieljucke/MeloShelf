@@ -35,6 +35,7 @@ class Decision:
     reason: str = ''
     reason_code: str = ''
     origin: str = 'tags'             # where the identity came from: 'tags' | 'recognition'
+    folder_artist: str = ''          # the canonical PRIMARY artist that names the folder; the credit in ``artist`` is kept whole
     candidates: tuple = ()           # for review: what the evidence suggests, shown to the person, never applied
 
 
@@ -86,9 +87,11 @@ def canonical_spellings(names) -> dict[str, str]:
     return {key: sorted(counter.items(), key=rank)[0][0] for key, counter in counts.items()}
 
 
-def _artist_folder(artist: str, limit: int) -> str:
-    credit = parse_credit(artist)
-    return safe_component(credit.primary[0] if credit.primary else artist, limit=limit)
+def _artist_folder(decision: Decision, limit: int) -> str:
+    if decision.folder_artist.strip():
+        return safe_component(decision.folder_artist, limit=limit)
+    from meloshelf.domain.primary_artist import analyse_credit
+    return safe_component(analyse_credit(decision.artist).primary or decision.artist, limit=limit)
 
 
 def relative_destination(decision: Decision, extension: str, original_name: str, *, limit: int = 100) -> str:
@@ -104,7 +107,7 @@ def relative_destination(decision: Decision, extension: str, original_name: str,
     album = safe_component(decision.album, limit=limit) if decision.album.strip() else UNKNOWN_ALBUM
     title = safe_component(decision.title, limit=limit)
     number = f'{decision.track_no:02d} - ' if decision.track_no and decision.track_no > 0 else ''
-    return f'{_artist_folder(decision.artist, limit)}/{album}/{number}{title}{extension}'
+    return f'{_artist_folder(decision, limit)}/{album}/{number}{title}{extension}'
 
 
 def _with_suffix(relative: str, number: int) -> str:
