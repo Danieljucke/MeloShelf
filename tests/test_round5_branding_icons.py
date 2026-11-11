@@ -64,7 +64,7 @@ def test_the_favicon_is_the_soundwave_icon_as_a_local_data_uri():
 def test_every_navigation_link_has_a_decorative_icon_and_a_text_label():
     nav = re.search(r'<nav id="mainNav" aria-label="Main">(.*?)</nav>', PAGE, re.S).group(1)
     links = re.findall(r'<a href="#([a-z]+)"[^>]*>(.*?)</a>', nav, re.S)
-    assert len(links) == 10
+    assert len(links) == 12
     for name, inner in links:
         assert 'aria-hidden="true"' in inner and '<use href="#i-' in inner, name
         assert re.search(r'<span class="lbl"[^>]*>[^<]+</span>', inner), name

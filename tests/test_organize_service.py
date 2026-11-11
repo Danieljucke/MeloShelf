@@ -203,3 +203,18 @@ def test_the_workflow_runs_in_the_background_and_reports_its_phases(world):
         deadline.wait(0.1)
     assert status['phase'] == 'completed' and status['summary']['copied'] == 9
     assert status['phases_seen'][:3] == ['scanning', 'recognizing', 'planning'] and 'copying' in status['phases_seen']
+
+
+def test_a_missing_recogniser_is_reported_not_hidden(tmp_path, library):
+    db = Database(tmp_path / 'lib.sqlite3')
+    db.initialize()
+    recognition = ScriptedRecognition(MatchStore(db), SCRIPT)
+    jobs = JobService(db, recognition_factory=lambda offline, should_cancel: recognition,
+                      preflight=lambda offline: 'fpcalc_unavailable')
+    service = OrganizeService(db, jobs, tagger=write_tags, free_space=lambda path: 10**12)
+    summary = service.run(str(library), str(tmp_path / 'Organized'))
+    status = service.status()
+    assert status['recognition_blocker'] == 'fpcalc_unavailable', 'the person is told why files were not identified'
+    assert 'fpcalc_unavailable' not in status['warnings']
+    assert summary['total'] == 9 and summary['review'] == 3, 'unrecognised files wait in review, none guessed'
+    assert recognition.calls == []

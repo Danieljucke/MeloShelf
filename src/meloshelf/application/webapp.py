@@ -121,6 +121,13 @@ class MeloShelfServer(ThreadingHTTPServer):
         from meloshelf.infrastructure.tag_writer import write_tags
         self.organizer=OrganizeService(self.database,self.jobs,tagger=write_tags)
 
+    def refresh_fpcalc(self):
+        """A changed Chromaprint location applies to the running application; no restart is needed."""
+        if isinstance(self.fingerprinter,Fingerprinter):
+            location=self.config.fpcalc_location()
+            self.fpcalc_location=location
+            self.fingerprinter.executable=location.path or 'fpcalc'
+
     def _fallback_client_for(self,offline):
         """The text-search client: the injected one, else MusicBrainz with the saved contact. None when there is no
         contact (an offline run never needs one)."""
@@ -529,7 +536,9 @@ class ApiHandler(BaseHTTPRequestHandler):
                         if value in (None,''):self.server.config.clear_acoustid_key()
                         else:self.server.config.set_acoustid_key(str(value))
                     elif name=='musicbrainz_contact':self.server.config.set_musicbrainz_contact(str(value or ''))
-                    elif name=='fpcalc_path':self.server.config.set_fpcalc_path(str(value or ''))
+                    elif name=='fpcalc_path':
+                        self.server.config.set_fpcalc_path(str(value or ''))
+                        self.server.refresh_fpcalc()
                     else:return handler_json(self,400,errors.body('setting_unknown',name=name))
             except ConfigError as exc:return handler_json(self,400,errors.from_text(exc))
             return handler_json(self,200,{'configuration':self.server.config.summary()})

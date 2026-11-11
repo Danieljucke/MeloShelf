@@ -132,3 +132,11 @@ def test_open_folder_opens_only_the_configured_destination(app):
 def test_the_folder_picker_returns_the_chosen_folder(app, tmp_path):
     status, body = call(app, 'POST', '/api/organize/pick', {'kind': 'dest'})
     assert status == 200 and body['path'] == str(tmp_path / 'picked')
+
+
+def test_the_status_explains_a_recogniser_that_could_not_run(app):
+    app['server'].jobs.preflight = lambda offline: 'fpcalc_unavailable'
+    status = begin(app)
+    assert status['recognition_blocker'] == 'fpcalc_unavailable'
+    assert status['blocker']['code'] == 'fpcalc_unavailable' and status['blocker']['label'] and status['blocker']['hint']
+    assert status['summary']['review'] == 3, 'what could not be identified waits for review'

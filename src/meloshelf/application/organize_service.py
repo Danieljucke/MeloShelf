@@ -68,7 +68,7 @@ class OrganizeService:
     def _load(self) -> dict:
         saved = self.store.get_setting(SETTING, None)
         base = {'phase': 'idle', 'source': '', 'dest': '', 'run_id': '', 'scan_job': '', 'identify_job': '',
-                'phases_seen': [], 'summary': {}, 'warnings': [], 'error_code': '', 'started_at': None, 'updated_at': None}
+                'phases_seen': [], 'summary': {}, 'warnings': [], 'recognition_blocker': '', 'error_code': '', 'started_at': None, 'updated_at': None}
         return {**base, **saved} if isinstance(saved, dict) else base
 
     def _persist(self) -> None:
@@ -224,7 +224,7 @@ class OrganizeService:
                 return {'started': False, 'code': 'folder_not_found'}
             self._control = None
             self._status.update({'source': source, 'dest': dest, 'run_id': '', 'scan_job': '', 'identify_job': '',
-                                 'phases_seen': [], 'summary': {}, 'warnings': [], 'error_code': '',
+                                 'phases_seen': [], 'summary': {}, 'warnings': [], 'recognition_blocker': '', 'error_code': '',
                                  'started_at': self.clock()})
             self._thread = threading.Thread(target=self._guarded, args=(source, dest, offline), name='organize', daemon=True)
             self._thread.start()
@@ -300,9 +300,9 @@ class OrganizeService:
                     return self._stopped()
                 blocker = (self.jobs.store.get(identify['job_id']) or {}).get('error_code') or ''
                 if blocker:
-                    self._status['warnings'].append(blocker)       # e.g. fpcalc_unavailable: those files go to review
+                    self._status['recognition_blocker'] = blocker   # e.g. fpcalc_unavailable: those files wait in review
             elif not identify.get('nothing_to_do'):
-                self._status['warnings'].append('recognition_not_started')
+                self._status['recognition_blocker'] = 'recognition_not_started'
 
         self._phase('planning')
         items = self.decisions(source)

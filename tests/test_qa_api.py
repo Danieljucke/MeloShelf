@@ -163,3 +163,13 @@ def test_a_listener_who_disconnects_mid_stream_does_not_produce_a_server_traceba
     assert failures == [], 'a closed player is normal, not an error'
     status, _, body = request(base, 'GET', '/api/audio?path=' + audio.as_posix(), headers={'Range': 'bytes=0-9'})
     assert status == 206 and len(body) == 10, 'the server keeps serving afterwards'
+
+
+def test_changing_the_fpcalc_location_applies_without_restarting(server, tmp_path):
+    running, base, _audio = server
+    exe = tmp_path / 'tools' / 'fpcalc.exe'
+    exe.parent.mkdir()
+    exe.write_bytes(b'MZ')
+    status, _, _ = request(base, 'POST', '/api/config', {'fpcalc_path': str(exe)}, token=running.token)
+    assert status == 200
+    assert running.fingerprinter.executable == str(exe), 'the running fingerprinter uses the new location at once'

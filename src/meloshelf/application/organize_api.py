@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from meloshelf.application import error_codes as ec
+from meloshelf.domain.outcomes import describe
 
 _STATUS = {'organize_running': 409, 'folder_not_found': 400}
 
@@ -49,7 +50,11 @@ def _folders(payload: dict):
 def get(server, route: str, query: dict) -> tuple[int, dict]:
     service = server.organizer
     if route == '/api/organize/status':
-        return 200, service.status()
+        status = service.status()
+        if status.get('recognition_blocker'):
+            outcome = describe(status['recognition_blocker'])
+            status['blocker'] = {'code': status['recognition_blocker'], 'label': outcome.label, 'hint': outcome.hint}
+        return 200, status
     if route == '/api/organize/review':
         return 200, {'items': review_items(server)}
     if route == '/api/organize/library':

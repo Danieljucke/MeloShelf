@@ -29,7 +29,7 @@ OUTCOMES: dict[str, Outcome] = {
         'Cached-results-only mode is on and this track was never looked up. Run again with it off.', is_error=False),
     'fpcalc_unavailable': Outcome(
         'Chromaprint (fpcalc) is not installed',
-        'Install Chromaprint and make sure "fpcalc -version" works in a terminal, then restart MeloShelf.',
+        'Install Chromaprint, or set where fpcalc is in Settings. "fpcalc -version" must work in a terminal. No restart is needed.',
         blocks_job=True),
     'acoustid_key_missing': Outcome(
         'AcoustID API key missing',
