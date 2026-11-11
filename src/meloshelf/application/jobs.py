@@ -89,7 +89,7 @@ class JobService:
             self._launch(self.store.get(job_id))
             return {'started': True, 'job_id': job_id, 'resumed': False}
 
-    def start_identify(self, limit: int, offline: bool) -> dict:
+    def start_identify(self, limit: int, offline: bool, paths: list[str] | None = None) -> dict:
         with self._lock:
             running = self._running('identify')
             if running:
@@ -100,7 +100,10 @@ class JobService:
                 self.store.update(unfinished['id'], params={**unfinished['params'], 'offline': offline})
                 self._launch(self.store.get(unfinished['id']))
                 return {'started': True, 'job_id': unfinished['id'], 'resumed': True}
-            paths = self.repo.awaiting_identification(limit, skip_codes=PERMANENT_CODES)
+            if paths is None:
+                paths = self.repo.awaiting_identification(limit, skip_codes=PERMANENT_CODES)
+            else:  # an explicit list (the organizer's incomplete files): only those without a current result
+                paths = self.repo.without_current_result(paths)
             if not paths:
                 return {'started': False, 'job_id': '', 'resumed': False, 'nothing_to_do': True,
                         'reason': 'Nothing left to identify: every indexed file already has a result '

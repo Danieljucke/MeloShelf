@@ -512,6 +512,21 @@ def _create_organizer_journal(connection: sqlite3.Connection) -> None:
     connection.execute('CREATE INDEX IF NOT EXISTS organize_items_state ON organize_items(run_id, state)')
 
 
+def _create_manual_identities(connection: sqlite3.Connection) -> None:
+    # What a person typed in for a file the recognition could not identify. It belongs to the file version it was
+    # entered for (size and modification time), so it never attaches to different content at the same path.
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS manual_identities (
+            path TEXT PRIMARY KEY,
+            size INTEGER NOT NULL,
+            mtime_ns INTEGER NOT NULL,
+            title TEXT NOT NULL,
+            artist TEXT NOT NULL,
+            album TEXT NOT NULL DEFAULT '',
+            created_at REAL NOT NULL
+        )""")
+
+
 MIGRATIONS = (_create_tables, _create_job_tables, _add_decision_state, _create_artwork, _create_human_labels,
               _create_metadata_decisions, _create_correction_events, _create_fallback_results,
               _create_artist_corrections, _create_artist_links_and_names, _widen_artist_link_statuses,
@@ -519,7 +534,7 @@ MIGRATIONS = (_create_tables, _create_job_tables, _add_decision_state, _create_a
               _scope_artist_link_decisions_to_recordings, _create_file_instances, _create_artwork_tables,
               _create_human_label_history, _create_human_label_batches,
               _create_human_version_labels, _add_track_numbers, _add_embedded_art_flag,
-              _bind_decisions_to_instances, _create_organizer_journal)
+              _bind_decisions_to_instances, _create_organizer_journal, _create_manual_identities)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 

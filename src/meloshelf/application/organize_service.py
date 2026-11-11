@@ -1,0 +1,358 @@
+"""The organizing workflow: scan, recognise what needs it, plan, copy, report. One action for the person.
+
+Reuses the existing parts: the scanner and its durable jobs, the recognition pipeline and its stored results, and the
+copy engine with its journal. Each phase is honest about itself: a finished scan is not an organized library.
+Phases: scanning -> recognizing -> planning -> copying -> completed (or completed_with_errors / paused / cancelled /
+failed). Everything here is restartable: running the same workflow again resumes whichever part was interrupted.
+"""
+import dataclasses
+import json
+import logging
+import os
+import threading
+import time
+from pathlib import Path
+
+from meloshelf.domain.artists import canonical_key, parse_credit
+from meloshelf.domain.classify import Recognized, decide, fields_to_write, needs_recognition
+from meloshelf.domain.organize import PlanEntry, canonical_spellings, plan_destinations
+from meloshelf.infrastructure.match_store import MatchStore
+from meloshelf.infrastructure.organizer import DestinationError, Organizer, WorkItem, check_destination
+from meloshelf.infrastructure.repository import LibraryRepository
+
+log = logging.getLogger(__name__)
+SETTING = 'organize_workflow'
+TERMINAL = ('completed', 'completed_with_errors', 'failed', 'cancelled', 'paused', 'interrupted', 'idle')
+APPROVED = ('AUTO_APPROVED', 'USER_APPROVED')
+
+
+def recognized_from_row(row: dict) -> Recognized | None:
+    """What the stored recognition result for a track's current content says; None when there is none."""
+    status = row.get('recording_status') or ''
+    text = row.get('match_data')
+    if not text and not status:
+        return None
+    data = json.loads(text) if text else {}
+    candidates = data.get('candidates') or []
+    chosen = row.get('selected_recording_id') or ''
+    top = next((c for c in candidates if chosen and c.get('recording_id') == chosen), candidates[0] if candidates else None)
+    if status in APPROVED and top:
+        releases = tuple(d['title'] for d in (top.get('release_details') or []) if d.get('title')) \
+            or tuple(top.get('releases') or ())
+        verdict = (top.get('evidence') or {}).get('version_verdict', 'insufficient')
+        return Recognized(True, True, top.get('title', ''), top.get('artist', ''), releases, verdict)
+    code = 'rejected_by_user' if status == 'REJECTED' else ('weak_evidence' if top else 'not_recognised')
+    return Recognized(False, True, (top or {}).get('title', ''), (top or {}).get('artist', ''), reason_code=code)
+
+
+class OrganizeService:
+    def __init__(self, database, jobs, *, tagger=None, free_space=None, clock=time.time, covers=None):
+        self.database = database
+        self.jobs = jobs
+        self.tagger = tagger
+        self.free_space = free_space
+        self.clock = clock
+        self.covers = covers                    # optional: cover_for(decision, entries) -> path or ''
+        self.store = MatchStore(database)
+        self.repo = LibraryRepository(database)
+        self._lock = threading.RLock()
+        self._thread: threading.Thread | None = None
+        self._control: str | None = None
+        self._status = self._load()
+        if self._status['phase'] not in TERMINAL:                     # the process that was running it is gone
+            self._status['phase'] = 'interrupted'
+            self._persist()
+
+    # ── status ───────────────────────────────────────────────────────────────────
+
+    def _load(self) -> dict:
+        saved = self.store.get_setting(SETTING, None)
+        base = {'phase': 'idle', 'source': '', 'dest': '', 'run_id': '', 'scan_job': '', 'identify_job': '',
+                'phases_seen': [], 'summary': {}, 'warnings': [], 'error_code': '', 'started_at': None, 'updated_at': None}
+        return {**base, **saved} if isinstance(saved, dict) else base
+
+    def _persist(self) -> None:
+        self._status['updated_at'] = self.clock()
+        self.store.set_setting(SETTING, self._status)
+
+    def _phase(self, phase: str) -> None:
+        with self._lock:
+            self._status['phase'] = phase
+            if phase not in self._status['phases_seen'] and phase not in TERMINAL:
+                self._status['phases_seen'].append(phase)
+            self._persist()
+
+    def _organizer(self) -> Organizer:
+        return Organizer(self.database, tagger=self.tagger, free_space=self.free_space)
+
+    def status(self) -> dict:
+        with self._lock:
+            status = json.loads(json.dumps(self._status))
+        status['running'] = bool(self._thread and self._thread.is_alive())
+        status['progress'] = self._progress(status)
+        return status
+
+    def _progress(self, status: dict) -> dict:
+        phase = status['phase']
+        try:
+            if phase == 'copying' and status['run_id']:
+                counts = self._organizer().counters(status['run_id'])
+                return {'done': counts['done'] + counts['skipped'] + counts['failed'], 'total': counts['total']}
+            job_id = status['scan_job'] if phase == 'scanning' else status['identify_job'] if phase == 'recognizing' else ''
+            if job_id:
+                job = self.jobs.store.get(job_id)
+                counts = self.jobs.store.counters(job)
+                return {'done': counts['total'] - counts['pending'], 'total': counts['total']}
+        except Exception:  # progress is informative only; never let it break a status request
+            log.debug('progress unavailable', exc_info=True)
+        return {'done': 0, 'total': 0}
+
+    # ── reading the library into decisions ───────────────────────────────────────
+
+    def _manual(self, paths) -> dict:
+        with self.database.read() as db:
+            rows = db.execute('SELECT * FROM manual_identities').fetchall()
+        return {r['path']: dict(r) for r in rows}
+
+    def decisions(self, source: str) -> list[dict]:
+        rows = self.repo.tracks_under(source)
+        manual = self._manual([r['path'] for r in rows])
+        result = []
+        for row in rows:
+            tags = {'title': row['title'] or '', 'artist': row['artist'] or '', 'album': row['album'] or '',
+                    'tracknumber': str(row['track_no']) if row['track_no'] else ''}
+            name = os.path.basename(row['path'])
+            identity = manual.get(row['path'])
+            if identity and identity['size'] == row['size'] and identity['mtime_ns'] == row['mtime_ns']:
+                recognized = Recognized(True, True, identity['title'], identity['artist'],
+                                        (identity['album'],) if identity['album'] else (), 'verified_agreement')
+            else:
+                recognized = recognized_from_row(row)
+            result.append({'row': row, 'tags': tags, 'name': name, 'recognized': recognized,
+                           'decision': decide(tags, name, recognized)})
+        self._unify_artist_spellings(result)
+        return result
+
+    @staticmethod
+    def _unify_artist_spellings(items: list[dict]) -> None:
+        """One folder per artist: spellings that differ only by case or accents share the most common one."""
+        organized = [i for i in items if i['decision'].status == 'organize']
+        primaries = [parse_credit(i['decision'].artist).primary[0] for i in organized if parse_credit(i['decision'].artist).primary]
+        spellings = canonical_spellings(primaries)
+        for item in organized:
+            decision = item['decision']
+            credit = parse_credit(decision.artist)
+            if not credit.primary:
+                continue
+            primary = credit.primary[0]
+            spelled = spellings.get(canonical_key(primary), primary)
+            if spelled != primary:
+                item['decision'] = dataclasses.replace(decision, artist=decision.artist.replace(primary, spelled, 1))
+
+    def _needing_recognition(self, items: list[dict]) -> list[str]:
+        wanted = []
+        for item in items:
+            if item['row']['recording_status'] or item['recognized'] is not None:
+                continue
+            if needs_recognition(item['tags'], item['name'])[0]:
+                wanted.append(item['row']['path'])
+        return wanted
+
+    def _existing(self, dest: str) -> set[str]:
+        root = Path(dest)
+        if not root.is_dir():
+            return set()
+        return {str(p.relative_to(root)).replace(os.sep, '/').lower() for p in root.rglob('*') if p.is_file()}
+
+    def _work(self, source: str, dest: str, items: list[dict]) -> list[WorkItem]:
+        organizer = self._organizer()
+        known = organizer.known_outputs(dest)
+        mine = {i['row']['path'] for i in items}
+        occupied = self._existing(dest) - {v['relative'].lower() for k, v in known.items() if k in mine}
+        entries = [PlanEntry(source=i['row']['path'], decision=i['decision'], extension=Path(i['row']['path']).suffix,
+                             original_name=i['name']) for i in items]
+        planned = plan_destinations(entries, destination_root=dest, occupied=occupied)
+        by_source = {i['row']['path']: i for i in items}
+        work = []
+        for plan in planned:
+            item = by_source[plan.source]
+            decision = plan.decision
+            cover = self.covers.cover_for(decision, item) if (self.covers and decision.status == 'organize') else ''
+            work.append(WorkItem(source=plan.source, relative=plan.relative, kind=decision.status,
+                                 tags=fields_to_write(item['tags'], decision), cover=cover or '',
+                                 reason=decision.origin if decision.status == 'organize' else decision.reason_code))
+        return work
+
+    # ── the read-only preview ────────────────────────────────────────────────────
+
+    def preview(self, source: str, dest: str) -> dict:
+        try:
+            check_destination(source, dest)
+        except DestinationError as exc:
+            return {'ok': False, 'code': exc.code}
+        items = self.decisions(source)
+        work = self._work(source, dest, items)
+        known = self._organizer().known_outputs(dest)
+        needed = set(self._needing_recognition(items))
+        size = sum(i['row']['size'] for i in items)
+        free = None
+        try:
+            from meloshelf.infrastructure.organizer import _nearest_existing
+            import shutil
+            free = (self.free_space or (lambda p: shutil.disk_usage(p).free))(_nearest_existing(dest))
+        except OSError:
+            pass
+        return {'ok': True, 'source': source, 'dest': dest, 'total': len(items),
+                'ready': sum(1 for i in items if i['decision'].status == 'organize' and i['row']['path'] not in needed),
+                'will_recognise': len(needed),
+                'review': sum(1 for i in items if i['decision'].status == 'review' and i['row']['path'] not in needed),
+                'already_organized': sum(1 for w in work if w.source in known and known[w.source]['relative'] == w.relative),
+                'bytes': size, 'free_bytes': free, 'enough_space': free is None or free >= size,
+                'destination_exists': os.path.isdir(dest)}
+
+    # ── running ──────────────────────────────────────────────────────────────────
+
+    def start(self, source: str, dest: str, *, offline: bool = False) -> dict:
+        with self._lock:
+            if self._thread and self._thread.is_alive():
+                return {'started': False, 'code': 'organize_running'}
+            try:
+                check_destination(source, dest)
+            except DestinationError as exc:
+                return {'started': False, 'code': exc.code}
+            if not os.path.isdir(source):
+                return {'started': False, 'code': 'folder_not_found'}
+            self._control = None
+            self._status.update({'source': source, 'dest': dest, 'run_id': '', 'scan_job': '', 'identify_job': '',
+                                 'phases_seen': [], 'summary': {}, 'warnings': [], 'error_code': '',
+                                 'started_at': self.clock()})
+            self._thread = threading.Thread(target=self._guarded, args=(source, dest, offline), name='organize', daemon=True)
+            self._thread.start()
+        return {'started': True}
+
+    def pause(self) -> None:
+        self._control = 'pause'
+
+    def cancel(self) -> None:
+        self._control = 'cancel'
+
+    def _signal(self):
+        return self._control
+
+    def _guarded(self, source: str, dest: str, offline: bool) -> None:
+        try:
+            self.run(source, dest, offline=offline)
+        except DestinationError as exc:
+            self._fail(exc.code)
+        except Exception as exc:  # the worker must always end in a recorded state; detail goes to the log
+            log.exception('organize workflow failed')
+            self._fail('organize_failed')
+            self._status['warnings'].append(type(exc).__name__)
+
+    def _fail(self, code: str) -> None:
+        with self._lock:
+            self._status['error_code'] = code
+        self._phase('failed')
+
+    def _await(self, job_id: str) -> bool:
+        """Wait for a job; False when the person paused or cancelled meanwhile (the job is stopped too)."""
+        while not self.jobs.wait(job_id, 0.25):
+            signal = self._signal()
+            if signal == 'pause':
+                self.jobs.pause(job_id)
+                self.jobs.wait(job_id, 30)
+                return False
+            if signal == 'cancel':
+                self.jobs.cancel(job_id)
+                self.jobs.wait(job_id, 30)
+                return False
+        return True
+
+    def run(self, source: str, dest: str, *, offline: bool = False) -> dict:
+        """The whole workflow, synchronously. Returns the summary."""
+        with self._lock:
+            self._status.update({'source': source, 'dest': dest})
+            if not self._status['started_at']:
+                self._status['started_at'] = self.clock()
+        check_destination(source, dest)
+
+        self._phase('scanning')
+        started = self.jobs.start_scan(source)
+        if not started.get('job_id'):
+            self._fail('folder_not_found')
+            return {}
+        self._status['scan_job'] = started['job_id']
+        if not self._await(started['job_id']):
+            return self._stopped()
+        job = self.jobs.store.get(started['job_id'])
+        if job and job['state'] in ('FAILED', 'failed'):
+            self._fail('scan_failed')
+            return {}
+
+        self._phase('recognizing')
+        items = self.decisions(source)
+        wanted = self._needing_recognition(items)
+        if wanted:
+            identify = self.jobs.start_identify(len(wanted), offline, paths=wanted)
+            if identify.get('job_id'):
+                self._status['identify_job'] = identify['job_id']
+                if not self._await(identify['job_id']):
+                    return self._stopped()
+                blocker = (self.jobs.store.get(identify['job_id']) or {}).get('error_code') or ''
+                if blocker:
+                    self._status['warnings'].append(blocker)       # e.g. fpcalc_unavailable: those files go to review
+            elif not identify.get('nothing_to_do'):
+                self._status['warnings'].append('recognition_not_started')
+
+        self._phase('planning')
+        items = self.decisions(source)
+        work = self._work(source, dest, items)
+
+        self._phase('copying')
+        organizer = self._organizer()
+        run_id = organizer.create_run(source, dest, work)
+        self._status['run_id'] = run_id
+        self._persist()
+        result = organizer.execute(run_id, control=self._signal)
+        summary = self.summary(run_id)
+        with self._lock:
+            self._status['summary'] = summary
+        phase = {'paused': 'paused', 'cancelled': 'cancelled', 'failed': 'failed'}.get(result, result)
+        if result == 'failed':
+            self._status['error_code'] = organizer.run(run_id)['message'] or 'organize_failed'
+        self._phase(phase)
+        return summary
+
+    def _stopped(self) -> dict:
+        self._phase('paused' if self._control == 'pause' else 'cancelled')
+        return {}
+
+    # ── results ──────────────────────────────────────────────────────────────────
+
+    def summary(self, run_id: str) -> dict:
+        organizer = self._organizer()
+        items = organizer.items(run_id)
+        run = organizer.run(run_id)
+        placed = [i for i in items if i['state'] in ('done', 'skipped')]
+        return {'run_id': run_id, 'state': run['state'] if run else '', 'total': len(items),
+                'organized': sum(1 for i in placed if i['kind'] == 'organize'),
+                'review': sum(1 for i in placed if i['kind'] == 'review'),
+                'recognized': sum(1 for i in placed if i['kind'] == 'organize' and i['reason'] == 'recognition'),
+                'copied': sum(1 for i in items if i['state'] == 'done'),
+                'skipped': sum(1 for i in items if i['state'] == 'skipped'),
+                'failed': sum(1 for i in items if i['state'] == 'failed'),
+                'tags_not_written': sum(1 for i in items if i['warning'] == 'tags_not_written'),
+                'dest': run['dest_root'] if run else ''}
+
+    # ── a person identifies a file ───────────────────────────────────────────────
+
+    def resolve(self, path: str, *, title: str, artist: str, album: str = '') -> None:
+        title, artist, album = title.strip(), artist.strip(), album.strip()
+        if not title or not artist:
+            raise ValueError('A title and an artist are required.')
+        stat = os.stat(path)
+        with self.database.write() as db:
+            db.execute("""INSERT INTO manual_identities(path,size,mtime_ns,title,artist,album,created_at) VALUES(?,?,?,?,?,?,?)
+                          ON CONFLICT(path) DO UPDATE SET size=excluded.size, mtime_ns=excluded.mtime_ns, title=excluded.title,
+                          artist=excluded.artist, album=excluded.album, created_at=excluded.created_at""",
+                       (path, stat.st_size, stat.st_mtime_ns, title, artist, album, self.clock()))

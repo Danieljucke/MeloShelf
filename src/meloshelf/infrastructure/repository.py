@@ -394,6 +394,28 @@ class LibraryRepository:
               LIMIT ?''', (*codes, max(1, int(limit))))
             return [row['path'] for row in rows]
 
+    def tracks_under(self, root: str) -> list[dict]:
+        """Every indexed track under ``root`` with the result that applies to its current content, if any."""
+        prefix = root.rstrip('\\/')
+        with self.database.read() as connection:
+            rows = connection.execute(f'''SELECT t.path, t.size, t.mtime_ns, t.title, t.artist, t.album, t.track_no, t.status,
+                       t.embedded_art, m.recording_status, m.decision, m.selected_recording_id, m.data AS match_data
+              FROM tracks t {self._CURRENT_MATCH}
+              WHERE (t.path LIKE ? ESCAPE '\\' OR t.path LIKE ? ESCAPE '\\') ORDER BY t.path''',
+              (self._like(prefix + '\\')[1:], self._like(prefix + '/')[1:]))
+            return [dict(row) for row in rows]
+
+    def without_current_result(self, paths: list[str]) -> list[str]:
+        """The given paths that have no result for their current content, in the given order."""
+        wanted, found = list(paths), set()
+        with self.database.read() as connection:
+            for start in range(0, len(wanted), 400):
+                chunk = wanted[start:start + 400]
+                rows = connection.execute(f'''SELECT t.path FROM tracks t {self._CURRENT_MATCH}
+                    WHERE m.path IS NULL AND t.path IN ({','.join('?' * len(chunk))})''', chunk)
+                found.update(row['path'] for row in rows)
+        return [p for p in wanted if p in found]
+
     def paths_not_in_job(self, root: str, job_id: str) -> list[str]:
         """Indexed paths under ``root`` that a completed discovery did not find."""
         prefix = root.rstrip('\\/')
