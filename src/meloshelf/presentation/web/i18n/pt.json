@@ -913,7 +913,7 @@
   "org.endtext.failed": "Nenhum arquivo foi perdido. O que ainda não foi movido continua onde estava.",
   "org.endtext.interrupted": "O MeloShelf foi fechado antes de terminar. Retome para continuar sem duplicatas.",
   "org.stat.total": "Arquivos encontrados",
-  "org.stat.recognized": "Completados automaticamente",
+  "org.stat.recognized": "Identificados automaticamente",
   "org.stat.review": "Aguardando revisão",
   "org.stat.skipped": "Já no lugar",
   "org.stat.failed": "Com falha",
@@ -957,5 +957,14 @@
   "org.stat.moved": "Arquivos movidos",
   "org.checking": "Verificando sua pasta…",
   "org.confirm.cross": "Alguns arquivos estão em outra unidade: cada um é transferido e verificado antes de o original ser removido.",
-  "org.recovery": "{n} arquivos precisam de atenção: o original e o destino verificado foram mantidos. Execute novamente para concluir."
+  "org.recovery": "{n} arquivos precisam de atenção: o original e o destino verificado foram mantidos. Execute novamente para concluir.",
+  "org.folders": "Pasta: {source} → {dest}",
+  "org.empty.title.no_audio_files": "Nenhum arquivo de música encontrado",
+  "org.empty.text.no_audio_files": "Não há arquivos de áudio em {source}, então nada foi movido.",
+  "org.empty.title.already_organized": "Já organizado",
+  "org.empty.text.already_organized": "Uma execução anterior já moveu todos os arquivos desta pasta para {dest}. Não resta nada para mover.",
+  "org.empty.title.already_in_place": "Já no lugar",
+  "org.empty.text.already_in_place": "Cada arquivo já está onde deveria, então nada foi movido.",
+  "org.breakdown": "{moved} arquivos movidos: {organized} organizados ({tags} mantiveram suas tags, {auto} identificados automaticamente) e {review} aguardando revisão em À vérifier.",
+  "org.counts": "Esta pasta: {scanned} arquivos de áudio encontrados. Identificação: {analysed} analisados, {proposed} propostos, {unknown} desconhecidos."
 }

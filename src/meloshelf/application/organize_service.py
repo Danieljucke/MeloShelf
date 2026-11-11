@@ -27,6 +27,12 @@ TERMINAL = ('completed', 'completed_with_errors', 'failed', 'cancelled', 'paused
 APPROVED = ('AUTO_APPROVED', 'USER_APPROVED')
 
 
+def normalize_folder(path: str) -> str:
+    """The folder spelled the way the scanner stores it (resolved, native separators). A folder picked in a dialog comes
+    back with forward slashes; indexed paths do not, so every comparison must use this one spelling."""
+    return str(Path(path).expanduser().resolve())
+
+
 def recognized_from_row(row: dict) -> Recognized | None:
     """What the stored recognition result for a track's current content says; None when there is none."""
     status = row.get('recording_status') or ''
@@ -72,7 +78,8 @@ class OrganizeService:
     def _load(self) -> dict:
         saved = self.store.get_setting(SETTING, None)
         base = {'phase': 'idle', 'source': '', 'dest': '', 'run_id': '', 'scan_job': '', 'identify_job': '',
-                'phases_seen': [], 'summary': {}, 'warnings': [], 'recognition_blocker': '', 'artwork': {}, 'error_code': '', 'started_at': None, 'updated_at': None}
+                'phases_seen': [], 'summary': {}, 'warnings': [], 'recognition_blocker': '', 'artwork': {}, 'error_code': '',
+                'scanned': 0, 'identify': {}, 'empty_reason': '', 'started_at': None, 'updated_at': None}
         return {**base, **saved} if isinstance(saved, dict) else base
 
     def _persist(self) -> None:
@@ -122,7 +129,7 @@ class OrganizeService:
         return {r['path']: dict(r) for r in rows}
 
     def decisions(self, source: str) -> list[dict]:
-        rows = self.repo.tracks_under(source)
+        rows = self.repo.tracks_under(normalize_folder(source))
         manual = self._manual([r['path'] for r in rows])
         result = []
         for row in rows:
@@ -167,7 +174,7 @@ class OrganizeService:
 
     @staticmethod
     def review_root(dest: str) -> str:
-        return os.path.join(dest, REVIEW_FOLDER)
+        return os.path.join(normalize_folder(dest), REVIEW_FOLDER)
 
     def all_decisions(self, source: str, dest: str) -> list[dict]:
         """What is waiting in the source, plus what is already sitting in the review folder (so a corrected file can move)."""
@@ -218,6 +225,7 @@ class OrganizeService:
 
     def preview(self, source: str, dest: str, *, scan: bool = False) -> dict:
         """What would move where. Reads only; with ``scan`` it first indexes the folder (still read-only)."""
+        source, dest = normalize_folder(source), normalize_folder(dest)
         try:
             check_destination(source, dest)
         except DestinationError as exc:
@@ -258,6 +266,7 @@ class OrganizeService:
     # ── running ──────────────────────────────────────────────────────────────────
 
     def start(self, source: str, dest: str, *, offline: bool = False) -> dict:
+        source, dest = normalize_folder(source), normalize_folder(dest)
         with self._lock:
             if self._thread and self._thread.is_alive():
                 return {'started': False, 'code': 'organize_running'}
@@ -270,6 +279,7 @@ class OrganizeService:
             self._control = None
             self._status.update({'source': source, 'dest': dest, 'run_id': '', 'scan_job': '', 'identify_job': '',
                                  'phases_seen': [], 'summary': {}, 'warnings': [], 'recognition_blocker': '', 'error_code': '',
+                                 'scanned': 0, 'identify': {}, 'empty_reason': '', 'artwork': {},
                                  'started_at': self.clock(), 'phase': 'scanning'})   # never show the previous run's result
             self._thread = threading.Thread(target=self._guarded, args=(source, dest, offline), name='organize', daemon=True)
             self._thread.start()
@@ -315,8 +325,9 @@ class OrganizeService:
 
     def run(self, source: str, dest: str, *, offline: bool = False) -> dict:
         """The whole workflow, synchronously. Returns the summary."""
+        source, dest = normalize_folder(source), normalize_folder(dest)
         with self._lock:
-            self._status.update({'source': source, 'dest': dest})
+            self._status.update({'source': source, 'dest': dest, 'scanned': 0, 'identify': {}, 'empty_reason': ''})
             if not self._status['started_at']:
                 self._status['started_at'] = self.clock()
         check_destination(source, dest)
@@ -339,22 +350,37 @@ class OrganizeService:
 
         self._phase('recognizing')
         items = self.all_decisions(source, dest)
+        with self._lock:
+            self._status['scanned'] = len(self.decisions(source))      # what THIS folder holds, not the whole library
         wanted = self._needing_recognition(items)
         if wanted:
             identify = self.jobs.start_identify(len(wanted), offline, paths=wanted)
-            if identify.get('job_id'):
+            if identify.get('started') and identify.get('job_id'):      # a job started FOR this run, never one found lying around
                 self._status['identify_job'] = identify['job_id']
                 if not self._await(identify['job_id']):
                     return self._stopped()
-                blocker = (self.jobs.store.get(identify['job_id']) or {}).get('error_code') or ''
+                job = self.jobs.store.get(identify['job_id']) or {}
+                counts = self.jobs.store.counters(job) if job else {}
+                with self._lock:
+                    self._status['identify'] = {'job': identify['job_id'], 'analysed': counts.get('done', 0) + counts.get('unmatched', 0) + counts.get('error', 0),
+                                                'proposed': counts.get('done', 0), 'unknown': counts.get('unmatched', 0)}
+                blocker = job.get('error_code') or ''
                 if blocker:
                     self._status['recognition_blocker'] = blocker   # e.g. fpcalc_unavailable: those files wait in review
             elif not identify.get('nothing_to_do'):
-                self._status['recognition_blocker'] = 'recognition_not_started'
+                self._status['recognition_blocker'] = 'recognition_not_started'     # e.g. another identification is running
 
         self._phase('planning')
         items = self.all_decisions(source, dest)
         work = self._work(source, dest, items)
+        if not work:                                  # say WHY nothing happened instead of claiming an organized library
+            reason = 'already_organized' if self._previously_organized(source, dest) else 'no_audio_files'
+            with self._lock:
+                self._status['empty_reason'] = reason
+                self._status['summary'] = self._empty_summary(dest)
+            self._cover_cache = {}
+            self._phase('completed')
+            return self._status['summary']
 
         if self.covers is not None:
             self._phase('artwork')
@@ -375,6 +401,8 @@ class OrganizeService:
         phase = {'paused': 'paused', 'cancelled': 'cancelled', 'failed': 'failed'}.get(result, result)
         if result == 'failed':
             self._status['error_code'] = organizer.run(run_id)['message'] or 'organize_failed'
+        if summary['total'] and summary['moved'] == 0 and summary['skipped'] == summary['total'] and summary['failed'] == 0:
+            self._status['empty_reason'] = 'already_in_place'
         if result in ('completed', 'completed_with_errors'):
             self._embed_covers(source, dest)       # files moved by earlier runs get covers confirmed since
         self._cover_cache = {}                     # what a run found is only valid for that run
@@ -447,6 +475,20 @@ class OrganizeService:
                     count += 1
         return count
 
+    def _previously_organized(self, source: str, dest: str) -> bool:
+        """True only when an earlier run for this very folder and destination completed and placed files."""
+        with self.database.read() as db:
+            row = db.execute("""SELECT 1 FROM organize_runs r JOIN organize_items i ON i.run_id=r.id
+                                 WHERE r.source_root=? AND r.dest_root=? AND r.state IN ('completed','completed_with_errors')
+                                   AND i.state='done' LIMIT 1""", (source, dest)).fetchone()
+        return row is not None
+
+    @staticmethod
+    def _empty_summary(dest: str) -> dict:
+        return {'run_id': '', 'state': 'completed', 'total': 0, 'moved': 0, 'sources_removed': 0, 'organized': 0,
+                'organized_from_tags': 0, 'review': 0, 'recognized': 0, 'skipped': 0, 'failed': 0, 'needs_recovery': 0,
+                'tags_not_written': 0, 'dest': dest}
+
     def _stopped(self) -> dict:
         self._phase('paused' if self._control == 'pause' else 'cancelled')
         return {}
@@ -464,6 +506,7 @@ class OrganizeService:
                 'sources_removed': sum(1 for i in items if i['state'] == 'done' and i['source_removed']),
                 'organized': sum(1 for i in placed if i['kind'] == 'organize'),
                 'review': sum(1 for i in placed if i['kind'] == 'review'),
+                'organized_from_tags': sum(1 for i in placed if i['kind'] == 'organize' and i['reason'] == 'tags'),
                 'recognized': sum(1 for i in placed if i['kind'] == 'organize' and i['reason'] == 'recognition'),
                 'skipped': sum(1 for i in items if i['state'] == 'skipped'),
                 'failed': sum(1 for i in items if i['state'] == 'failed'),

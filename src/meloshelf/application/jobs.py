@@ -90,25 +90,28 @@ class JobService:
             return {'started': True, 'job_id': job_id, 'resumed': False}
 
     def start_identify(self, limit: int, offline: bool, paths: list[str] | None = None) -> dict:
+        explicit = paths is not None
         with self._lock:
             running = self._running('identify')
             if running:
                 return {'started': False, 'job_id': running, 'resumed': False,
                         'reason': 'Identification is already running.'}
             unfinished = self.store.find_unfinished('identify')
-            if unfinished:
+            if unfinished and paths is None:
                 self.store.update(unfinished['id'], params={**unfinished['params'], 'offline': offline})
                 self._launch(self.store.get(unfinished['id']))
                 return {'started': True, 'job_id': unfinished['id'], 'resumed': True}
             if paths is None:
                 paths = self.repo.awaiting_identification(limit, skip_codes=PERMANENT_CODES)
-            else:  # an explicit list (the organizer's incomplete files): only those without a current result
+            else:
+                # An explicit list is a scoped request (the organizer's incomplete files). It never resumes a library-wide
+                # identification someone paused or cancelled: that job keeps its own queue and counts.
                 paths = self.repo.without_current_result(paths)
             if not paths:
                 return {'started': False, 'job_id': '', 'resumed': False, 'nothing_to_do': True,
                         'reason': 'Nothing left to identify: every indexed file already has a result '
                                   '(or the library is empty).'}
-            job_id = self.store.create('identify', params={'offline': offline, 'limit': limit})
+            job_id = self.store.create('identify', params={'offline': offline, 'limit': limit, 'scoped': True} if explicit else {'offline': offline, 'limit': limit})
             self.store.add_items(job_id, paths)
             self._launch(self.store.get(job_id))
             return {'started': True, 'job_id': job_id, 'resumed': False}

@@ -913,7 +913,7 @@
   "org.endtext.failed": "No file was lost. Anything not yet moved is still where it was.",
   "org.endtext.interrupted": "MeloShelf was closed before it finished. Resume to continue without duplicates.",
   "org.stat.total": "Files found",
-  "org.stat.recognized": "Completed automatically",
+  "org.stat.recognized": "Identified automatically",
   "org.stat.review": "Awaiting review",
   "org.stat.skipped": "Already in place",
   "org.stat.failed": "Failed",
@@ -957,5 +957,14 @@
   "org.stat.moved": "Files moved",
   "org.checking": "Checking your folder…",
   "org.confirm.cross": "Some files are on a different drive: each is transferred and verified before its original is removed.",
-  "org.recovery": "{n} files need attention: the original and the verified destination were both kept. Run it again to finish."
+  "org.recovery": "{n} files need attention: the original and the verified destination were both kept. Run it again to finish.",
+  "org.folders": "Folder: {source} → {dest}",
+  "org.empty.title.no_audio_files": "No music files found",
+  "org.empty.text.no_audio_files": "There are no audio files in {source}, so nothing was moved.",
+  "org.empty.title.already_organized": "Already organized",
+  "org.empty.text.already_organized": "An earlier run already moved every file from this folder into {dest}. Nothing is left to move.",
+  "org.empty.title.already_in_place": "Already in place",
+  "org.empty.text.already_in_place": "Every file is already where it belongs, so nothing was moved.",
+  "org.breakdown": "{moved} files moved: {organized} organized ({tags} kept their own tags, {auto} identified automatically) and {review} awaiting review in À vérifier.",
+  "org.counts": "This folder: {scanned} audio files found. Identification: {analysed} analysed, {proposed} proposed, {unknown} unknown."
 }

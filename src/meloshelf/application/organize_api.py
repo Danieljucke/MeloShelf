@@ -106,7 +106,8 @@ def post(server, path: str, payload: dict) -> tuple[int, dict]:
         return 200, {'accepted': True, 'covers_added': server.organizer.apply_covers()}
     if path == '/api/organize/pick':
         try:
-            return 200, {'path': server.folder_picker(payload.get('kind') if payload.get('kind') in ('source', 'dest') else 'source')}
+            chosen = server.folder_picker(payload.get('kind') if payload.get('kind') in ('source', 'dest') else 'source')
+            return 200, {'path': os.path.normpath(chosen) if chosen else ''}      # the dialog answers with forward slashes
         except (OSError, subprocess.SubprocessError):
             return 503, ec.body('folder_pick_unavailable')
     return 404, ec.body('not_found')

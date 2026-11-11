@@ -36,3 +36,8 @@ def test_every_settings_card_belongs_to_the_settings_view():
     parser = Placement()
     parser.feed(body)
     assert parser.found and set(parser.found) == {'settings'}, parser.found
+
+
+def test_the_page_no_longer_claims_originals_are_never_changed():
+    page = PAGE.read_text(encoding='utf-8')
+    assert 'ORIGINALS ARE NEVER CHANGED' not in page.upper()

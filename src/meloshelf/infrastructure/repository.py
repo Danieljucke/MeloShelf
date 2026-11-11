@@ -396,7 +396,7 @@ class LibraryRepository:
 
     def tracks_under(self, root: str) -> list[dict]:
         """Every indexed track under ``root`` with the result that applies to its current content, if any."""
-        prefix = root.rstrip('\\/')
+        prefix = __import__('os').path.normpath(root).rstrip('\\/') if root else root   # the index stores native separators
         with self.database.read() as connection:
             rows = connection.execute(f'''SELECT t.path, t.size, t.mtime_ns, t.title, t.artist, t.album, t.track_no, t.status,
                        t.embedded_art, m.recording_status, m.decision, m.selected_recording_id, m.data AS match_data
@@ -418,7 +418,7 @@ class LibraryRepository:
 
     def paths_not_in_job(self, root: str, job_id: str) -> list[str]:
         """Indexed paths under ``root`` that a completed discovery did not find."""
-        prefix = root.rstrip('\\/')
+        prefix = __import__('os').path.normpath(root).rstrip('\\/') if root else root   # the index stores native separators
         with self.database.read() as connection:
             rows = connection.execute('''SELECT path FROM tracks t
               WHERE (path LIKE ? ESCAPE '\\' OR path LIKE ? ESCAPE '\\')

@@ -913,7 +913,7 @@
   "org.endtext.failed": "Aucun fichier n’a été perdu. Ce qui n’est pas encore déplacé est toujours à sa place.",
   "org.endtext.interrupted": "MeloShelf a été fermé avant la fin. Reprenez pour continuer sans doublons.",
   "org.stat.total": "Fichiers trouvés",
-  "org.stat.recognized": "Complétés automatiquement",
+  "org.stat.recognized": "Identifiés automatiquement",
   "org.stat.review": "En attente de vérification",
   "org.stat.skipped": "Déjà en place",
   "org.stat.failed": "Échecs",
@@ -957,5 +957,14 @@
   "org.stat.moved": "Fichiers déplacés",
   "org.checking": "Analyse de votre dossier…",
   "org.confirm.cross": "Certains fichiers sont sur un autre disque : chacun est transféré et vérifié avant la suppression de son original.",
-  "org.recovery": "{n} fichiers demandent votre attention : l’original et la destination vérifiée ont tous deux été conservés. Relancez pour terminer."
+  "org.recovery": "{n} fichiers demandent votre attention : l’original et la destination vérifiée ont tous deux été conservés. Relancez pour terminer.",
+  "org.folders": "Dossier : {source} → {dest}",
+  "org.empty.title.no_audio_files": "Aucun fichier de musique trouvé",
+  "org.empty.text.no_audio_files": "Il n’y a aucun fichier audio dans {source} ; rien n’a donc été déplacé.",
+  "org.empty.title.already_organized": "Déjà organisé",
+  "org.empty.text.already_organized": "Une exécution précédente a déjà déplacé tous les fichiers de ce dossier vers {dest}. Il ne reste rien à déplacer.",
+  "org.empty.title.already_in_place": "Déjà en place",
+  "org.empty.text.already_in_place": "Chaque fichier est déjà à sa place ; rien n’a donc été déplacé.",
+  "org.breakdown": "{moved} fichiers déplacés : {organized} organisés ({tags} ont gardé leurs propres étiquettes, {auto} identifiés automatiquement) et {review} en attente de vérification dans À vérifier.",
+  "org.counts": "Ce dossier : {scanned} fichiers audio trouvés. Identification : {analysed} analysés, {proposed} proposés, {unknown} inconnus."
 }
