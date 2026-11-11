@@ -1,7 +1,11 @@
-"""The copy engine: puts music into an organized destination without ever endangering the source.
+"""The organizer engine: puts music into its classified folders without ever endangering a file.
 
-Guarantees (each one is a test):
-- The source is only ever opened for reading. Its content and modification times are unchanged.
+Two modes. ``move`` is what MeloShelf does: the file ends up at its destination and its original location is emptied,
+but only after the destination is published and verified; a crash at any step leaves the file recoverable. ``copy`` keeps
+the source (used by tests and for dry experiments). Guarantees (each one is a test):
+- In copy mode the source is only ever opened for reading. Its content and modification times are unchanged.
+- In move mode the original is removed only after the destination is verified and durably published, never merely
+  because a destination path exists; if anything cannot be verified the original is kept and the journal says why.
 - A file is staged beside its final name, verified byte for byte against the source, tagged (the copy only), and
   only then published with a rename. Nothing is overwritten: an existing name gets a numbered sibling.
 - Every step is recorded in a durable journal (organize_runs / organize_items). A crash at any point resumes without
@@ -92,9 +96,18 @@ def _nearest_existing(path: str) -> str:
     return current
 
 
+def _default_same_volume(source: str, destination_folder: str) -> bool:
+    try:
+        return os.stat(source).st_dev == os.stat(_nearest_existing(destination_folder)).st_dev
+    except OSError:
+        return False
+
+
 class Organizer:
-    def __init__(self, database, *, tagger=None, free_space=None, hooks=None, clock=time.time):
+    def __init__(self, database, *, tagger=None, free_space=None, hooks=None, clock=time.time, mode='copy', same_volume=None):
         self.database = database
+        self.mode = mode                             # 'move' | 'copy'
+        self.same_volume = same_volume or _default_same_volume
         self.tagger = tagger                         # tagger(copy_path, tags, cover) -> bool; sees the copy only
         self.free_space = free_space or (lambda path: shutil.disk_usage(path).free)
         self.hooks = hooks or {}                     # named points where tests simulate a crash
@@ -160,14 +173,16 @@ class Organizer:
         organized (and a stray temporary file is removed) before a new run plans names."""
         with self.database.read() as db:
             runs = db.execute("""SELECT DISTINCT r.id FROM organize_runs r JOIN organize_items i ON i.run_id=r.id
-                                  WHERE r.dest_root=? AND i.state IN ('planned','finalizing')""", (str(dest_root),)).fetchall()
+                                  WHERE r.dest_root=? AND (i.state IN ('planned','staged','finalizing')
+                                       OR (i.state='failed' AND i.error='source_not_removed'))""",
+                                (str(dest_root),)).fetchall()
         for row in runs:
             self._recover(row['id'], Path(dest_root))
 
     def create_run(self, source_root: str, dest_root: str, work: list[WorkItem]) -> str:
         check_destination(source_root, dest_root)
         self.adopt_unfinished(dest_root)
-        known = self.known_outputs(dest_root)
+        known = {} if self.mode == 'move' else self.known_outputs(dest_root)
         pending_bytes, rows = 0, []
         for seq, item in enumerate(work):
             try:
@@ -175,12 +190,16 @@ class Organizer:
                 size, mtime = stat.st_size, stat.st_mtime_ns
             except OSError:
                 size, mtime = 0, 0
+            if self.mode == 'move' and _norm(item.source) == _norm(self._final_for(Path(dest_root), item.relative)):
+                rows.append((seq, item, item.relative, 'skipped', size, mtime, size, 'already in place', ''))
+                continue
             prior = known.get(item.source)
             unchanged = prior and prior['size'] == size and prior['mtime_ns'] == mtime
             if unchanged and (prior['relative'] == item.relative or prior['kind'] == item.kind == 'review'):
                 rows.append((seq, item, prior['relative'], 'skipped', size, mtime, prior['final_size'], 'already organized', ''))
             else:
-                pending_bytes += size
+                if self.mode != 'move' or not self.same_volume(item.source, str(Path(dest_root, *item.relative.split('/')).parent)):
+                    pending_bytes += size             # a rename needs no extra space; a transfer does, for a moment
                 replaced = prior['relative'] if unchanged else ''     # same file, new classification: replaces its copy
                 rows.append((seq, item, item.relative, 'planned', size, mtime, 0, item.reason, replaced))
         probe = _nearest_existing(dest_root)
@@ -188,8 +207,8 @@ class Organizer:
             raise DestinationError('not_enough_space', f'{pending_bytes} bytes needed')
         run_id, now = uuid.uuid4().hex[:12], self.clock()
         with self.database.write() as db:
-            db.execute("INSERT INTO organize_runs(id,source_root,dest_root,state,created_at,updated_at) VALUES(?,?,?,?,?,?)",
-                       (run_id, str(source_root), str(dest_root), 'planned', now, now))
+            db.execute("INSERT INTO organize_runs(id,source_root,dest_root,mode,state,created_at,updated_at) VALUES(?,?,?,?,?,?,?)",
+                       (run_id, str(source_root), str(dest_root), self.mode, 'planned', now, now))
             db.executemany("""INSERT INTO organize_items(run_id,seq,source_path,relative,kind,state,size,mtime_ns,final_size,
                               tags,cover,reason,supersedes) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                            [(run_id, seq, item.source, relative, item.kind, state, size, mtime, final_size,
@@ -216,7 +235,7 @@ class Organizer:
         return result
 
     def counters(self, run_id: str) -> dict:
-        counts = {'planned': 0, 'finalizing': 0, 'done': 0, 'skipped': 0, 'failed': 0}
+        counts = {'planned': 0, 'staged': 0, 'finalizing': 0, 'done': 0, 'skipped': 0, 'failed': 0}
         with self.database.read() as db:
             for row in db.execute('SELECT state, COUNT(*) AS n FROM organize_items WHERE run_id=? GROUP BY state', (run_id,)):
                 counts[row['state']] = row['n']
@@ -236,7 +255,7 @@ class Organizer:
     # ── running ──────────────────────────────────────────────────────────────────
 
     def execute(self, run_id: str, *, control=None) -> str:
-        """Copy every pending item. Returns completed | completed_with_errors | paused | cancelled | failed."""
+        """Move (or copy) every pending item. Returns completed | completed_with_errors | paused | cancelled | failed."""
         run = self.run(run_id)
         if run is None:
             raise KeyError(run_id)
@@ -255,7 +274,8 @@ class Organizer:
             try:
                 self._process(run_id, dest, item)
             except OSError as exc:
-                self._discard_temp(self._temp_for(dest, item['relative']))
+                if self.mode != 'move' or Path(item['source_path']).exists():
+                    self._discard_temp(self._temp_for(dest, item['relative']))     # never discard the only copy of a moved file
                 if getattr(exc, 'errno', None) == DISK_FULL:
                     self._set_item(run_id, item['seq'], state='failed', error='disk_full')
                     self._set_run(run_id, 'failed', 'disk_full')
@@ -293,26 +313,95 @@ class Organizer:
         except FileNotFoundError:
             pass
 
-    def _recover(self, run_id: str, dest: Path) -> None:
-        """Bring the journal and the disk back in agreement after a crash, a pause or a cancel."""
+    def recover(self, run_id: str) -> int:
+        """Settle whatever a crash, a lock or a pause left half-way. Returns how many items reached 'done'."""
+        run = self.run(run_id)
+        return self._recover(run_id, Path(run['dest_root'])) if run else 0
+
+    def _row(self, run_id: str, seq: int) -> dict:
         with self.database.read() as db:
-            rows = db.execute("SELECT * FROM organize_items WHERE run_id=? AND state IN ('planned','finalizing')",
-                              (run_id,)).fetchall()
-        for row in rows:
+            row = dict(db.execute('SELECT * FROM organize_items WHERE run_id=? AND seq=?', (run_id, seq)).fetchone())
+        row['tags'] = json.loads(row['tags'] or '{}')
+        return row
+
+    def _recover(self, run_id: str, dest: Path) -> int:
+        """Bring the journal and the disk back in agreement. A move is judged from the journal and the disk together:
+        the original is only ever removed after the destination has been verified against the recorded hash."""
+        run = self.run(run_id)
+        moving = bool(run and run['mode'] == 'move')
+        with self.database.read() as db:
+            rows = db.execute("""SELECT seq FROM organize_items WHERE run_id=? AND (state IN ('planned','staged','finalizing')
+                                 OR (state='failed' AND error='source_not_removed')) ORDER BY seq""", (run_id,)).fetchall()
+        finished = 0
+        for entry in rows:
+            row = self._row(run_id, entry['seq'])
+            source = Path(row['source_path'])
             final, temp = self._final_for(dest, row['relative']), self._temp_for(dest, row['relative'])
-            if row['state'] == 'finalizing':
+            state = row['state']
+            if state == 'planned':
+                self._discard_temp(temp)
+            elif state == 'staged':                                  # a move was in flight; source_sha is recorded
+                if source.exists():
+                    self._discard_temp(temp)                          # the original is intact: start this file again
+                    self._set_item(run_id, row['seq'], state='planned')
+                elif temp.is_file() and file_sha256(temp) == row['source_sha']:
+                    finished += self._finish_move(run_id, dest, row)
+                else:
+                    self._set_item(run_id, row['seq'], state='failed', error='recovery_required')
+            else:                                                     # finalizing, or a published file whose source stayed
                 if final.is_file() and file_sha256(final) == row['final_sha']:
                     self._discard_temp(temp)
-                    self._set_item(run_id, row['seq'], state='done')
-                    continue
-                if temp.is_file() and file_sha256(temp) == row['final_sha']:
+                    finished += self._complete(run_id, dest, row)
+                elif temp.is_file() and file_sha256(temp) == row['final_sha']:
                     os.rename(temp, final)
-                    self._set_item(run_id, row['seq'], state='done')
-                    continue
-                self._set_item(run_id, row['seq'], state='planned')
-            self._discard_temp(temp)
+                    finished += self._complete(run_id, dest, row)
+                elif moving and not source.exists():
+                    self._set_item(run_id, row['seq'], state='failed', error='recovery_required')
+                else:
+                    self._discard_temp(temp)
+                    self._set_item(run_id, row['seq'], state='planned', error='')
+        return finished
+
+    def _complete(self, run_id: str, dest: Path, row: dict) -> int:
+        """The destination is published and verified. Copy mode is finished; move mode now empties the original place."""
+        run = self.run(run_id)
+        if run and run['mode'] == 'move':
+            return self._complete_move(run_id, dest, row)
+        self._set_item(run_id, row['seq'], state='done')
+        if row['supersedes']:
+            self._supersede(run_id, dest, row['supersedes'])
+        return 1
+
+    def _complete_move(self, run_id: str, dest: Path, row: dict) -> int:
+        seq, source = row['seq'], Path(row['source_path'])
+        final = self._final_for(dest, row['relative'])
+        if source.exists():
+            # The original goes only when the destination matches the journal AND the original is still exactly the bytes
+            # that were moved. A path that merely exists at the destination proves nothing.
+            if not final.is_file() or file_sha256(final) != row['final_sha']:
+                self._set_item(run_id, seq, state='failed', error='destination_unverified')
+                return 0
+            if row['source_sha'] and file_sha256(source) != row['source_sha']:
+                self._set_item(run_id, seq, state='failed', error='source_not_removed')
+                return 0
+            try:
+                os.remove(source)
+            except OSError:
+                log.info('original could not be removed; the verified destination is kept')
+                self._set_item(run_id, seq, state='failed', error='source_not_removed')
+                return 0
+        self._hook('after_source_removed', source=str(source), final=str(final))
+        stat = final.stat()
+        from meloshelf.infrastructure.path_registry import rekey_path
+        rekey_path(self.database, str(source), str(final), size=stat.st_size, mtime_ns=stat.st_mtime_ns, tags=row['tags'])
+        self._set_item(run_id, seq, state='done', error='', source_removed=1)
+        if row['supersedes']:
+            self._supersede(run_id, dest, row['supersedes'])
+        return 1
 
     def _process(self, run_id: str, dest: Path, item: dict) -> None:
+        if self.mode == 'move':
+            return self._process_move(run_id, dest, item)
         seq, source = item['seq'], Path(item['source_path'])
         if not source.is_file():
             self._set_item(run_id, seq, state='failed', error='source_missing')
@@ -359,6 +448,68 @@ class Organizer:
         self._set_item(run_id, seq, state='done')
         if item['supersedes']:
             self._supersede(run_id, dest, item['supersedes'])
+
+    def _process_move(self, run_id: str, dest: Path, item: dict) -> None:
+        seq, source = item['seq'], Path(item['source_path'])
+        if not source.is_file():
+            self._set_item(run_id, seq, state='failed', error='source_missing')
+            return
+        before = source.stat()
+        relative = item['relative']
+        final = self._final_for(dest, relative)
+        number = 1
+        while final.exists():                                         # never overwrite: take a numbered sibling
+            number += 1
+            stem, extension = os.path.splitext(item['relative'])
+            relative = f'{stem} ({number}){extension}'
+            final = self._final_for(dest, relative)
+        if relative != item['relative']:
+            self._set_item(run_id, seq, relative=relative)
+        temp = self._temp_for(dest, relative)
+        final.parent.mkdir(parents=True, exist_ok=True)
+        self._discard_temp(temp)
+        expected = file_sha256(source)
+        same = self.same_volume(str(source), str(final.parent))
+        self._set_item(run_id, seq, state='staged', source_sha=expected)     # journalled BEFORE anything moves
+        if same:
+            os.rename(source, temp)                                   # atomic on one volume: the bytes simply travel
+        else:
+            with open(source, 'rb') as reader, open(temp, 'wb') as writer:
+                copy_stream(reader, writer)
+                writer.flush()
+                os.fsync(writer.fileno())
+        self._hook('after_stage', source=str(source), temp=str(temp))
+        if not same:
+            if temp.stat().st_size != before.st_size or file_sha256(temp) != expected:
+                self._discard_temp(temp)
+                self._set_item(run_id, seq, state='failed', error='verification_failed')
+                return
+            after = source.stat()
+            if (after.st_size, after.st_mtime_ns) != (before.st_size, before.st_mtime_ns):
+                self._discard_temp(temp)
+                self._set_item(run_id, seq, state='failed', error='source_changed')
+                return
+        elif temp.stat().st_size != before.st_size:
+            self._set_item(run_id, seq, state='failed', error='verification_failed')
+            return
+        self._finish_move(run_id, dest, self._row(run_id, seq))
+
+    def _finish_move(self, run_id: str, dest: Path, row: dict) -> int:
+        """The staged file is complete and verified: tag it, publish it, then (and only then) empty the original place."""
+        seq = row['seq']
+        source = Path(row['source_path'])
+        final, temp = self._final_for(dest, row['relative']), self._temp_for(dest, row['relative'])
+        self._hook('after_verify', source=str(source), temp=str(temp))
+        warning = ''
+        if self.tagger and (row['tags'] or row['cover']):
+            if not self.tagger(str(temp), row['tags'], row['cover']):
+                warning = 'tags_not_written'
+        self._hook('after_tag', source=str(source), temp=str(temp))
+        digest = file_sha256(temp)
+        self._set_item(run_id, seq, state='finalizing', final_sha=digest, final_size=temp.stat().st_size, warning=warning)
+        os.rename(temp, final)
+        self._hook('after_publish', source=str(source), final=str(final))
+        return self._complete_move(run_id, dest, self._row(run_id, seq))
 
     def _supersede(self, run_id: str, dest: Path, relative: str) -> None:
         """Remove the earlier copy this one replaces, but only if it is still exactly what MeloShelf wrote."""

@@ -512,6 +512,13 @@ def _create_organizer_journal(connection: sqlite3.Connection) -> None:
     connection.execute('CREATE INDEX IF NOT EXISTS organize_items_state ON organize_items(run_id, state)')
 
 
+def _add_move_journal(connection: sqlite3.Connection) -> None:
+    # A move records the hash of the source it came from, and whether the original location has been emptied, so a crash
+    # at any step can be judged from the journal and the disk together.
+    connection.execute("ALTER TABLE organize_items ADD COLUMN source_sha TEXT NOT NULL DEFAULT ''")
+    connection.execute('ALTER TABLE organize_items ADD COLUMN source_removed INTEGER NOT NULL DEFAULT 0')
+
+
 def _create_manual_identities(connection: sqlite3.Connection) -> None:
     # What a person typed in for a file the recognition could not identify. It belongs to the file version it was
     # entered for (size and modification time), so it never attaches to different content at the same path.
@@ -534,7 +541,7 @@ MIGRATIONS = (_create_tables, _create_job_tables, _add_decision_state, _create_a
               _scope_artist_link_decisions_to_recordings, _create_file_instances, _create_artwork_tables,
               _create_human_label_history, _create_human_label_batches,
               _create_human_version_labels, _add_track_numbers, _add_embedded_art_flag,
-              _bind_decisions_to_instances, _create_organizer_journal, _create_manual_identities)
+              _bind_decisions_to_instances, _create_organizer_journal, _create_manual_identities, _add_move_journal)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 
