@@ -376,12 +376,17 @@ dialog{width:min(520px,calc(100vw - 30px));border:1px solid var(--ln);background
   async function loadCleanup(){
     try{
       const data=await api('/api/artist-identities?limit=300');
+      // A pair the person kept separate is decided: it leaves the list until that decision is undone.
+      const corrections=await api('/api/artist-corrections');
+      const undoneEvents=new Set(corrections.events.filter(e=>e.action==='undo').map(e=>e.ref));
+      const pairKey=(x,y)=>[canonicalName(x),canonicalName(y)].sort().join('|');
+      const kept=new Set(corrections.events.filter(e=>e.action==='split'&&!undoneEvents.has(e.id)).map(e=>pairKey(e.source_name,e.target_name)));
       // Siblings: identities whose names differ only by a leading "The". They are suggested, never merged automatically.
       const loose=s=>canonicalName(s).replace(/^the /,'');
       const groups=new Map();
       data.artists.forEach(a=>{const k=loose(a.name);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(a)});
       const siblingsOf=new Map();
-      groups.forEach(members=>{if(members.length>1)members.forEach(a=>siblingsOf.set(a.name,members.filter(b=>b!==a&&!sameArtist(a.name,b.name)&&singleName(b.name)&&singleName(a.name))))});
+      groups.forEach(members=>{if(members.length>1)members.forEach(a=>siblingsOf.set(a.name,members.filter(b=>b!==a&&!sameArtist(a.name,b.name)&&singleName(b.name)&&singleName(a.name)&&!kept.has(pairKey(a.name,b.name)))))});
       const items=data.artists.filter(a=>(a.variants&&a.variants.length>1)||a.featured_tracks>0||(siblingsOf.get(a.name)||[]).length>0).slice(0,60);
       $('cleanupCount').textContent=items.length?`${num(items.length)} to check`:'';
       $('cleanupList').innerHTML=items.map(a=>{
