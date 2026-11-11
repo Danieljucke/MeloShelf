@@ -79,3 +79,34 @@ def write_tags(path: str, tags: dict, cover_path: str = '') -> bool:
     except Exception as exc:                  # tagging must never lose the copy: report and let the engine record it
         log.info('tags not written (%s)', type(exc).__name__)
         return False
+
+
+def read_cover(path: str):
+    """(content_type, bytes) of the picture a file carries, or None. Reading only; never writes."""
+    try:
+        import mutagen
+        from mutagen.flac import FLAC
+        from mutagen.id3 import ID3
+        from mutagen.mp4 import MP4, MP4Cover
+        suffix = str(path).lower().rsplit('.', 1)[-1]
+        if suffix == 'mp3':
+            frames = ID3(path).getall('APIC')
+            if frames:
+                return (frames[0].mime or 'image/jpeg'), bytes(frames[0].data)
+        elif suffix == 'flac':
+            pictures = FLAC(path).pictures
+            if pictures:
+                return pictures[0].mime or 'image/jpeg', bytes(pictures[0].data)
+        elif suffix in ('m4a', 'mp4', 'aac'):
+            covers = (MP4(path).tags or {}).get('covr') or []
+            if covers:
+                kind = 'image/png' if covers[0].imageformat == MP4Cover.FORMAT_PNG else 'image/jpeg'
+                return kind, bytes(covers[0])
+        else:
+            audio = mutagen.File(path)
+            pictures = getattr(audio, 'pictures', None) or []
+            if pictures:
+                return pictures[0].mime or 'image/jpeg', bytes(pictures[0].data)
+    except Exception:  # an unreadable tag block means no picture, never an error
+        return None
+    return None

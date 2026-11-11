@@ -931,7 +931,7 @@
   "lib.review.one": "1 fichier à vérifier",
   "lib.review.other": "{n} fichiers à vérifier",
   "need.reason.not_recognised": "MeloShelf n’a pas pu reconnaître cet enregistrement.",
-  "need.reason.not_checked": "Le fichier n’a aucune étiquette exploitable et n’a pas été recherché.",
+  "need.reason.not_checked": "Le fichier n’a aucune étiquette exploitable et MeloShelf n’a pas pu l’identifier.",
   "need.reason.version_unclear": "L’enregistrement correspond, mais on ne sait pas s’il s’agit de la version studio, live ou autre.",
   "need.reason.contradictory_tags": "Les étiquettes et le nom du fichier se contredisent, et rien ne confirme l’un ou l’autre.",
   "need.reason.weak_evidence": "Une correspondance possible existe, mais les preuves sont trop faibles pour s’y fier.",
@@ -943,5 +943,10 @@
   "need.save": "Enregistrer et réorganiser",
   "need.saved": "Enregistré. Nouvelle organisation en cours…",
   "org.settings": "Ouvrir les paramètres",
-  "org.blocker.title": "Certains fichiers n’ont pas pu être recherchés"
+  "org.blocker.title": "Certains fichiers n’ont pas pu être recherchés",
+  "lib.art.confirmed": "Pochette confirmée",
+  "lib.art.plausible": "Pochette suggérée, non vérifiée",
+  "lib.art.missing": "Aucune pochette trouvée",
+  "lib.art.accept": "Utiliser cette pochette",
+  "lib.art.acceptall": "Accepter toutes les pochettes suggérées"
 }

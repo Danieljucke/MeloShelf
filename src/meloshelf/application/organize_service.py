@@ -173,9 +173,14 @@ class OrganizeService:
                              original_name=i['name']) for i in items]
         planned = plan_destinations(entries, destination_root=dest, occupied=occupied)
         by_source = {i['row']['path']: i for i in items}
+        same_album: dict = {}
+        for plan in planned:
+            if plan.decision.status == 'organize' and plan.decision.album:
+                same_album.setdefault((plan.decision.artist.lower(), plan.decision.album.lower()), []).append(plan.source)
         work = []
         for plan in planned:
             item = by_source[plan.source]
+            item['paths'] = same_album.get((plan.decision.artist.lower(), plan.decision.album.lower()), [])
             decision = plan.decision
             cover = self.covers.cover_for(decision, item) if (self.covers and decision.status == 'organize') else ''
             work.append(WorkItem(source=plan.source, relative=plan.relative, kind=decision.status,

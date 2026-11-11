@@ -77,7 +77,7 @@ class MeloShelfServer(ThreadingHTTPServer):
 
     def __init__(self, address, db_path, html_path, *, fingerprinter=None, recognition_factory=None, preflight=None,
                  secret_store=None, environ=None, connection_tester=None, artwork_fetch=None, fallback_client=None,
-                 artist_client=None, photo_provider=None, explorer_opener=None, folder_picker=None):
+                 artist_client=None, photo_provider=None, explorer_opener=None, folder_picker=None, release_group_search=None):
         super().__init__(address,ApiHandler)
         self.db_path=Path(db_path)
         self.html_path=Path(html_path)
@@ -119,7 +119,18 @@ class MeloShelfServer(ThreadingHTTPServer):
                              on_scan_completed=lambda _job_id: _enrichment.after_scan(self))
         from meloshelf.application.organize_service import OrganizeService
         from meloshelf.infrastructure.tag_writer import write_tags
-        self.organizer=OrganizeService(self.database,self.jobs,tagger=write_tags)
+        from meloshelf.application.album_art import AlbumArtService
+        self.release_group_search=release_group_search
+        self.album_art=AlbumArtService(self.store,self.covers,self.artwork,self.db_path.parent/'organize-covers',search=self._release_group_search)
+        self.organizer=OrganizeService(self.database,self.jobs,tagger=write_tags,covers=self.album_art)
+
+    def _release_group_search(self,album,artist):
+        """The album catalogue search: an injected one in tests, otherwise MusicBrainz when a contact is configured."""
+        if self.release_group_search is not None:return self.release_group_search(album,artist)
+        agent=self.config.musicbrainz_user_agent()[0]
+        if not agent:return []
+        from meloshelf.infrastructure.music_api import MusicBrainzClient
+        return MusicBrainzClient(agent).search_release_groups(album,artist)
 
     def refresh_fpcalc(self):
         """A changed Chromaprint location applies to the running application; no restart is needed."""
@@ -291,7 +302,7 @@ class ApiHandler(BaseHTTPRequestHandler):
         parsed=urlparse(self.path);q=parse_qs(parsed.query);server=self.server
         route=parsed.path
         if route in ('/','/index.html'):return self._page()
-        if route.startswith('/api/organize/'):
+        if route.startswith('/api/organize/') and route!='/api/organize/art/image':
             from meloshelf.application import organize_api
             return handler_json(self,*organize_api.get(server,route,q))
         if route=='/api/status':return handler_json(self,200,server.jobs.status())
@@ -422,6 +433,13 @@ class ApiHandler(BaseHTTPRequestHandler):
             self.send_response(200);self.send_header('Content-Type',content_type)
             self.send_header('Cache-Control','private, max-age=300');self.send_header('X-Content-Type-Options','nosniff')
             self.send_header('Content-Length',str(len(data)));self.end_headers();self.wfile.write(data);return
+        if route=='/api/organize/art/image':
+            from meloshelf.application import organize_api
+            found=organize_api.art_image(server,_text(q,'album'),_text(q,'artist'))
+            if found is None:return handler_json(self,404,errors.body('no_album_cover'))
+            self.send_response(200);self.send_header('Content-Type',found[0])
+            self.send_header('Cache-Control','private, max-age=60');self.send_header('X-Content-Type-Options','nosniff')
+            self.send_header('Content-Length',str(len(found[1])));self.end_headers();self.wfile.write(found[1]);return
         if route in ('/api/album-cover','/api/album-cover/info'):
             album,artist=_text(q,'album'),_text(q,'artist')
             if not album or not artist:return handler_json(self,400,errors.body('album_and_artist_required'))

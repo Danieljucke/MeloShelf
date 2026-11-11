@@ -290,6 +290,7 @@ class AcoustIDClient(_ProviderClient):
 class MusicBrainzClient(_ProviderClient):
     ROOT = 'https://musicbrainz.org/ws/2/recording/'
     ARTIST_ROOT = 'https://musicbrainz.org/ws/2/artist/'
+    RELEASE_GROUP_ROOT = 'https://musicbrainz.org/ws/2/release-group/'
     UUID = re.compile(r'^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$', re.I)
     provider = 'musicbrainz'
 
@@ -342,6 +343,25 @@ class MusicBrainzClient(_ProviderClient):
             hits.append({'mb_artist_id': item['id'], 'name': str(item.get('name') or ''),
                          'score': int(item.get('score') or 0), 'aliases': aliases,
                          'disambiguation': str(item.get('disambiguation') or '')})
+        return hits
+
+    def search_release_groups(self, album: str, artist: str = '', *, limit: int = 5) -> list[dict]:
+        """Catalogue search for an album. A hit is a suggestion about which album this is; it is never proof."""
+        def phrase(text: str) -> str:
+            return '"' + str(text).replace('\\', '\\\\').replace('"', '\\"') + '"'
+        query = 'releasegroup:' + phrase(album) + (' AND artist:' + phrase(artist) if artist else '')
+        url = self.RELEASE_GROUP_ROOT + '?' + urlencode({'query': query, 'limit': max(1, min(int(limit), 10)), 'fmt': 'json'})
+        payload = self._send(url, headers={'User-Agent': self.user_agent, 'Accept': 'application/json'})
+        if not isinstance(payload, dict) or not isinstance(payload.get('release-groups'), list):
+            raise APIError('MusicBrainz sent an album response MeloShelf cannot read.', kind='malformed')
+        hits = []
+        for item in payload['release-groups']:
+            if not isinstance(item, dict) or not isinstance(item.get('id'), str) or not self.UUID.fullmatch(item['id']):
+                continue
+            credits = item.get('artist-credit') or []
+            name = ''.join((c.get('name') or '') + (c.get('joinphrase') or '') for c in credits if isinstance(c, dict))
+            hits.append({'group_id': item['id'].lower(), 'title': str(item.get('title') or ''), 'artist': name.strip(),
+                         'score': int(item.get('score') or 0), 'primary_type': str(item.get('primary-type') or '')})
         return hits
 
     def lookup_recording(self, recording_id: str) -> dict:

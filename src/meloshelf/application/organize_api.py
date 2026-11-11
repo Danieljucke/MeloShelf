@@ -99,6 +99,11 @@ def post(server, path: str, payload: dict) -> tuple[int, dict]:
             return 409, ec.body('nothing_organized_yet')
         server.explorer_opener(dest)           # always the configured destination, never a path from the request
         return 200, {'opened': True}
+    if path == '/api/organize/art/accept':
+        album, artist = str(payload.get('album') or ''), str(payload.get('artist') or '')
+        if not album or not artist or not server.album_art.accept(album, artist):
+            return 404, ec.body('no_album_cover')
+        return 200, {'accepted': True}
     if path == '/api/organize/pick':
         try:
             return 200, {'path': server.folder_picker(payload.get('kind') if payload.get('kind') in ('source', 'dest') else 'source')}
@@ -130,6 +135,7 @@ def library(server) -> dict:
         return {'dest': '', 'artists': [], 'review_count': 0, 'organized_count': 0}
     known = server.organizer._organizer().known_outputs(dest)
     artists: dict[str, dict[str, list]] = {}
+    root = Path(dest)
     review = organized = 0
     for entry in sorted(known.values(), key=lambda e: e['relative'].lower()):
         parts = entry['relative'].split('/')
@@ -139,5 +145,26 @@ def library(server) -> dict:
         organized += 1
         artists.setdefault(parts[0], {}).setdefault(parts[1], []).append({'file': parts[-1], 'relative': entry['relative']})
     return {'dest': dest, 'review_count': review, 'organized_count': organized,
-            'artists': [{'name': name, 'albums': [{'name': album, 'tracks': tracks} for album, tracks in albums.items()]}
+            'artists': [{'name': name, 'albums': [{'name': album, 'tracks': tracks, 'art': album_art(server, root, name, album, tracks)}
+                                                  for album, tracks in albums.items()]}
                         for name, albums in artists.items()]}
+
+
+def album_art(server, root: Path, artist: str, album: str, tracks: list) -> dict:
+    """How sure MeloShelf is about an album's cover. Never asks the catalogue: a listing must stay instant."""
+    paths = [str(root / track['relative']) for track in tracks]
+    found = server.album_art.lookup(album, artist, paths, network=False)
+    return {'state': found['state'], 'source': found.get('source', '')}
+
+
+def art_image(server, album: str, artist: str):
+    """(content type, bytes) of the cover MeloShelf currently has for this album, or None."""
+    if not album or not artist:
+        return None
+    dest = server.organizer.status().get('dest') or ''
+    paths = []
+    if dest:
+        folder = Path(dest) / artist / album
+        paths = [str(p) for p in sorted(folder.glob('*')) if p.is_file()] if folder.is_dir() else []
+    found = server.album_art.lookup(album, artist, paths, network=False)
+    return (found['content_type'], found['data']) if found['state'] != 'missing' else None

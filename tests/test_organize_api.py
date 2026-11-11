@@ -11,6 +11,16 @@ from test_organize_service import SCRIPT, ScriptedRecognition, library, listing 
 from test_qa_api import request
 
 
+JPEG = bytes.fromhex('ffd8ffe000104a46494600') + b'' * 64 + bytes.fromhex('ffd9')
+GROUP = '11111111-2222-3333-4444-555555555555'
+
+
+def search(album, artist):
+    if album == 'Anomaly':
+        return [{'group_id': GROUP, 'title': 'Anomaly', 'artist': 'Lecrae', 'score': 100}]
+    return []
+
+
 @pytest.fixture
 def app(tmp_path, library):
     html = tmp_path / 'index.html'
@@ -22,7 +32,8 @@ def app(tmp_path, library):
 
     running = create_server(db_path=tmp_path / 'lib.sqlite3', html_path=html, secret_store=MemorySecretStore(), environ={},
                             recognition_factory=factory, preflight=lambda offline: '',
-                            explorer_opener=opened.append, folder_picker=lambda kind: str(tmp_path / 'picked'))
+                            explorer_opener=opened.append, folder_picker=lambda kind: str(tmp_path / 'picked'),
+                            artwork_fetch=lambda url: ('image', 'image/jpeg', JPEG), release_group_search=search)
     from meloshelf.infrastructure.match_store import MatchStore
     holder['recognition'] = ScriptedRecognition(MatchStore(running.database), SCRIPT)
     thread = threading.Thread(target=running.serve_forever, kwargs={'poll_interval': .01}, daemon=True)
@@ -140,3 +151,34 @@ def test_the_status_explains_a_recogniser_that_could_not_run(app):
     assert status['recognition_blocker'] == 'fpcalc_unavailable'
     assert status['blocker']['code'] == 'fpcalc_unavailable' and status['blocker']['label'] and status['blocker']['hint']
     assert status['summary']['review'] == 3, 'what could not be identified waits for review'
+
+
+def album_of(view, artist, album):
+    found = {a['name']: a for a in view['artists']}[artist]
+    return {al['name']: al for al in found['albums']}[album]
+
+
+def test_the_library_labels_each_album_cover_honestly(app):
+    begin(app)
+    _, view = call(app, 'GET', '/api/organize/library')
+    assert album_of(view, 'Lecrae', 'Anomaly')['art']['state'] == 'plausible', 'found by a catalogue search, not verified'
+    assert album_of(view, 'Queen', 'A Night at the Opera')['art']['state'] == 'missing'
+
+
+def test_a_suggested_cover_can_be_previewed_then_accepted(app):
+    begin(app)
+    status, _, raw = request(app['base'], 'GET', '/api/organize/art/image?album=Anomaly&artist=Lecrae')
+    assert status == 200 and raw == JPEG
+    status, _, _ = request(app['base'], 'GET', '/api/organize/art/image?album=Nothing&artist=Nobody')
+    assert status == 404
+    status, body = call(app, 'POST', '/api/organize/art/accept', {'album': 'Anomaly', 'artist': 'Lecrae'})
+    assert status == 200 and body['accepted'] is True
+    _, view = call(app, 'GET', '/api/organize/library')
+    assert album_of(view, 'Lecrae', 'Anomaly')['art']['state'] == 'confirmed'
+    status, body = call(app, 'POST', '/api/organize/art/accept', {'album': 'Nothing', 'artist': 'Nobody'})
+    assert status == 404 and body['code'] == 'no_album_cover'
+
+
+def test_accepting_a_cover_needs_the_session_token(app):
+    status, body = call(app, 'POST', '/api/organize/art/accept', {'album': 'Anomaly', 'artist': 'Lecrae'}, token=False)
+    assert status == 403

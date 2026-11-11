@@ -931,7 +931,7 @@
   "lib.review.one": "1 arquivo para revisar",
   "lib.review.other": "{n} arquivos para revisar",
   "need.reason.not_recognised": "O MeloShelf não conseguiu reconhecer esta gravação.",
-  "need.reason.not_checked": "O arquivo não tem tags utilizáveis e não foi consultado.",
+  "need.reason.not_checked": "O arquivo não tem tags utilizáveis e o MeloShelf não conseguiu identificá-lo.",
   "need.reason.version_unclear": "A gravação corresponde, mas não está claro se é a versão de estúdio, ao vivo ou outra.",
   "need.reason.contradictory_tags": "As tags e o nome do arquivo discordam, e nada confirma nenhum dos dois.",
   "need.reason.weak_evidence": "Existe uma possível correspondência, mas as evidências são fracas demais para confiar.",
@@ -943,5 +943,10 @@
   "need.save": "Salvar e organizar novamente",
   "need.saved": "Salvo. Organizando novamente…",
   "org.settings": "Abrir Configurações",
-  "org.blocker.title": "Alguns arquivos não puderam ser consultados"
+  "org.blocker.title": "Alguns arquivos não puderam ser consultados",
+  "lib.art.confirmed": "Capa confirmada",
+  "lib.art.plausible": "Capa sugerida, não verificada",
+  "lib.art.missing": "Nenhuma capa encontrada",
+  "lib.art.accept": "Usar esta capa",
+  "lib.art.acceptall": "Aceitar todas as capas sugeridas"
 }

@@ -931,7 +931,7 @@
   "lib.review.one": "1 个文件待检查",
   "lib.review.other": "{n} 个文件待检查",
   "need.reason.not_recognised": "MeloShelf 无法识别这段录音。",
-  "need.reason.not_checked": "该文件没有可用的标签，也未进行查询。",
+  "need.reason.not_checked": "该文件没有可用的标签，MeloShelf 也无法识别它。",
   "need.reason.version_unclear": "录音匹配，但无法确定这是录音室版、现场版还是其他版本。",
   "need.reason.contradictory_tags": "标签与文件名不一致，且没有任何依据能确认哪一个正确。",
   "need.reason.weak_evidence": "存在可能的匹配，但证据太弱，不足以信赖。",
@@ -943,5 +943,10 @@
   "need.save": "保存并重新整理",
   "need.saved": "已保存。正在重新整理…",
   "org.settings": "打开设置",
-  "org.blocker.title": "部分文件无法进行查询"
+  "org.blocker.title": "部分文件无法进行查询",
+  "lib.art.confirmed": "封面已确认",
+  "lib.art.plausible": "建议的封面，未经核实",
+  "lib.art.missing": "未找到封面",
+  "lib.art.accept": "使用此封面",
+  "lib.art.acceptall": "接受所有建议的封面"
 }

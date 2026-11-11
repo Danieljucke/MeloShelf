@@ -931,7 +931,7 @@
   "lib.review.one": "1 file needs review",
   "lib.review.other": "{n} files need review",
   "need.reason.not_recognised": "MeloShelf could not recognise this recording.",
-  "need.reason.not_checked": "The file has no usable tags and was not looked up.",
+  "need.reason.not_checked": "The file has no usable tags, and MeloShelf could not identify it.",
   "need.reason.version_unclear": "The recording matches, but it is unclear whether this is the studio, live or another version.",
   "need.reason.contradictory_tags": "The tags and the file name disagree, and nothing confirms either.",
   "need.reason.weak_evidence": "A possible match exists, but the evidence is too weak to trust.",
@@ -943,5 +943,10 @@
   "need.save": "Save and organize again",
   "need.saved": "Saved. Organizing again…",
   "org.settings": "Open Settings",
-  "org.blocker.title": "Some files could not be looked up"
+  "org.blocker.title": "Some files could not be looked up",
+  "lib.art.confirmed": "Cover confirmed",
+  "lib.art.plausible": "Suggested cover, not verified",
+  "lib.art.missing": "No cover found",
+  "lib.art.accept": "Use this cover",
+  "lib.art.acceptall": "Accept all suggested covers"
 }

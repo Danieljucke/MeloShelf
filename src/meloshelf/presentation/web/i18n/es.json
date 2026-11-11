@@ -931,7 +931,7 @@
   "lib.review.one": "1 archivo por revisar",
   "lib.review.other": "{n} archivos por revisar",
   "need.reason.not_recognised": "MeloShelf no pudo reconocer esta grabación.",
-  "need.reason.not_checked": "El archivo no tiene etiquetas útiles y no se buscó.",
+  "need.reason.not_checked": "El archivo no tiene etiquetas útiles y MeloShelf no pudo identificarlo.",
   "need.reason.version_unclear": "La grabación coincide, pero no está claro si es la versión de estudio, en directo u otra.",
   "need.reason.contradictory_tags": "Las etiquetas y el nombre del archivo no coinciden, y nada confirma ninguno.",
   "need.reason.weak_evidence": "Hay una posible coincidencia, pero la evidencia es demasiado débil para fiarse.",
@@ -943,5 +943,10 @@
   "need.save": "Guardar y organizar de nuevo",
   "need.saved": "Guardado. Organizando de nuevo…",
   "org.settings": "Abrir Ajustes",
-  "org.blocker.title": "Algunos archivos no se pudieron buscar"
+  "org.blocker.title": "Algunos archivos no se pudieron buscar",
+  "lib.art.confirmed": "Portada confirmada",
+  "lib.art.plausible": "Portada sugerida, sin verificar",
+  "lib.art.missing": "No se encontró portada",
+  "lib.art.accept": "Usar esta portada",
+  "lib.art.acceptall": "Aceptar todas las portadas sugeridas"
 }

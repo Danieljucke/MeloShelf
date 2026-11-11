@@ -931,7 +931,7 @@
   "lib.review.one": "確認が必要なファイル 1 件",
   "lib.review.other": "確認が必要なファイル {n} 件",
   "need.reason.not_recognised": "MeloShelf はこの録音を認識できませんでした。",
-  "need.reason.not_checked": "このファイルには使えるタグがなく、照合もされていません。",
+  "need.reason.not_checked": "このファイルには使えるタグがなく、MeloShelf も識別できませんでした。",
   "need.reason.version_unclear": "録音は一致しましたが、スタジオ版・ライブ版・その他のどれかが不明です。",
   "need.reason.contradictory_tags": "タグとファイル名が食い違っており、どちらも裏付けがありません。",
   "need.reason.weak_evidence": "一致の可能性はありますが、根拠が弱く信頼できません。",
@@ -943,5 +943,10 @@
   "need.save": "保存して再整理",
   "need.saved": "保存しました。再整理しています…",
   "org.settings": "設定を開く",
-  "org.blocker.title": "一部のファイルを照合できませんでした"
+  "org.blocker.title": "一部のファイルを照合できませんでした",
+  "lib.art.confirmed": "カバー確認済み",
+  "lib.art.plausible": "推奨カバー（未確認）",
+  "lib.art.missing": "カバーが見つかりません",
+  "lib.art.accept": "このカバーを使う",
+  "lib.art.acceptall": "推奨カバーをすべて受け入れる"
 }
