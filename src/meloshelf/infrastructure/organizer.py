@@ -422,9 +422,25 @@ class Organizer:
         from meloshelf.infrastructure.path_registry import rekey_path
         rekey_path(self.database, str(source), str(final), size=stat.st_size, mtime_ns=stat.st_mtime_ns, tags=row['tags'])
         self._set_item(run_id, seq, state='done', error='', source_removed=1)
+        run = self.run(run_id)
+        if run:
+            self._prune_empty(source.parent, run['source_root'])
         if row['supersedes']:
             self._supersede(run_id, dest, row['supersedes'])
         return 1
+
+    @staticmethod
+    def _prune_empty(folder: Path, root: str) -> None:
+        """Remove folders the move emptied, walking up to (never including) the source root. rmdir only ever removes an
+        empty folder, so anything else a person keeps there stays."""
+        stop = _norm(root)
+        current = folder
+        while _norm(current) != stop and _is_inside(_norm(current), stop):
+            try:
+                os.rmdir(current)
+            except OSError:
+                return
+            current = current.parent
 
     def _process(self, run_id: str, dest: Path, item: dict) -> None:
         if self.mode == 'move':

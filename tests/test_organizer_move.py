@@ -312,3 +312,17 @@ def test_everything_known_about_a_file_follows_it_when_it_moves(world):
     assert [i['path'] for i in inst] == [final] and inst[0]['instance_id'] == 'inst-1', 'the instance id is stable'
     assert [m['path'] for m in manual] == [final] and manual[0]['size'] == stat.st_size
     assert LibraryRepository(world['db']).counts() is not None
+
+
+def test_folders_a_move_leaves_empty_are_removed_but_never_the_root_or_a_folder_with_other_files(world):
+    nested = world['source'] / 'Rock' / 'Live'
+    write_mp3(nested / 'a.mp3', seed=1, tags={'title': 'a'})
+    write_mp3(world['source'] / 'Rock' / 'keep.txt'.replace('.txt', '.mp3'), seed=2, tags={'title': 'k'})
+    (world['source'] / 'Notes').mkdir()
+    organizer = mover(world)
+    run_id = organizer.create_run(str(world['source']), str(world['dest']),
+                                  [WorkItem(source=str(nested / 'a.mp3'), relative='Artist/Album/01 - a.mp3')])
+    assert organizer.execute(run_id) == 'completed'
+    assert not nested.exists(), 'the folder the move emptied is gone'
+    assert (world['source'] / 'Rock' / 'keep.mp3').exists() and (world['source'] / 'Rock').exists()
+    assert world['source'].exists() and (world['source'] / 'Notes').exists(), 'unrelated empty folders are left alone'
