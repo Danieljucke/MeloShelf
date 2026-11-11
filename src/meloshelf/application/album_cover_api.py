@@ -61,7 +61,11 @@ def annotate_tracks(server, tracks: list[dict]) -> list[dict]:
             track['art'] = {'source': 'album', 'verified': cover['provenance'] != 'user' and cover['state'] in (
                 'verified', 'verified_group'), 'provenance': cover['provenance'],
                 'url': '/api/album-cover?' + urlencode({'album': pair[0], 'artist': pair[1]})}
-        else:
+        elif track.get('embedded_art') == 1:
+            # The file's tags were read and hold a picture entry; the endpoint still confirms it can be served.
             track['art'] = {'source': 'embedded', 'verified': False,
                             'url': '/api/track-artwork?path=' + quote(track['path'], safe='')}
+        else:
+            # Absent (0) or not yet read (NULL, cleared by migration 22 and filled by the scan's backfill): no request.
+            track['art'] = None
     return tracks

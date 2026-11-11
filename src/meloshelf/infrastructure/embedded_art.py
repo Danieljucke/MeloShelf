@@ -40,6 +40,20 @@ def _candidates(path: Path):
             pass
 
 
+_JPEG_END = b'\xff\xd9'                     # end-of-image marker
+_PNG_END = b'IEND\xaeB`\x82'                  # the IEND chunk, with its CRC, closes every PNG
+
+
+def _complete(kind: str, data: bytes) -> bool:
+    """Structural check beyond the signature: a truncated or damaged picture has no end marker. (Full decoding would
+    need an image library; this refuses the common corruptions without one.)"""
+    if kind == 'image/jpeg':
+        return data.rstrip(b'\x00').endswith(_JPEG_END)
+    if kind == 'image/png':
+        return data.endswith(_PNG_END)
+    return False
+
+
 def read_embedded_art(path, *, max_bytes: int = MAX_EMBEDDED_BYTES):
     """(content_type, bytes) for the file's front-cover picture, or None."""
     path = Path(path)
@@ -51,6 +65,6 @@ def read_embedded_art(path, *, max_bytes: int = MAX_EMBEDDED_BYTES):
     pictures.sort(key=lambda p: p[0] != _FRONT_COVER)   # front cover first, otherwise the file's own order
     for _, data in pictures:
         kind = sniff_image(data)
-        if kind is not None and len(data) <= max_bytes:
+        if kind is not None and len(data) <= max_bytes and _complete(kind, data):
             return kind, data
     return None

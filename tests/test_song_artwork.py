@@ -21,8 +21,8 @@ from meloshelf.infrastructure.repository import LibraryRepository
 from meloshelf.infrastructure.secrets import MemorySecretStore
 from test_qa_api import request
 
-JPEG = b'\xff\xd8\xff\xe0' + b'J' * 700
-PNG = b'\x89PNG\r\n\x1a\n' + b'P' * 700
+JPEG = b'\xff\xd8\xff\xe0' + b'J' * 700 + b'\xff\xd9'
+PNG = b'\x89PNG\r\n\x1a\n' + b'P' * 700 + b'IEND\xaeB`\x82'
 R1 = '11111111-1111-4111-8111-111111111111'
 
 
@@ -106,7 +106,7 @@ def server(tmp_path):
     outside = write_mp3(tmp_path / 'outside' / 'not_indexed.mp3', tags={'title': 'Outside'})
     with_picture(outside, PNG, 'image/png')
     LibraryRepository(running.database).save_many([
-        Track(str(with_art), 1, '.mp3', 1, 'With Art', 'A', 'Loose', '', 'tagged'),
+        Track(str(with_art), 1, '.mp3', 1, 'With Art', 'A', 'Loose', '', 'tagged', has_picture=True),
         Track(str(no_art), 1, '.mp3', 1, 'No Art', 'A', 'Other', '', 'tagged'),
         Track(str(verified), 1, '.mp3', 1, 'Verified', 'B', 'Purple Rain', '', 'tagged')])
     MatchStore(running.database).put_result(str(verified), 1, 1, 'matched', {'candidates': [

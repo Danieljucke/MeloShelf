@@ -44,3 +44,4 @@ class Track:
     disc_no: int | None = None
     disc_total: int | None = None
     numbers_indexed: bool = False     # True once this file's tags have been read for track and disc numbers
+    has_picture: bool | None = None   # the tags hold a picture entry; None until the file has been read (see migration 22)

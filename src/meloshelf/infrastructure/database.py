@@ -411,6 +411,17 @@ def _add_track_numbers(connection: sqlite3.Connection) -> None:
         connection.execute('ALTER TABLE tracks ADD COLUMN numbers_indexed INTEGER NOT NULL DEFAULT 0')
 
 
+def _add_embedded_art_flag(connection: sqlite3.Connection) -> None:
+    # Whether the file's own tags hold a picture entry: NULL = not read yet, 1 = present, 0 = absent or unusable.
+    # Written by the scan and by the thumbnail endpoint, so the tracks listing never has to open an audio file.
+    have = {row[1] for row in connection.execute('PRAGMA table_info(tracks)')}
+    if 'embedded_art' not in have:
+        connection.execute('ALTER TABLE tracks ADD COLUMN embedded_art INTEGER')
+        # Existing rows are unknown. Clearing numbers_indexed makes the scan's bounded backfill read each file once
+        # (it reads the tags for the flag as well), so no page has to ask the server about every row.
+        connection.execute('UPDATE tracks SET numbers_indexed=0')
+
+
 def _create_human_version_labels(connection: sqlite3.Connection) -> None:
     # A person's judgement of whether the proposed recording is the same VERSION as the file (live, remix,
     # remaster...). Separate from the recording label and from every automatic decision; used only to measure
@@ -441,7 +452,7 @@ MIGRATIONS = (_create_tables, _create_job_tables, _add_decision_state, _create_a
               _create_artist_enrichment, _create_artist_link_decisions, _scope_artist_link_decisions,
               _scope_artist_link_decisions_to_recordings, _create_file_instances, _create_artwork_tables,
               _create_human_label_history, _create_human_label_batches,
-              _create_human_version_labels, _add_track_numbers)
+              _create_human_version_labels, _add_track_numbers, _add_embedded_art_flag)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 

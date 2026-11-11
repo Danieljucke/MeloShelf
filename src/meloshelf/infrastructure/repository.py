@@ -35,7 +35,8 @@ class LibraryRepository:
     def save_many(self, tracks: Iterable[Track], *, connection=None) -> None:
         """Upsert tracks; pass ``connection`` to make it part of a larger transaction."""
         rows = [(t.path, t.size, t.extension, t.mtime_ns, t.title, t.artist, t.album, t.year, t.status,
-                 t.track_no, t.track_total, t.disc_no, t.disc_total, int(t.numbers_indexed)) for t in tracks]
+                 t.track_no, t.track_total, t.disc_no, t.disc_total, int(t.numbers_indexed),
+                 None if t.has_picture is None else int(t.has_picture)) for t in tracks]
         if connection is not None:
             return self._save(connection, rows)
         with self.database.write() as own:
@@ -45,14 +46,14 @@ class LibraryRepository:
     def _save(connection, rows) -> None:
         connection.executemany('''
           INSERT INTO tracks(path,size,extension,mtime_ns,title,artist,album,year,status,
-                             track_no,track_total,disc_no,disc_total,numbers_indexed)
-          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                             track_no,track_total,disc_no,disc_total,numbers_indexed,embedded_art)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
           ON CONFLICT(path) DO UPDATE SET
              size=excluded.size, extension=excluded.extension, mtime_ns=excluded.mtime_ns,
              title=excluded.title, artist=excluded.artist, album=excluded.album,
              year=excluded.year, status=excluded.status, track_no=excluded.track_no,
              track_total=excluded.track_total, disc_no=excluded.disc_no, disc_total=excluded.disc_total,
-             numbers_indexed=excluded.numbers_indexed
+             numbers_indexed=excluded.numbers_indexed, embedded_art=excluded.embedded_art
         ''', rows)
 
     def counts(self) -> dict[str,int]:
@@ -356,6 +357,12 @@ class LibraryRepository:
 
     _CURRENT_MATCH = '''LEFT JOIN match_results m
           ON m.path=t.path AND m.file_size=t.size AND m.file_mtime_ns=t.mtime_ns'''
+
+    def record_embedded_art(self, path: str, present: bool) -> None:
+        """The thumbnail endpoint learned whether a usable picture exists; keep the answer so it is not asked again."""
+        with self.database.write() as connection:
+            connection.execute('UPDATE tracks SET embedded_art=? WHERE path=? AND COALESCE(embedded_art,-1)<>?',
+                               (int(present), str(path), int(present)))
 
     def get_many(self, paths: list[str]) -> dict[str, dict]:
         with self.database.read() as connection:

@@ -379,7 +379,10 @@ class ApiHandler(BaseHTTPRequestHandler):
             if not indexed:return handler_json(self,404,{'error':'That file is not in the library'})
             from meloshelf.infrastructure.embedded_art import read_embedded_art
             found=read_embedded_art(wanted)
-            if found is None:return handler_json(self,404,{'error':'No picture is embedded in this file'})
+            if found is None:
+                server.repo.record_embedded_art(wanted,False)      # remember the answer: the listing stops asking
+                return handler_json(self,404,{'error':'No picture is embedded in this file'})
+            server.repo.record_embedded_art(wanted,True)
             content_type,data=found
             self.send_response(200);self.send_header('Content-Type',content_type)
             self.send_header('Cache-Control','private, max-age=300');self.send_header('X-Content-Type-Options','nosniff')

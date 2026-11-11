@@ -4,7 +4,7 @@ from pathlib import Path
 from collections.abc import Callable, Iterator, Iterable
 from meloshelf.domain.models import Track, classify_track
 from meloshelf.domain.track_numbers import parse_position
-from meloshelf.infrastructure.tags import read_tags
+from meloshelf.infrastructure.tags import has_picture_frame, read_tags
 
 SUPPORTED_EXTENSIONS = frozenset({'.mp3', '.flac', '.m4a', '.aac', '.ogg', '.opus', '.wav', '.aiff', '.aif'})
 
@@ -65,7 +65,7 @@ class LibraryScanner:
                      year=tags.get('date', ''),
                      status=classify_track(title=title, artist=artist, album=album),
                      track_no=track_no, track_total=track_total, disc_no=disc_no, disc_total=disc_total,
-                     numbers_indexed=True)
+                     numbers_indexed=True, has_picture=has_picture_frame(path))
 
     def iter_tracks(self, root: Path, *, excluded_paths: Iterable[Path] = (),
                     should_stop: Callable[[], bool] = lambda: False) -> Iterator[Track]:
