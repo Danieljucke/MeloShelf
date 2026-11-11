@@ -152,6 +152,33 @@ class Organizer:
         finally:
             self._discard_temp(temp)
 
+    def embed_cover_at(self, path: str, cover_path: str) -> bool:
+        """Add a cover to the organized file at ``path`` when it has none. Done on a temporary copy that is swapped in
+        atomically, and everything MeloShelf knows about the file is updated to its new size and time."""
+        from meloshelf.infrastructure.path_registry import rekey_path
+        from meloshelf.infrastructure.tags import has_picture_frame
+        if self.tagger is None or not cover_path or not os.path.isfile(cover_path):
+            return False
+        final = Path(path)
+        temp = final.with_name(f'{final.stem}{TEMP_MARK}{final.suffix}')
+        if not final.is_file() or has_picture_frame(final):
+            return False
+        self._discard_temp(temp)
+        try:
+            shutil.copyfile(final, temp)
+            if not self.tagger(str(temp), {}, cover_path) or not has_picture_frame(temp):
+                return False
+            with open(temp, 'r+b') as handle:                      # fsync needs a writable handle on Windows
+                os.fsync(handle.fileno())
+            os.replace(temp, final)
+            stat = final.stat()
+            rekey_path(self.database, str(final), str(final), size=stat.st_size, mtime_ns=stat.st_mtime_ns)
+            return True
+        except OSError:
+            return False
+        finally:
+            self._discard_temp(temp)
+
     def known_outputs(self, dest_root: str) -> dict:
         """{source path: {relative, size, mtime_ns, final_size, final_sha, kind}} for files already organized into
         this destination whose copy is still in place (the latest copy of each source)."""

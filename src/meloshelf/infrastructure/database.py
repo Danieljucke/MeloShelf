@@ -515,8 +515,11 @@ def _create_organizer_journal(connection: sqlite3.Connection) -> None:
 def _add_move_journal(connection: sqlite3.Connection) -> None:
     # A move records the hash of the source it came from, and whether the original location has been emptied, so a crash
     # at any step can be judged from the journal and the disk together.
-    connection.execute("ALTER TABLE organize_items ADD COLUMN source_sha TEXT NOT NULL DEFAULT ''")
-    connection.execute('ALTER TABLE organize_items ADD COLUMN source_removed INTEGER NOT NULL DEFAULT 0')
+    have = {row['name'] for row in connection.execute('PRAGMA table_info(organize_items)')}
+    if 'source_sha' not in have:
+        connection.execute("ALTER TABLE organize_items ADD COLUMN source_sha TEXT NOT NULL DEFAULT ''")
+    if 'source_removed' not in have:
+        connection.execute('ALTER TABLE organize_items ADD COLUMN source_removed INTEGER NOT NULL DEFAULT 0')
 
 
 def _create_manual_identities(connection: sqlite3.Connection) -> None:

@@ -1,8 +1,8 @@
-"""The organizing workflow: scan, recognise what needs it, plan, copy, report. One action for the person.
+"""The organizing workflow: scan, recognise what needs it, plan, find covers, MOVE, report. One action for the person.
 
 Reuses the existing parts: the scanner and its durable jobs, the recognition pipeline and its stored results, and the
-copy engine with its journal. Each phase is honest about itself: a finished scan is not an organized library.
-Phases: scanning -> recognizing -> planning -> copying -> completed (or completed_with_errors / paused / cancelled /
+journaled move engine. Each phase is honest about itself: a finished scan is not an organized library.
+Phases: scanning -> recognizing -> planning -> artwork -> moving -> completed (or completed_with_errors / paused / cancelled /
 failed). Everything here is restartable: running the same workflow again resumes whichever part was interrupted.
 """
 import dataclasses
@@ -16,7 +16,7 @@ from pathlib import Path
 
 from meloshelf.domain.artists import canonical_key, parse_credit
 from meloshelf.domain.classify import Recognized, decide, fields_to_write, needs_recognition
-from meloshelf.domain.organize import PlanEntry, canonical_spellings, plan_destinations
+from meloshelf.domain.organize import REVIEW_FOLDER, PlanEntry, canonical_spellings, plan_destinations
 from meloshelf.infrastructure.match_store import MatchStore
 from meloshelf.infrastructure.organizer import DestinationError, Organizer, WorkItem, check_destination
 from meloshelf.infrastructure.repository import LibraryRepository
@@ -47,12 +47,13 @@ def recognized_from_row(row: dict) -> Recognized | None:
 
 
 class OrganizeService:
-    def __init__(self, database, jobs, *, tagger=None, free_space=None, clock=time.time, covers=None, hooks=None):
+    def __init__(self, database, jobs, *, tagger=None, free_space=None, clock=time.time, covers=None, hooks=None, mode='move', same_volume=None):
         self.database = database
         self.jobs = jobs
         self.tagger = tagger
         self.free_space = free_space
         self.clock = clock
+        self.mode, self.same_volume = mode, same_volume
         self.hooks = hooks                      # test seam: simulated crashes at chosen steps
         self._cover_cache: dict = {}            # (artist, album) -> cover file found during this run
         self.covers = covers                    # optional: cover_for(decision, entries) -> path or ''
@@ -86,7 +87,8 @@ class OrganizeService:
             self._persist()
 
     def _organizer(self) -> Organizer:
-        return Organizer(self.database, tagger=self.tagger, free_space=self.free_space, hooks=self.hooks)
+        return Organizer(self.database, tagger=self.tagger, free_space=self.free_space, hooks=self.hooks,
+                         mode=self.mode, same_volume=self.same_volume)
 
     def status(self) -> dict:
         with self._lock:
@@ -100,7 +102,7 @@ class OrganizeService:
         try:
             if phase == 'artwork':
                 return dict(status.get('artwork') or {'done': 0, 'total': 0})
-            if phase == 'copying' and status['run_id']:
+            if phase == 'moving' and status['run_id']:
                 counts = self._organizer().counters(status['run_id'])
                 return {'done': counts['done'] + counts['skipped'] + counts['failed'], 'total': counts['total']}
             job_id = status['scan_job'] if phase == 'scanning' else status['identify_job'] if phase == 'recognizing' else ''
@@ -163,6 +165,17 @@ class OrganizeService:
                 wanted.append(item['row']['path'])
         return wanted
 
+    @staticmethod
+    def review_root(dest: str) -> str:
+        return os.path.join(dest, REVIEW_FOLDER)
+
+    def all_decisions(self, source: str, dest: str) -> list[dict]:
+        """What is waiting in the source, plus what is already sitting in the review folder (so a corrected file can move)."""
+        items = self.decisions(source)
+        if dest and os.path.isdir(self.review_root(dest)):
+            items += self.decisions(self.review_root(dest))
+        return items
+
     def _existing(self, dest: str) -> set[str]:
         root = Path(dest)
         if not root.is_dir():
@@ -175,6 +188,13 @@ class OrganizeService:
         known = organizer.known_outputs(dest)
         mine = {i['row']['path'] for i in items}
         occupied = self._existing(dest) - {v['relative'].lower() for k, v in known.items() if k in mine}
+        for path in mine:                                  # a file already inside the destination does not collide with itself
+            try:
+                rel = os.path.relpath(path, dest).replace(os.sep, '/')
+            except ValueError:
+                continue
+            if not rel.startswith('..'):
+                occupied.discard(rel.lower())
         entries = [PlanEntry(source=i['row']['path'], decision=i['decision'], extension=Path(i['row']['path']).suffix,
                              original_name=i['name']) for i in items]
         planned = plan_destinations(entries, destination_root=dest, occupied=occupied)
@@ -196,16 +216,30 @@ class OrganizeService:
 
     # ── the read-only preview ────────────────────────────────────────────────────
 
-    def preview(self, source: str, dest: str) -> dict:
+    def preview(self, source: str, dest: str, *, scan: bool = False) -> dict:
+        """What would move where. Reads only; with ``scan`` it first indexes the folder (still read-only)."""
         try:
             check_destination(source, dest)
         except DestinationError as exc:
             return {'ok': False, 'code': exc.code}
-        items = self.decisions(source)
+        if scan:
+            if self._thread and self._thread.is_alive():
+                return {'ok': False, 'code': 'organize_running'}
+            if not os.path.isdir(source):
+                return {'ok': False, 'code': 'folder_not_found'}
+            started = self.jobs.start_scan(source)
+            if started.get('job_id'):
+                self.jobs.wait(started['job_id'], 600)
+        items = self.all_decisions(source, dest)
         work = self._work(source, dest, items)
-        known = self._organizer().known_outputs(dest)
         needed = set(self._needing_recognition(items))
         size = sum(i['row']['size'] for i in items)
+        organizer = self._organizer()
+        same_volume = organizer.same_volume
+        cross = sum(1 for w in work if not same_volume(w.source, os.path.dirname(os.path.join(dest, *w.relative.split('/')))))
+        in_place = sum(1 for w in work if os.path.normcase(os.path.realpath(w.source)) == os.path.normcase(os.path.realpath(os.path.join(dest, *w.relative.split('/')))))
+        moves = [{'from': w.source, 'to': os.path.join(dest, *w.relative.split('/')), 'kind': w.kind}
+                 for w in work if w.source not in needed and not os.path.normcase(w.source) == os.path.normcase(os.path.join(dest, *w.relative.split('/')))][:200]
         free = None
         try:
             from meloshelf.infrastructure.organizer import _nearest_existing
@@ -217,8 +251,8 @@ class OrganizeService:
                 'ready': sum(1 for i in items if i['decision'].status == 'organize' and i['row']['path'] not in needed),
                 'will_recognise': len(needed),
                 'review': sum(1 for i in items if i['decision'].status == 'review' and i['row']['path'] not in needed),
-                'already_organized': sum(1 for w in work if w.source in known and known[w.source]['relative'] == w.relative),
-                'bytes': size, 'free_bytes': free, 'enough_space': free is None or free >= size,
+                'already_organized': in_place, 'moves': moves, 'cross_volume': cross,
+                'bytes': size, 'free_bytes': free, 'enough_space': free is None or cross == 0 or free >= size,
                 'destination_exists': os.path.isdir(dest)}
 
     # ── running ──────────────────────────────────────────────────────────────────
@@ -236,7 +270,7 @@ class OrganizeService:
             self._control = None
             self._status.update({'source': source, 'dest': dest, 'run_id': '', 'scan_job': '', 'identify_job': '',
                                  'phases_seen': [], 'summary': {}, 'warnings': [], 'recognition_blocker': '', 'error_code': '',
-                                 'started_at': self.clock()})
+                                 'started_at': self.clock(), 'phase': 'scanning'})   # never show the previous run's result
             self._thread = threading.Thread(target=self._guarded, args=(source, dest, offline), name='organize', daemon=True)
             self._thread.start()
         return {'started': True}
@@ -286,23 +320,25 @@ class OrganizeService:
             if not self._status['started_at']:
                 self._status['started_at'] = self.clock()
         check_destination(source, dest)
+        self._organizer().adopt_unfinished(dest)      # settle what an interrupted run left, before anything is planned
 
         self._cover_cache = {}
         self._phase('scanning')
-        started = self.jobs.start_scan(source)
-        if not started.get('job_id'):
-            self._fail('folder_not_found')
-            return {}
-        self._status['scan_job'] = started['job_id']
-        if not self._await(started['job_id']):
-            return self._stopped()
-        job = self.jobs.store.get(started['job_id'])
-        if job and job['state'] in ('FAILED', 'failed'):
-            self._fail('scan_failed')
-            return {}
+        for root in [source] + ([self.review_root(dest)] if os.path.isdir(self.review_root(dest)) else []):
+            started = self.jobs.start_scan(root)
+            if not started.get('job_id'):
+                self._fail('folder_not_found')
+                return {}
+            self._status['scan_job'] = started['job_id']
+            if not self._await(started['job_id']):
+                return self._stopped()
+            job = self.jobs.store.get(started['job_id'])
+            if job and job['state'] in ('FAILED', 'failed'):
+                self._fail('scan_failed')
+                return {}
 
         self._phase('recognizing')
-        items = self.decisions(source)
+        items = self.all_decisions(source, dest)
         wanted = self._needing_recognition(items)
         if wanted:
             identify = self.jobs.start_identify(len(wanted), offline, paths=wanted)
@@ -317,7 +353,7 @@ class OrganizeService:
                 self._status['recognition_blocker'] = 'recognition_not_started'
 
         self._phase('planning')
-        items = self.decisions(source)
+        items = self.all_decisions(source, dest)
         work = self._work(source, dest, items)
 
         if self.covers is not None:
@@ -327,7 +363,7 @@ class OrganizeService:
                 return self._stopped()
             work = [replace(w, cover=found.get(w.source, '')) for w in work]
 
-        self._phase('copying')
+        self._phase('moving')
         organizer = self._organizer()
         run_id = organizer.create_run(source, dest, work)
         self._status['run_id'] = run_id
@@ -340,7 +376,7 @@ class OrganizeService:
         if result == 'failed':
             self._status['error_code'] = organizer.run(run_id)['message'] or 'organize_failed'
         if result in ('completed', 'completed_with_errors'):
-            self._embed_covers(source, dest)       # copies made by earlier runs get covers confirmed since
+            self._embed_covers(source, dest)       # files moved by earlier runs get covers confirmed since
         self._cover_cache = {}                     # what a run found is only valid for that run
         self._phase(phase)
         return summary
@@ -379,36 +415,35 @@ class OrganizeService:
         """Embed each album's CONFIRMED cover in organized copies that lack one. Only copies are changed, never sources.
         Returns how many copies received a cover."""
         status = self.status()
-        if status['phase'] in ('scanning', 'recognizing', 'planning', 'artwork', 'copying'):
+        if status['phase'] in ('scanning', 'recognizing', 'planning', 'artwork', 'moving'):
             return 0                                # a run is in progress and will add covers itself
         return self._embed_covers(status.get('source') or '', status.get('dest') or '')
 
     def _embed_covers(self, source: str, dest: str) -> int:
-        if self.covers is None or not source or not dest:
+        """Embed each album's CONFIRMED cover in organized files that lack one."""
+        if self.covers is None or not dest or not os.path.isdir(dest):
             return 0
         organizer = self._organizer()
-        known = organizer.known_outputs(dest)
         albums: dict = {}
-        for entry in self.decisions(source):
-            decision = entry['decision']
-            path = entry['row']['path']
-            if decision.status == 'organize' and decision.album and path in known and known[path]['kind'] == 'organize':
+        review = self.review_root(dest)
+        for entry in self.decisions(dest):
+            decision, path = entry['decision'], entry['row']['path']
+            if decision.status == 'organize' and decision.album and not path.startswith(review):
                 albums.setdefault((decision.artist, decision.album), []).append((path, decision))
         count = 0
         for members in albums.values():
-            copies = [str(Path(dest, *known[path]['relative'].split('/'))) for path, _ in members]
             decision = members[0][1]
             key = (decision.artist.lower(), decision.album.lower())
             if key in self._cover_cache:
                 cover = self._cover_cache[key]
             else:
                 try:
-                    cover = self.covers.cover_for(decision, {'paths': copies}) or ''
+                    cover = self.covers.cover_for(decision, {'paths': [p for p, _ in members]}) or ''
                 except Exception:
                     log.warning('cover lookup failed', exc_info=True)
                     continue
             for path, _ in members:
-                if cover and organizer.embed_cover(dest, path, cover):
+                if cover and organizer.embed_cover_at(path, cover):
                     count += 1
         return count
 
@@ -419,17 +454,20 @@ class OrganizeService:
     # ── results ──────────────────────────────────────────────────────────────────
 
     def summary(self, run_id: str) -> dict:
+        """Counts what really happened: placements that were verified, originals that were removed, files still waiting."""
         organizer = self._organizer()
         items = organizer.items(run_id)
         run = organizer.run(run_id)
         placed = [i for i in items if i['state'] in ('done', 'skipped')]
         return {'run_id': run_id, 'state': run['state'] if run else '', 'total': len(items),
+                'moved': sum(1 for i in items if i['state'] == 'done'),
+                'sources_removed': sum(1 for i in items if i['state'] == 'done' and i['source_removed']),
                 'organized': sum(1 for i in placed if i['kind'] == 'organize'),
                 'review': sum(1 for i in placed if i['kind'] == 'review'),
                 'recognized': sum(1 for i in placed if i['kind'] == 'organize' and i['reason'] == 'recognition'),
-                'copied': sum(1 for i in items if i['state'] == 'done'),
                 'skipped': sum(1 for i in items if i['state'] == 'skipped'),
                 'failed': sum(1 for i in items if i['state'] == 'failed'),
+                'needs_recovery': sum(1 for i in items if i['state'] == 'failed' and i['error'] in ('source_not_removed', 'recovery_required', 'destination_unverified')),
                 'tags_not_written': sum(1 for i in items if i['warning'] == 'tags_not_written'),
                 'dest': run['dest_root'] if run else ''}
 

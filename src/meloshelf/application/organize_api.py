@@ -68,7 +68,7 @@ def post(server, path: str, payload: dict) -> tuple[int, dict]:
         folders = _folders(payload)
         if folders is None:
             return 400, ec.body('folder_not_found')
-        result = service.preview(*folders)
+        result = service.preview(*folders, scan=bool(payload.get('scan')))
         return (200, result) if result['ok'] else (400, ec.body(result['code']))
     if path == '/api/organize/start':
         folders = _folders(payload)
@@ -113,11 +113,12 @@ def post(server, path: str, payload: dict) -> tuple[int, dict]:
 
 
 def review_items(server) -> list[dict]:
-    source = server.organizer.status().get('source') or ''
-    if not source:
+    dest = server.organizer.status().get('dest') or ''
+    review = server.organizer.review_root(dest) if dest else ''
+    if not review or not Path(review).is_dir():
         return []
     items = []
-    for entry in server.organizer.decisions(source):
+    for entry in server.organizer.decisions(review):
         decision = entry['decision']
         if decision.status != 'review':
             continue
