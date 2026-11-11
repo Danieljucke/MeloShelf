@@ -89,3 +89,14 @@ def test_the_connection_result_names_its_code_and_the_page_translates_it():
     script = page.split('<script id="meloshelf-app">', 1)[1]
     assert 'answer.message' in script, 'serverText must read the message of a connection result'
     assert 'serverText(r)' in script, 'the connection test must show the translated text'
+
+
+def test_server_text_is_never_written_as_markup():
+    """A parameter chosen by the server (a field name, a path) must not be able to inject HTML into the page."""
+    from pathlib import Path
+    script = (Path(__file__).resolve().parents[1] / 'src' / 'meloshelf' / 'presentation' / 'web' / 'index.html').read_text(
+        encoding='utf-8').split('<script id="meloshelf-app">', 1)[1]
+    assert "el.textContent=message" in script, 'toasts are text'
+    assert "$('testResult').textContent=" in script and "$('testResult').innerHTML" not in script
+    helper = script.split('function serverText(answer){', 1)[1].split('\n  }\n', 1)[0]
+    assert 'innerHTML' not in helper and 'esc(' not in helper, 'serverText returns text; the caller writes it as text'
