@@ -112,7 +112,8 @@ class AppConfig:
         self.store.set_setting(FPCALC_SETTING, cleaned)
 
     def fpcalc_location(self) -> FpcalcLocation:
-        return locate_fpcalc(configured=self.store.get_setting(FPCALC_SETTING, ''), env=self.env, which=self._which)
+        return locate_fpcalc(configured=self.store.get_setting(FPCALC_SETTING, ''), env=self.env, which=self._which,
+                             common_dirs=conventional_fpcalc_dirs(self.env))
 
     # ── reporting (no values) ───────────────────────────────────────────────
 
@@ -126,6 +127,20 @@ class AppConfig:
             'fpcalc': {'configured': location.path is not None, 'source': location.source},
             'secure_store': {'available': self.secrets.available(), 'backend': getattr(self.secrets, 'backend', '')},
         }
+
+
+def conventional_fpcalc_dirs(env=None) -> list[str]:
+    """Where people usually unzip Chromaprint on Windows, so a first run works without editing PATH."""
+    import os
+    env = os.environ if env is None else env
+    drive = env.get('SystemDrive')
+    roots = [env.get('ProgramFiles'), env.get('ProgramFiles(x86)'), env.get('LOCALAPPDATA'),
+             drive and drive + '/Tools', drive and drive + '/']
+    folders = []
+    for root in roots:
+        if root:
+            folders += [os.path.join(root, 'chromaprint'), os.path.join(root, 'Chromaprint'), os.path.join(root, 'Programs', 'chromaprint')]
+    return folders
 
 
 def check_fpcalc(path: str) -> bool:

@@ -51,3 +51,16 @@ def test_a_configured_path_that_does_not_exist_is_reported_not_ignored(tmp_path)
 def test_a_relative_or_empty_setting_is_treated_as_not_configured(tmp_path):
     location = locate_fpcalc(configured='  ', env={}, which=lambda name: '/usr/bin/fpcalc')
     assert location.source == 'PATH'
+
+
+def test_a_conventional_install_folder_is_found_when_path_has_nothing(tmp_path):
+    exe = make_exe(tmp_path / 'chromaprint')
+    location = locate_fpcalc(env={}, which=no_path, common_dirs=[str(tmp_path / 'nowhere'), str(tmp_path / 'chromaprint')])
+    assert location.path == str(exe) and location.source == 'common location'
+
+
+def test_an_explicit_setting_still_beats_a_conventional_folder(tmp_path):
+    configured = make_exe(tmp_path / 'a')
+    make_exe(tmp_path / 'b')
+    location = locate_fpcalc(configured=str(configured), env={}, which=no_path, common_dirs=[str(tmp_path / 'b')])
+    assert location.path == str(configured) and location.source == 'setting'

@@ -24,6 +24,7 @@ DEMO_ONLY_STRINGS = ('Daft Punk', 'Nina Simone', 'Miles Davis', 'Blinding Lights
 @contextmanager
 def running(tmp_path, **options):
     options.setdefault('fingerprinter', Fingerprinter(which=lambda name: None))  # fpcalc not installed
+    options.setdefault('environ', {})  # nor found in conventional folders of the machine running the tests
     server = create_server(db_path=tmp_path / 'lib.sqlite3', html_path=PACKAGED_PAGE, **options)
     thread = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': .01}, daemon=True)
     thread.start()

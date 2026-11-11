@@ -18,8 +18,10 @@ class FpcalcLocation:
     problem: str = ''
 
 
-def locate_fpcalc(*, configured: str | None = None, env=None, which: Callable = shutil.which) -> FpcalcLocation:
-    """Find the Chromaprint executable: explicit setting, then MELOSHELF_FPCALC, then PATH.
+def locate_fpcalc(*, configured: str | None = None, env=None, which: Callable = shutil.which,
+                  common_dirs=()) -> FpcalcLocation:
+    """Find the Chromaprint executable: explicit setting, then MELOSHELF_FPCALC, then PATH, then the folders
+    ``common_dirs`` names (conventional install places the caller chooses; none by default).
 
     A configured location that does not exist is reported, never silently replaced.
     """
@@ -36,6 +38,11 @@ def locate_fpcalc(*, configured: str | None = None, env=None, which: Callable = 
     found = which('fpcalc')
     if found:
         return FpcalcLocation(found, 'PATH')
+    for folder in common_dirs:
+        for name in ('fpcalc.exe', 'fpcalc'):
+            candidate = Path(folder) / name
+            if candidate.is_file():
+                return FpcalcLocation(str(candidate), 'common location')
     return FpcalcLocation(None, 'none',
                           'fpcalc was not found. Set MELOSHELF_FPCALC to the full path of fpcalc.exe '
                           'or add its folder to PATH.')
