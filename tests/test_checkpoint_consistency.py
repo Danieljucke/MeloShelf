@@ -157,3 +157,51 @@ def test_the_local_checkpoint_passes_the_structural_checks_when_present():
     errors, _ = checker.validate(state, commit_exists=facts['commit_exists'],
                                  schema_version=checker.schema_version(), head=facts['head'])
     assert errors == [], errors
+
+
+# ── current state versus history, and staleness ─────────────────────────────────
+
+def test_strict_mode_requires_the_last_completed_commit_to_be_head():
+    errors, _ = check(good_state(), strict=True, same_commit=lambda a, b: False)
+    assert any('is not HEAD' in e for e in errors)
+    errors, _ = check(good_state(), strict=True, same_commit=lambda a, b: True)
+    assert not any('is not HEAD' in e for e in errors)
+
+
+@pytest.mark.parametrize('key', ['tests_last_run', 'round4_next', 'next_exact_action', 'round4_commits', 'commits_this_session'])
+def test_superseded_keys_may_only_live_in_the_historical_section(key):
+    state = good_state()
+    state[key] = 'old value'
+    errors, _ = check(state)
+    assert any(f'{key!r} is historical' in e for e in errors)
+    state = good_state()
+    state['historical'] = {key: 'old value'}
+    assert check(state)[0] == []
+
+
+def test_a_history_entry_is_a_completed_milestone():
+    state = good_state()
+    state['history'].append({'id': 'H9', 'title': 'still running', 'status': 'pending'})
+    errors, _ = check(state)
+    assert any("history entry 'H9' is not done" in e for e in errors)
+
+
+def test_a_recorded_schema_check_must_agree_with_the_schema_version():
+    state = good_state()
+    state['schema_check'] = {'version': 21}
+    errors, _ = check(state)
+    assert any('schema_check' in e for e in errors)
+
+
+def test_a_test_record_dated_in_the_future_is_rejected():
+    state = good_state()
+    state['tests']['date_utc'] = '2999-01-01T00:00:00Z'
+    errors, _ = check(state)
+    assert any('in the future' in e for e in errors)
+
+
+def test_while_tasks_remain_a_next_action_is_required():
+    state = good_state()
+    state['next_action'] = {}
+    errors, _ = check(state)
+    assert any('next_action' in e for e in errors)
