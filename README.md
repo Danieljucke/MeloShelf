@@ -1,15 +1,16 @@
 # MeloShelf
 
-**A local-first music organizer.** Point MeloShelf at a folder of mixed music and at an empty
-destination folder. It scans the music, keeps the files whose tags are reliable as they are,
-identifies the ones that are not (from their sound), and **copies** everything into the destination
-as `Artist/Album/NN - Title.ext`. Files it cannot identify with confidence are copied, untouched, to
-a separate `À vérifier` folder for you to look at. It runs on your own computer and serves its
-interface on a loopback address.
+**A local-first music organizer.** Point MeloShelf at a folder of mixed music and at a destination
+folder. It scans the music, keeps the files whose tags are reliable as they are, identifies the ones
+that are not (from their sound), and **MOVES** every file into the destination as
+`Artist/Album/NN - Title.ext`. Files it cannot identify with confidence are moved, with their original
+names and tags, to a separate `À vérifier` folder for you to look at. It runs on your own computer
+and serves its interface on a loopback address.
 
-> **Your original files are never changed.** MeloShelf copies; it does not move, rename, retag or
-> delete your source library, and there is no Move or Delete mode. Metadata and covers are written
-> only into the *copies* in the destination folder.
+> **MeloShelf moves your files, so it asks first and never trusts a path.** Nothing moves until you
+> confirm a preview of the proposed moves. An original is removed only after its destination has been
+> published and verified against the recorded SHA-256, never merely because a destination path exists.
+> If anything cannot be verified the original is kept and the journal says why. There is no Delete mode.
 
 ## Contents
 
@@ -30,44 +31,51 @@ interface on a loopback address.
 
 ## Organizing your music
 
-1. **Home → choose the music folder and the organized folder → Organize my music.** One
-   confirmation, then it runs on its own. The organized folder cannot be, or sit inside, the music
-   folder (and the reverse), and the free space on its drive is checked first.
+1. **Home → choose the music folder and the destination folder → Organize my music.** MeloShelf
+   scans the folder (read-only), shows a **preview of the proposed moves** and, when the destination
+   is on another drive, says so. Only after you click **Move my files** does anything move. The
+   destination cannot be, or sit inside, the music folder (and the reverse), so organized output is
+   never rescanned as source; free space is checked before a cross-drive transfer begins.
 2. **Phases are reported separately and honestly:** scanning, completing missing information,
-   planning, looking for album covers, copying. A finished scan is not a finished organization;
-   the result screen lists files found, organized, completed automatically, to review, already
-   organized and failed, and says so when recognition could not run (for example, Chromaprint is
-   missing) instead of presenting an organized library that was never identified.
+   planning, looking for album covers, moving. A finished scan is not a finished organization; the
+   result lists files found, **moved**, completed automatically, **awaiting review**, already in place
+   and **failed**, counts real source removals, and says so when recognition could not run (for
+   example, Chromaprint is missing) or when a file needs recovery. Pause, Stop and Resume work.
 3. **What counts as reliable:** a file with a real title, an artist, and tags that do not contradict
    its file name keeps its own metadata and is **not** sent to AcoustID. Numeric or random file
    names, download ids, missing, generic or contradictory tags are looked up with the existing
    Chromaprint + AcoustID + MusicBrainz pipeline. An album is never invented: a recognised song is
    given an album only when the evidence supports one release.
 4. **Needs Review:** anything unresolved (no match, weak evidence, live/studio unclear, contradictory
-   tags) is copied unchanged to `À vérifier` and listed under *Needs Review* with the reason, the
+   tags) is moved unchanged to `À vérifier` and listed under *Needs Review* with the reason, the
    candidates the evidence suggested and an audio player. Fill in title/artist/album, or pick a
-   candidate, and the next run files it properly and removes its review copy.
-5. **Organized Library:** your music as it sits in the organized folder, by artist and album, with
-   each album's cover labelled **Confirmed** (the album's own embedded art, a cover you chose, or the
-   cover of a release the recognised recordings agree on), **Suggested, not verified** (a catalogue
-   search found an album with the same title and artist; shown for you to accept) or **No cover
-   found**. Only confirmed covers are embedded in copies; accepting a suggestion makes it your
-   choice and adds it to that album's copies.
+   candidate, and the file moves from `À vérifier` into its Artist/Album folder. Your correction, the
+   recognition record and the file's stable instance id travel with the file.
+5. **Organized Library:** your music as it sits in the destination, by artist and album, with each
+   album's cover labelled **Confirmed** (the album's own embedded art, a cover you chose, or the cover
+   of a release the recognised recordings agree on), **Suggested, not verified** (a catalogue search
+   found an album with the same title and artist; shown for you to accept) or **No cover found**. Only
+   confirmed covers are embedded in files; accepting a suggestion makes it your choice and adds it to
+   that album's files.
 
-**Safety of the copy engine.** Every file is hashed, copied to a temporary name beside its
-destination, flushed, verified byte for byte, checked against a changed source, tagged (copy only),
-and then atomically renamed into place. Nothing overwrites an existing file: collisions get
-` (2)`, ` (3)`. A durable journal records each step, so a crash, a closed window or a power cut leaves
-no half-written file and the next run adopts what was already published instead of duplicating it.
-Re-running the same organization copies nothing. Pause, resume and cancel work between files.
+**Safety of the move engine.** On one drive a file is moved with an atomic rename to a temporary name
+beside its destination. Across drives it is transferred to the temporary name, flushed and verified by
+size and SHA-256 against the source. Either way the metadata and cover are written to the staged file,
+which is then atomically published; only then, after the destination matches the journal and the
+original still matches its recorded hash, is the original removed and its folder pruned if the move
+emptied it (never the source root). Nothing overwrites an existing file: collisions get ` (2)`, ` (3)`.
+A durable journal records each step. A crash at any point (staging, after publish, after source
+removal) loses nothing: the next run settles the interrupted move before it plans, so no file is
+duplicated and none is lost. A locked or read-only original stays where it is with a recorded reason.
 
-**Verified behaviour (Windows, this repository).** A temporary library of 916 mixed files — tagged
-songs from several artists, a three-track album, numeric and generic file names, real untagged songs
-copied from a personal library, duplicate names and an embedded-art file — was organized through
-the real application and a real browser: the destination held exactly the 916 files by artist and
-album, the source hashes were identical before and after, a re-run copied 0, and a process killed
-mid-copy resumed to exactly 916 files with no partial or duplicated copy. Album covers were fetched
-from the live MusicBrainz and Cover Art Archive services.
+**Verified behaviour (Windows, this repository).** A temporary library of 100 real audio files
+(tagged albums, loose tracks, numeric and generic names, real untagged songs copied from a personal
+library, duplicate names) was organized through the real application and a real browser: all 100 were
+moved, none remained at its original location, 13 unresolved files sat in `À vérifier`, a corrected
+file moved from there into its Artist/Album folder with its decision and instance id re-keyed,
+the application restarted with consistent journal and database, and a re-run moved nothing. A
+500-file move from `C:` to `F:` (a real cross-drive transfer) was killed mid-transfer and resumed to
+exactly 500 files in place with no partial or duplicated file and every source folder pruned.
 
 **Known limits.** Recognition quality is whatever AcoustID and MusicBrainz return: many real
 songs do not match with enough confidence and are sent to review rather than guessed. Translations of
@@ -107,8 +115,8 @@ Statuses describe evidence:
 | Canonical artist grouping | GREEN | Conservative: no catalogue IDs yet |
 | Album editions | GREEN | Never chosen automatically |
 | Artist and album artwork | VALIDATED (Windows) | Embedded, verified-release and catalogue-search covers, labelled by certainty; live Cover Art Archive |
-| Copy-based organization (Artist/Album, review folder) | VALIDATED (Windows) | Real files, real browser; source hashes unchanged; crash-resume and re-run checked |
-| Move / delete modes | NOT_STARTED | Disabled; not planned until separately approved |
+| Move-based organization (Artist/Album, review folder) | VALIDATED (Windows) | Real files, real browser; same-drive and cross-drive; crash-resume, restart and re-run checked |
+| Delete mode | NOT_STARTED | Not planned |
 | Duplicate detection | NOT_STARTED | Never deletes automatically |
 | Localization | GREEN (machine drafts) | Eight languages; native-speaker review pending |
 
@@ -222,9 +230,9 @@ Details are in [docs/RECOVERY.md](docs/RECOVERY.md).
 ## How it works
 
 ```
-Browser (127.0.0.1) ──► local service ──► scanner ──► your audio files (read only)
+Browser (127.0.0.1) ──► local service ──► scanner ──► your audio files (read while scanning)
                               │          recognition ──► fpcalc, AcoustID, MusicBrainz
-                              │          organizer ──► temp copy ► verify ► atomic rename ► organized folder
+                              │          organizer ──► stage ► verify ► atomic publish ► remove original ► organized folder
                               ▼
                        SQLite library: tracks, jobs, cache, decisions, settings, organizer journal
 ```
@@ -248,7 +256,7 @@ src/meloshelf/
 │   ├── scanner.py               folder discovery and tag reading
 │   ├── recognition.py           fingerprint → lookup → proposal
 │   ├── jobs.py                  durable scan and identification jobs
-│   ├── organize_service.py      scan → identify what needs it → plan → covers → copy workflow
+│   ├── organize_service.py      scan → identify what needs it → plan → covers → move workflow
 │   ├── organize_api.py          organize endpoints (preview, start, library, review, resolve)
 │   ├── album_art.py             album cover lookup: confirmed / suggested / missing
 │   └── webapp.py                loopback HTTP service
@@ -257,8 +265,8 @@ src/meloshelf/
 │   ├── repository.py            track index and aggregates
 │   ├── job_store.py             persisted jobs and items
 │   ├── match_store.py           lookup cache, decisions, settings
-│   ├── organizer.py             copy engine: journal, staging, verification, atomic publish, recovery
-│   ├── tag_writer.py            metadata and covers, written to copies only
+│   ├── organizer.py             move engine: journal, staging, verification, atomic publish, recovery
+│   ├── tag_writer.py            metadata and covers, written to the staged file before it is published
 │   ├── fingerprint.py           fpcalc adapter
 │   ├── music_api.py             AcoustID and MusicBrainz clients
 │   └── tags.py                  tag reader
@@ -292,8 +300,7 @@ Work is test-first. Commits follow Conventional Commits, and branches are `main`
 
 1. Native-speaker review of the seven non-English interface languages.
 2. Duplicate detection (exact, different encodings, related recordings); it will never delete automatically.
-3. Optional Move mode, only after separate approval and its own validation. Today copy is the only mode.
-4. macOS and Linux verification.
+3. macOS and Linux verification.
 
 ## License
 
