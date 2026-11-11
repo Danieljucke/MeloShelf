@@ -7,12 +7,13 @@ application with the public contact and are spaced (the MusicBrainz call shares 
 Transports are injectable so tests never touch the network.
 """
 import html
+import http.client
 import re
 import urllib.error
 import urllib.request
 from urllib.parse import quote, urlencode
 
-from meloshelf.infrastructure.music_api import APIError, RateLimiter, _request_json, provider_limiter
+from meloshelf.infrastructure.music_api import APIError, RateLimiter, _request_json, provider_limiter, read_complete
 from meloshelf.infrastructure.redirect_policy import WIKIMEDIA_IMAGE_HOST, open_restricted
 
 MB_URL = 'https://musicbrainz.org/ws/2/artist/{mbid}?inc=url-rels&fmt=json'
@@ -34,11 +35,13 @@ def _fetch_bytes(url: str, user_agent: str):
     try:
         with open_restricted(request, WIKIMEDIA_IMAGE_HOST) as response:
             content_type = (response.headers.get('Content-Type') or '').split(';')[0].strip().lower()
-            data = response.read(MAX_BYTES + 1)
+            data = read_complete(response, MAX_BYTES)
     except urllib.error.HTTPError as exc:
         raise APIError(f'Wikimedia answered HTTP {exc.code}', retryable=exc.code >= 500, status=exc.code) from exc
     except OSError as exc:
         raise APIError(f'Network error: {type(exc).__name__}', retryable=True) from exc
+    except http.client.HTTPException as exc:  # the photograph stopped part-way
+        raise APIError(f'Network error: {type(exc).__name__}', retryable=True, kind='connection') from exc
     return content_type, data
 
 

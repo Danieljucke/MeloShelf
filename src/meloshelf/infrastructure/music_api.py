@@ -1,6 +1,7 @@
 """Strictly read-only fingerprint and catalog lookups. Never upload audio files."""
 from collections.abc import Callable
 from dataclasses import dataclass
+import http.client
 import json
 import random
 import re
@@ -124,7 +125,7 @@ def call_with_retry(operation, policy: RetryPolicy, *, should_cancel=None, on_th
                 raise
             if exc.retry_after is not None and exc.retry_after > policy.max_retry_after:
                 raise APIError(f'{exc} (provider asked to wait {exc.retry_after:.0f} s; giving up)',
-                               status=exc.status, retry_after=exc.retry_after) from exc
+                               status=exc.status, retry_after=exc.retry_after, kind=exc.kind) from exc
             delay = policy.delay_before(attempt, exc.retry_after)
             if exc.status == 429 and on_throttle:
                 on_throttle(delay)
@@ -160,11 +161,22 @@ def _decode_error_body(exc: HTTPError):
         return None
 
 
+def read_complete(response, limit: int) -> bytes:
+    """Read at most ``limit`` + 1 bytes. A body shorter than its declared Content-Length was interrupted: the
+    connection closed part-way, and urllib returns the partial bytes without complaint, so it is checked here."""
+    data = response.read(limit + 1)
+    headers = getattr(response, 'headers', None)
+    declared = (headers.get('Content-Length') or '').strip() if headers else ''
+    if declared.isdigit() and len(data) <= limit and len(data) < int(declared):
+        raise http.client.IncompleteRead(data, int(declared) - len(data))
+    return data
+
+
 def _request_json(url, *, data=None, headers=None, timeout=15):
     req = Request(url, data=data, headers=headers or {}, method='POST' if data is not None else 'GET')
     try:
         with urlopen(req, timeout=timeout) as response:
-            raw = response.read(3_000_001)
+            raw = read_complete(response, 3_000_000)
     except HTTPError as exc:
         # AcoustID answers rejected requests with HTTP 400 and a JSON error body; keep that body.
         payload = _decode_error_body(exc)
@@ -181,12 +193,14 @@ def _request_json(url, *, data=None, headers=None, timeout=15):
         kind = _network_kind(exc)
         raise APIError(f'Network error ({kind}): {type(exc).__name__}', retryable=kind in ('timeout', 'connection'),
                        kind=kind) from exc
+    except http.client.HTTPException as exc:  # the answer stopped part-way (IncompleteRead) or broke the protocol
+        raise APIError(f'Network error (connection): {type(exc).__name__}', retryable=True, kind='connection') from exc
     if len(raw) > 3_000_000:
-        raise APIError('API response too large')
+        raise APIError('API response too large', kind='malformed')
     try:
         return json.loads(raw.decode('utf-8'))
     except (ValueError, UnicodeDecodeError) as exc:
-        raise APIError('Provider returned a malformed response') from exc
+        raise APIError('Provider returned a malformed response', kind='malformed') from exc
 
 
 class _ProviderClient:

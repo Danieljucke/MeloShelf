@@ -6,6 +6,7 @@ remembered so it is not requested again; a network failure is not, so a later at
 The browser never contacts the archive: it asks this service, which serves the cached bytes.
 """
 import hashlib
+import http.client
 import logging
 import re
 import time
@@ -13,6 +14,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from meloshelf.infrastructure.music_api import read_complete
 from meloshelf.infrastructure.redirect_policy import ARCHIVE_IMAGE_HOST, open_restricted
 
 log = logging.getLogger(__name__)
@@ -37,11 +39,13 @@ def fetch_from_archive(url: str):
     try:
         with open_restricted(request, ARCHIVE_IMAGE_HOST) as response:
             content_type = (response.headers.get('Content-Type') or '').split(';')[0].strip().lower()
-            data = response.read(MAX_IMAGE_BYTES + 1)
+            data = read_complete(response, MAX_IMAGE_BYTES)
     except urllib.error.HTTPError as exc:
         if exc.code == 404:
             return 'missing', '', b''
         raise OSError(f'Cover Art Archive answered HTTP {exc.code}') from exc
+    except http.client.HTTPException as exc:  # the image stopped part-way: a network failure, not a missing cover
+        raise OSError(f'Cover download interrupted: {type(exc).__name__}') from exc
     return ('image', content_type, data) if content_type in _MAGIC else ('other', content_type, data)
 
 
