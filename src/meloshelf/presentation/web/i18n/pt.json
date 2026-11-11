@@ -951,5 +951,8 @@
   "lib.art.acceptall": "Aceitar todas as capas sugeridas",
   "src.common_location": "encontrado em uma pasta de instalação padrão",
   "org.again": "Organizar novamente",
-  "org.phase.artwork": "Procurando capas de álbuns"
+  "org.phase.artwork": "Procurando capas de álbuns",
+  "org.setup": "Conclua a configuração para que o MeloShelf identifique músicas sem tags. Faltando: {missing}. Até lá, os arquivos a identificar vão para revisão.",
+  "org.setup.fpcalc": "Chromaprint (fpcalc)",
+  "org.setup.key": "chave do AcoustID"
 }

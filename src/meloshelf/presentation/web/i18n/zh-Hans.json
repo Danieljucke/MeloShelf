@@ -951,5 +951,8 @@
   "lib.art.acceptall": "接受所有建议的封面",
   "src.common_location": "在标准安装文件夹中找到",
   "org.again": "重新整理",
-  "org.phase.artwork": "正在查找专辑封面"
+  "org.phase.artwork": "正在查找专辑封面",
+  "org.setup": "请完成设置，让 MeloShelf 能识别没有标签的音乐。缺少：{missing}。在此之前，需要识别的文件会进入待检查。",
+  "org.setup.fpcalc": "Chromaprint (fpcalc)",
+  "org.setup.key": "AcoustID 密钥"
 }

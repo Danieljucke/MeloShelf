@@ -951,5 +951,8 @@
   "lib.art.acceptall": "सभी सुझाए गए कवर स्वीकार करें",
   "src.common_location": "मानक इंस्टॉल फ़ोल्डर में मिला",
   "org.again": "फिर से व्यवस्थित करें",
-  "org.phase.artwork": "एल्बम कवर खोजे जा रहे हैं"
+  "org.phase.artwork": "एल्बम कवर खोजे जा रहे हैं",
+  "org.setup": "MeloShelf बिना टैग वाला संगीत पहचान सके, इसके लिए सेटअप पूरा करें। अनुपस्थित: {missing}। तब तक पहचान की ज़रूरत वाली फ़ाइलें समीक्षा में जाएँगी।",
+  "org.setup.fpcalc": "Chromaprint (fpcalc)",
+  "org.setup.key": "AcoustID कुंजी"
 }

@@ -951,5 +951,8 @@
   "lib.art.acceptall": "Accepter toutes les pochettes suggérées",
   "src.common_location": "trouvé dans un dossier d’installation standard",
   "org.again": "Réorganiser",
-  "org.phase.artwork": "Recherche des pochettes d’album"
+  "org.phase.artwork": "Recherche des pochettes d’album",
+  "org.setup": "Terminez la configuration pour que MeloShelf puisse identifier la musique sans étiquettes. Manque : {missing}. D’ici là, les fichiers à identifier vont dans la vérification.",
+  "org.setup.fpcalc": "Chromaprint (fpcalc)",
+  "org.setup.key": "clé AcoustID"
 }

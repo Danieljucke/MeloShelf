@@ -951,5 +951,8 @@
   "lib.art.acceptall": "Aceptar todas las portadas sugeridas",
   "src.common_location": "encontrado en una carpeta de instalación estándar",
   "org.again": "Organizar de nuevo",
-  "org.phase.artwork": "Buscando portadas de álbumes"
+  "org.phase.artwork": "Buscando portadas de álbumes",
+  "org.setup": "Termina la configuración para que MeloShelf pueda identificar música sin etiquetas. Falta: {missing}. Mientras tanto, los archivos por identificar van a revisión.",
+  "org.setup.fpcalc": "Chromaprint (fpcalc)",
+  "org.setup.key": "clave de AcoustID"
 }

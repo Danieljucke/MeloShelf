@@ -951,5 +951,8 @@
   "lib.art.acceptall": "Accept all suggested covers",
   "src.common_location": "found in a standard install folder",
   "org.again": "Organize again",
-  "org.phase.artwork": "Looking for album covers"
+  "org.phase.artwork": "Looking for album covers",
+  "org.setup": "Finish setup so MeloShelf can identify untagged music. Missing: {missing}. Until then, files that need identifying go to review.",
+  "org.setup.fpcalc": "Chromaprint (fpcalc)",
+  "org.setup.key": "AcoustID key"
 }

@@ -1,15 +1,20 @@
 # MeloShelf
 
-**A local-first music library organizer.** MeloShelf reads the music folder you choose, indexes
-every track, identifies recordings from their sound, and proposes what each file should be called
-and where it belongs. It runs on your own computer and serves its interface on a loopback address.
+**A local-first music organizer.** Point MeloShelf at a folder of mixed music and at an empty
+destination folder. It scans the music, keeps the files whose tags are reliable as they are,
+identifies the ones that are not (from their sound), and **copies** everything into the destination
+as `Artist/Album/NN - Title.ext`. Files it cannot identify with confidence are copied, untouched, to
+a separate `À vérifier` folder for you to look at. It runs on your own computer and serves its
+interface on a loopback address.
 
-> **Current release: 0.2.0, read-only.** MeloShelf does not rename, retag, move, overwrite or
-> delete any audio file. The file-safety engine is not built yet. See [Project status](#project-status).
+> **Your original files are never changed.** MeloShelf copies; it does not move, rename, retag or
+> delete your source library, and there is no Move or Delete mode. Metadata and covers are written
+> only into the *copies* in the destination folder.
 
 ## Contents
 
-- [What it does today](#what-it-does-today)
+- [Organizing your music](#organizing-your-music)
+- [What else it does](#what-it-does-today)
 - [Project status](#project-status)
 - [Windows setup](#windows-setup)
 - [Configuring identification](#configuring-identification)
@@ -22,6 +27,52 @@ and where it belongs. It runs on your own computer and serves its interface on a
 - [Security and privacy](#security-and-privacy)
 - [Roadmap](#roadmap)
 - [License](#license)
+
+## Organizing your music
+
+1. **Home → choose the music folder and the organized folder → Organize my music.** One
+   confirmation, then it runs on its own. The organized folder cannot be, or sit inside, the music
+   folder (and the reverse), and the free space on its drive is checked first.
+2. **Phases are reported separately and honestly:** scanning, completing missing information,
+   planning, looking for album covers, copying. A finished scan is not a finished organization;
+   the result screen lists files found, organized, completed automatically, to review, already
+   organized and failed, and says so when recognition could not run (for example, Chromaprint is
+   missing) instead of presenting an organized library that was never identified.
+3. **What counts as reliable:** a file with a real title, an artist, and tags that do not contradict
+   its file name keeps its own metadata and is **not** sent to AcoustID. Numeric or random file
+   names, download ids, missing, generic or contradictory tags are looked up with the existing
+   Chromaprint + AcoustID + MusicBrainz pipeline. An album is never invented: a recognised song is
+   given an album only when the evidence supports one release.
+4. **Needs Review:** anything unresolved (no match, weak evidence, live/studio unclear, contradictory
+   tags) is copied unchanged to `À vérifier` and listed under *Needs Review* with the reason, the
+   candidates the evidence suggested and an audio player. Fill in title/artist/album, or pick a
+   candidate, and the next run files it properly and removes its review copy.
+5. **Organized Library:** your music as it sits in the organized folder, by artist and album, with
+   each album's cover labelled **Confirmed** (the album's own embedded art, a cover you chose, or the
+   cover of a release the recognised recordings agree on), **Suggested, not verified** (a catalogue
+   search found an album with the same title and artist; shown for you to accept) or **No cover
+   found**. Only confirmed covers are embedded in copies; accepting a suggestion makes it your
+   choice and adds it to that album's copies.
+
+**Safety of the copy engine.** Every file is hashed, copied to a temporary name beside its
+destination, flushed, verified byte for byte, checked against a changed source, tagged (copy only),
+and then atomically renamed into place. Nothing overwrites an existing file: collisions get
+` (2)`, ` (3)`. A durable journal records each step, so a crash, a closed window or a power cut leaves
+no half-written file and the next run adopts what was already published instead of duplicating it.
+Re-running the same organization copies nothing. Pause, resume and cancel work between files.
+
+**Verified behaviour (Windows, this repository).** A temporary library of 916 mixed files — tagged
+songs from several artists, a three-track album, numeric and generic file names, real untagged songs
+copied from a personal library, duplicate names and an embedded-art file — was organized through
+the real application and a real browser: the destination held exactly the 916 files by artist and
+album, the source hashes were identical before and after, a re-run copied 0, and a process killed
+mid-copy resumed to exactly 916 files with no partial or duplicated copy. Album covers were fetched
+from the live MusicBrainz and Cover Art Archive services.
+
+**Known limits.** Recognition quality is whatever AcoustID and MusicBrainz return: many real
+songs do not match with enough confidence and are sent to review rather than guessed. Translations of
+the interface into the seven non-English languages are machine drafts that **native speakers have not
+reviewed**. Only Windows has been tested.
 
 ## What it does today
 
@@ -50,15 +101,16 @@ Statuses describe evidence:
 | Error explanations | GREEN | Outcome catalogue |
 | Evidence scoring and ranking | GREEN | Reproducible tests |
 | Automatic approval policy | GREEN | Policy and persistence tested; not yet shown in the interface |
-| Chromaprint (`fpcalc`) | BLOCKED on this machine | Installed at a non-PATH location; add it to `PATH` (see setup) |
-| AcoustID identification | BLOCKED (needs your key) | Mocked tests only |
-| MusicBrainz enrichment | GREEN (mocked) | Needs a contact User-Agent to run live |
+| Chromaprint (`fpcalc`) | VALIDATED (Windows) | Found on PATH or in a standard install folder; a changed location applies without a restart |
+| AcoustID identification | VALIDATED (Windows) | Live lookups on a small controlled set; needs your key |
+| MusicBrainz enrichment | VALIDATED (Windows) | Live; needs a contact User-Agent |
 | Canonical artist grouping | GREEN | Conservative: no catalogue IDs yet |
-| Album editions | NOT_STARTED | Phase B |
-| Artist and album artwork | NOT_STARTED | Phase C |
-| Duplicate detection | NOT_STARTED | Phase D |
-| Localization | NOT_STARTED | |
-| File organization (move, rename, tag write) | NOT_STARTED | Disabled until the safety engine is validated |
+| Album editions | GREEN | Never chosen automatically |
+| Artist and album artwork | VALIDATED (Windows) | Embedded, verified-release and catalogue-search covers, labelled by certainty; live Cover Art Archive |
+| Copy-based organization (Artist/Album, review folder) | VALIDATED (Windows) | Real files, real browser; source hashes unchanged; crash-resume and re-run checked |
+| Move / delete modes | NOT_STARTED | Disabled; not planned until separately approved |
+| Duplicate detection | NOT_STARTED | Never deletes automatically |
+| Localization | GREEN (machine drafts) | Eight languages; native-speaker review pending |
 
 **Platforms:** developed and run on Windows 11 with Python 3.13. macOS and Linux are untested.
 
@@ -101,7 +153,7 @@ program. At startup MeloShelf prints one line per requirement (`OK`, `MISSING` o
 fpcalc -version
 ```
 
-If you cannot add it to `PATH`, MeloShelf reports "Chromaprint (fpcalc) is not installed" and disables the identification button until it can run `fpcalc`.
+You do not have to edit `PATH`. MeloShelf also looks in standard install folders (for example `C:\Tools\chromaprint` or `Program Files\Chromaprint`), and you can paste the full path to `fpcalc.exe` in **Settings**; the change applies at once, with no restart. If it cannot be found, Home says what is missing, files that need identifying are sent to review rather than guessed, and the result screen reports that recognition did not run.
 
 ### 2. AcoustID key
 
@@ -172,8 +224,9 @@ Details are in [docs/RECOVERY.md](docs/RECOVERY.md).
 ```
 Browser (127.0.0.1) ──► local service ──► scanner ──► your audio files (read only)
                               │          recognition ──► fpcalc, AcoustID, MusicBrainz
+                              │          organizer ──► temp copy ► verify ► atomic rename ► organized folder
                               ▼
-                       SQLite library: tracks, jobs, cache, decisions, settings
+                       SQLite library: tracks, jobs, cache, decisions, settings, organizer journal
 ```
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for layers, the database concurrency model and the API.
@@ -187,18 +240,25 @@ src/meloshelf/
 │   ├── models.py                track model and tag classification
 │   ├── matching.py              evidence scoring
 │   ├── decisions.py             automatic approval policy
+│   ├── classify.py              reliable tags vs needs recognition vs review
+│   ├── organize.py              Artist/Album planning, Windows-safe names, collisions
 │   ├── artists.py               canonical artist identity
 │   └── outcomes.py              failure catalogue
 ├── application/                 use cases
 │   ├── scanner.py               folder discovery and tag reading
 │   ├── recognition.py           fingerprint → lookup → proposal
 │   ├── jobs.py                  durable scan and identification jobs
+│   ├── organize_service.py      scan → identify what needs it → plan → covers → copy workflow
+│   ├── organize_api.py          organize endpoints (preview, start, library, review, resolve)
+│   ├── album_art.py             album cover lookup: confirmed / suggested / missing
 │   └── webapp.py                loopback HTTP service
 ├── infrastructure/              adapters
 │   ├── database.py              SQLite setup, migrations, read/write coordination
 │   ├── repository.py            track index and aggregates
 │   ├── job_store.py             persisted jobs and items
 │   ├── match_store.py           lookup cache, decisions, settings
+│   ├── organizer.py             copy engine: journal, staging, verification, atomic publish, recovery
+│   ├── tag_writer.py            metadata and covers, written to copies only
 │   ├── fingerprint.py           fpcalc adapter
 │   ├── music_api.py             AcoustID and MusicBrainz clients
 │   └── tags.py                  tag reader
@@ -230,12 +290,10 @@ Work is test-first. Commits follow Conventional Commits, and branches are `main`
 
 ## Roadmap
 
-1. **Phase A (finishing):** live identification check on a small controlled set; show automatic approvals in the interface.
-2. **Phase B:** album editions and edition selection — see [docs/PHASE_B_PLAN.md](docs/PHASE_B_PLAN.md).
-3. **Phase C:** artist photographs and album artwork from verified sources; cached thumbnails.
-4. **Phase D:** duplicate detection (exact, different encodings, related recordings). Never deletes automatically.
-5. **Safety engine:** transaction journal, backups, verification and crash recovery, validated before any file change is enabled.
-6. **Interface:** QA rounds, artist cleanup, collapsible sidebar, localization.
+1. Native-speaker review of the seven non-English interface languages.
+2. Duplicate detection (exact, different encodings, related recordings); it will never delete automatically.
+3. Optional Move mode, only after separate approval and its own validation. Today copy is the only mode.
+4. macOS and Linux verification.
 
 ## License
 

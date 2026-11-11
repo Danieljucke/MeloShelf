@@ -951,5 +951,8 @@
   "lib.art.acceptall": "推奨カバーをすべて受け入れる",
   "src.common_location": "標準のインストール先フォルダーで見つかりました",
   "org.again": "もう一度整理する",
-  "org.phase.artwork": "アルバムカバーを探しています"
+  "org.phase.artwork": "アルバムカバーを探しています",
+  "org.setup": "タグのない音楽を MeloShelf が識別できるよう、設定を完了してください。不足：{missing}。それまで、識別が必要なファイルは確認フォルダーに入ります。",
+  "org.setup.fpcalc": "Chromaprint (fpcalc)",
+  "org.setup.key": "AcoustID キー"
 }
