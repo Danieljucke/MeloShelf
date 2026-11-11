@@ -948,5 +948,8 @@
   "lib.art.plausible": "Portada sugerida, sin verificar",
   "lib.art.missing": "No se encontró portada",
   "lib.art.accept": "Usar esta portada",
-  "lib.art.acceptall": "Aceptar todas las portadas sugeridas"
+  "lib.art.acceptall": "Aceptar todas las portadas sugeridas",
+  "src.common_location": "encontrado en una carpeta de instalación estándar",
+  "org.again": "Organizar de nuevo",
+  "org.phase.artwork": "Buscando portadas de álbumes"
 }

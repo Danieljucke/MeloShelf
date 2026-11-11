@@ -948,5 +948,8 @@
   "lib.art.plausible": "Capa sugerida, não verificada",
   "lib.art.missing": "Nenhuma capa encontrada",
   "lib.art.accept": "Usar esta capa",
-  "lib.art.acceptall": "Aceitar todas as capas sugeridas"
+  "lib.art.acceptall": "Aceitar todas as capas sugeridas",
+  "src.common_location": "encontrado em uma pasta de instalação padrão",
+  "org.again": "Organizar novamente",
+  "org.phase.artwork": "Procurando capas de álbuns"
 }

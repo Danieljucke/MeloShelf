@@ -948,5 +948,8 @@
   "lib.art.plausible": "제안된 커버, 확인되지 않음",
   "lib.art.missing": "커버를 찾을 수 없음",
   "lib.art.accept": "이 커버 사용",
-  "lib.art.acceptall": "제안된 커버 모두 수락"
+  "lib.art.acceptall": "제안된 커버 모두 수락",
+  "src.common_location": "표준 설치 폴더에서 찾음",
+  "org.again": "다시 정리하기",
+  "org.phase.artwork": "앨범 커버를 찾는 중"
 }

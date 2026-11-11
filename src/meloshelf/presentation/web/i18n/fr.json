@@ -948,5 +948,8 @@
   "lib.art.plausible": "Pochette suggérée, non vérifiée",
   "lib.art.missing": "Aucune pochette trouvée",
   "lib.art.accept": "Utiliser cette pochette",
-  "lib.art.acceptall": "Accepter toutes les pochettes suggérées"
+  "lib.art.acceptall": "Accepter toutes les pochettes suggérées",
+  "src.common_location": "trouvé dans un dossier d’installation standard",
+  "org.again": "Réorganiser",
+  "org.phase.artwork": "Recherche des pochettes d’album"
 }

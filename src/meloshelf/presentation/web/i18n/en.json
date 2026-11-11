@@ -948,5 +948,8 @@
   "lib.art.plausible": "Suggested cover, not verified",
   "lib.art.missing": "No cover found",
   "lib.art.accept": "Use this cover",
-  "lib.art.acceptall": "Accept all suggested covers"
+  "lib.art.acceptall": "Accept all suggested covers",
+  "src.common_location": "found in a standard install folder",
+  "org.again": "Organize again",
+  "org.phase.artwork": "Looking for album covers"
 }

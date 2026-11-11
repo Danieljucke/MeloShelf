@@ -948,5 +948,8 @@
   "lib.art.plausible": "सुझाया गया कवर, सत्यापित नहीं",
   "lib.art.missing": "कोई कवर नहीं मिला",
   "lib.art.accept": "यह कवर उपयोग करें",
-  "lib.art.acceptall": "सभी सुझाए गए कवर स्वीकार करें"
+  "lib.art.acceptall": "सभी सुझाए गए कवर स्वीकार करें",
+  "src.common_location": "मानक इंस्टॉल फ़ोल्डर में मिला",
+  "org.again": "फिर से व्यवस्थित करें",
+  "org.phase.artwork": "एल्बम कवर खोजे जा रहे हैं"
 }

@@ -948,5 +948,8 @@
   "lib.art.plausible": "推奨カバー（未確認）",
   "lib.art.missing": "カバーが見つかりません",
   "lib.art.accept": "このカバーを使う",
-  "lib.art.acceptall": "推奨カバーをすべて受け入れる"
+  "lib.art.acceptall": "推奨カバーをすべて受け入れる",
+  "src.common_location": "標準のインストール先フォルダーで見つかりました",
+  "org.again": "もう一度整理する",
+  "org.phase.artwork": "アルバムカバーを探しています"
 }

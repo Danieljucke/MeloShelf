@@ -8,6 +8,7 @@ failed). Everything here is restartable: running the same workflow again resumes
 import dataclasses
 import json
 import logging
+from dataclasses import replace
 import os
 import threading
 import time
@@ -68,7 +69,7 @@ class OrganizeService:
     def _load(self) -> dict:
         saved = self.store.get_setting(SETTING, None)
         base = {'phase': 'idle', 'source': '', 'dest': '', 'run_id': '', 'scan_job': '', 'identify_job': '',
-                'phases_seen': [], 'summary': {}, 'warnings': [], 'recognition_blocker': '', 'error_code': '', 'started_at': None, 'updated_at': None}
+                'phases_seen': [], 'summary': {}, 'warnings': [], 'recognition_blocker': '', 'artwork': {}, 'error_code': '', 'started_at': None, 'updated_at': None}
         return {**base, **saved} if isinstance(saved, dict) else base
 
     def _persist(self) -> None:
@@ -95,6 +96,8 @@ class OrganizeService:
     def _progress(self, status: dict) -> dict:
         phase = status['phase']
         try:
+            if phase == 'artwork':
+                return dict(status.get('artwork') or {'done': 0, 'total': 0})
             if phase == 'copying' and status['run_id']:
                 counts = self._organizer().counters(status['run_id'])
                 return {'done': counts['done'] + counts['skipped'] + counts['failed'], 'total': counts['total']}
@@ -181,10 +184,10 @@ class OrganizeService:
         for plan in planned:
             item = by_source[plan.source]
             item['paths'] = same_album.get((plan.decision.artist.lower(), plan.decision.album.lower()), [])
+            item['decision'] = plan.decision
             decision = plan.decision
-            cover = self.covers.cover_for(decision, item) if (self.covers and decision.status == 'organize') else ''
             work.append(WorkItem(source=plan.source, relative=plan.relative, kind=decision.status,
-                                 tags=fields_to_write(item['tags'], decision), cover=cover or '',
+                                 tags=fields_to_write(item['tags'], decision), cover='',
                                  reason=decision.origin if decision.status == 'organize' else decision.reason_code))
         return work
 
@@ -313,6 +316,13 @@ class OrganizeService:
         items = self.decisions(source)
         work = self._work(source, dest, items)
 
+        if self.covers is not None:
+            self._phase('artwork')
+            found = self._artwork(work, items)
+            if found is None:
+                return self._stopped()
+            work = [replace(w, cover=found.get(w.source, '')) for w in work]
+
         self._phase('copying')
         organizer = self._organizer()
         run_id = organizer.create_run(source, dest, work)
@@ -327,6 +337,34 @@ class OrganizeService:
             self._status['error_code'] = organizer.run(run_id)['message'] or 'organize_failed'
         self._phase(phase)
         return summary
+
+    def _artwork(self, work: list[WorkItem], items: list[dict]):
+        """One cover lookup per album, between albums so pause and cancel are honoured.
+        Returns {source path: cover file}, or None when stopped."""
+        by_source = {i['row']['path']: i for i in items}
+        albums: dict = {}
+        found: dict = {}
+        for w in work:
+            item = by_source.get(w.source)
+            if w.kind == 'organize' and item is not None and item['decision'].album:
+                decision = item['decision']
+                albums.setdefault((decision.artist.lower(), decision.album.lower()), []).append((w, item))
+        with self._lock:
+            self._status['artwork'] = {'done': 0, 'total': len(albums)}
+        for n, members in enumerate(albums.values(), start=1):
+            if self._control in ('pause', 'cancel'):
+                return None
+            first_work, first_item = members[0]
+            try:
+                cover = self.covers.cover_for(first_item['decision'], first_item) or ''
+            except Exception:               # a cover that cannot be looked up is a missing cover, never a failed run
+                log.warning('cover lookup failed', exc_info=True)
+                cover = ''
+            for w, _ in members:
+                found[w.source] = cover
+            with self._lock:
+                self._status['artwork'] = {'done': n, 'total': len(albums)}
+        return found
 
     def _stopped(self) -> dict:
         self._phase('paused' if self._control == 'pause' else 'cancelled')

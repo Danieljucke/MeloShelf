@@ -218,3 +218,30 @@ def test_a_missing_recogniser_is_reported_not_hidden(tmp_path, library):
     assert 'fpcalc_unavailable' not in status['warnings']
     assert summary['total'] == 9 and summary['review'] == 3, 'unrecognised files wait in review, none guessed'
     assert recognition.calls == []
+
+
+class CountingCovers:
+    def __init__(self, tmp_path):
+        self.calls, self.path = [], tmp_path / 'cover.jpg'
+        self.path.write_bytes(bytes.fromhex('ffd8ffe000104a46494600') + b'\x01' * 40 + bytes.fromhex('ffd9'))
+
+    def cover_for(self, decision, item):
+        self.calls.append((decision.artist, decision.album))
+        return str(self.path)
+
+
+def test_covers_are_looked_up_once_per_album_in_their_own_phase(tmp_path, library):
+    from mutagen.id3 import ID3
+    db = Database(tmp_path / 'lib.sqlite3')
+    db.initialize()
+    recognition = ScriptedRecognition(MatchStore(db), SCRIPT)
+    jobs = JobService(db, recognition_factory=lambda offline, should_cancel: recognition)
+    covers = CountingCovers(tmp_path)
+    service = OrganizeService(db, jobs, tagger=write_tags, free_space=lambda path: 10**12, covers=covers)
+    service.run(str(library), str(tmp_path / 'Organized'))
+    assert sorted(covers.calls) == sorted(set(covers.calls)), 'one lookup per album, not one per track'
+    assert ('Lecrae', 'Anomaly') in covers.calls
+    status = service.status()
+    assert status['phases_seen'] == ['scanning', 'recognizing', 'planning', 'artwork', 'copying']
+    copy = tmp_path / 'Organized' / 'Lecrae' / 'Anomaly' / '01 - Give In.mp3'
+    assert ID3(copy).getall('APIC'), 'the confirmed cover reaches the copy'
