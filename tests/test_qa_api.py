@@ -142,3 +142,24 @@ def test_csv_export_neutralises_spreadsheet_formulas_in_user_supplied_text(serve
     for cell in (row['local_title'], row['local_artist'], row['proposed_title'], row['proposed_artist']):
         assert not cell.startswith(('=', '+', '-', '@')), cell
     assert row['local_title'] == "'@SUM(1)"
+
+
+def test_a_listener_who_disconnects_mid_stream_does_not_produce_a_server_traceback(server):
+    import socket
+    import struct
+    import time
+    from urllib.parse import urlparse
+    running, base, audio = server
+    audio.write_bytes(b'\0' * (48 * 1024 * 1024))
+    failures = []
+    running.handle_error = lambda request, address: failures.append(address)
+    host = urlparse(base)
+    client = socket.create_connection((host.hostname, host.port), timeout=10)
+    client.sendall(f'GET /api/audio?path={audio.as_posix()} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n'.encode())
+    assert client.recv(4096)
+    client.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack('ii', 1, 0))  # close with a reset, like a seek
+    client.close()
+    time.sleep(1.5)
+    assert failures == [], 'a closed player is normal, not an error'
+    status, _, body = request(base, 'GET', '/api/audio?path=' + audio.as_posix(), headers={'Range': 'bytes=0-9'})
+    assert status == 206 and len(body) == 10, 'the server keeps serving afterwards'

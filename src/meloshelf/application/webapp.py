@@ -251,13 +251,17 @@ class ApiHandler(BaseHTTPRequestHandler):
         self.send_header('Accept-Ranges','bytes');self.send_header('Cache-Control','no-store')
         self.send_header('X-Content-Type-Options','nosniff');self.send_header('Content-Length',str(length))
         if status==206:self.send_header('Content-Range',f'bytes {start}-{end}/{size}')
-        self.end_headers()
-        with path.open('rb') as handle:
-            handle.seek(start);remaining=length
-            while remaining>0:
-                chunk=handle.read(min(1<<16,remaining))
-                if not chunk:break
-                self.wfile.write(chunk);remaining-=len(chunk)
+        try:
+            self.end_headers()
+            with path.open('rb') as handle:
+                handle.seek(start);remaining=length
+                while remaining>0:
+                    chunk=handle.read(min(1<<16,remaining))
+                    if not chunk:break
+                    self.wfile.write(chunk);remaining-=len(chunk)
+        except (ConnectionAbortedError,ConnectionResetError,BrokenPipeError):
+            # The player closed the connection (a seek, a skip, a closed tab). That is normal playback, not a failure.
+            self.close_connection=True
 
     def do_GET(self):return self._guarded(self._get)
     def do_POST(self):return self._guarded(self._post)
