@@ -98,10 +98,10 @@ def test_corrections_never_change_the_raw_tags(tmp_path):
     db.initialize()
     with db.write() as connection:
         connection.execute('''INSERT INTO tracks(path,size,extension,mtime_ns,title,artist,album,year,status)
-                              VALUES('G:/Music/a.mp3',1,'.mp3',1,'Song','The Beatles','Album',2000,'tagged')''')
+                              VALUES('D:/Library/a.mp3',1,'.mp3',1,'Song','The Beatles','Album',2000,'tagged')''')
     ArtistCorrections(db).merge('The Beatles', 'Beatles')
     with db.read() as connection:
-        artist = connection.execute("SELECT artist FROM tracks WHERE path='G:/Music/a.mp3'").fetchone()[0]
+        artist = connection.execute("SELECT artist FROM tracks WHERE path='D:/Library/a.mp3'").fetchone()[0]
     assert artist == 'The Beatles'
 
 

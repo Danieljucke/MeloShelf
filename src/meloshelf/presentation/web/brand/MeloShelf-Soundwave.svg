@@ -1,11 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1254" height="1254" viewBox="0 0 1254 1254" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="1160" viewBox="37 46 1160 1160" role="img" aria-labelledby="title desc">
   <title id="title">MeloShelf Soundwave</title>
-  <desc id="desc">Premium dark plum rounded-square icon with two soft rose flowing soundwaves.</desc>
+  <desc id="desc">Dark plum rounded-square badge with two soft rose flowing soundwaves, on a transparent background.</desc>
   <defs>
-    <radialGradient id="outside" cx="47%" cy="45%" r="68%">
-      <stop offset="0" stop-color="#37111f"/><stop offset=".70" stop-color="#220b16"/><stop offset="1" stop-color="#10060e"/>
-    </radialGradient>
     <radialGradient id="tile" cx="31%" cy="18%" r="102%">
       <stop offset="0" stop-color="#411d2b"/><stop offset=".48" stop-color="#2b101c"/><stop offset="1" stop-color="#210b17"/>
     </radialGradient>
@@ -31,7 +28,6 @@
       <feGaussianBlur stdDeviation="8"/>
     </filter>
   </defs>
-  <rect width="1254" height="1254" fill="url(#outside)"/>
   <path d="M 397,88 C 202,88 83,207 83,407 L 83,860 C 83,1061 200,1164 397,1164 L 866,1164 C 1052,1164 1151,1063 1151,866 L 1151,390 C 1151,192 1030,88 845,88 Z" fill="#e63c69" opacity=".14" filter="url(#rimGlow)"/>
   <path d="M 397,88 C 202,88 83,207 83,407 L 83,860 C 83,1061 200,1164 397,1164 L 866,1164 C 1052,1164 1151,1063 1151,866 L 1151,390 C 1151,192 1030,88 845,88 Z" fill="url(#tile)" stroke="url(#rim)" stroke-width="7"/>
   <path d="M 396,96 C 213,96 91,220 91,405" fill="none" stroke="#ff819e" stroke-opacity=".42" stroke-width="3" stroke-linecap="round"/>

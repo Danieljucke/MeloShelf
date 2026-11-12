@@ -31,10 +31,10 @@ def make_csv(rows, header=HEADER):
 def database(tmp_path):
     db = Database(tmp_path / 'lib.sqlite3')
     db.initialize()
-    seed(db, 'G:/Music/a.mp3', [candidate('rec-a', 'Song A', 'Artist A')], 'AUTO_APPROVED', title='Song A', artist='Artist A')
-    seed(db, 'G:/Music/b.mp3', [candidate('rec-b', 'Song B', 'Artist B'), candidate('rec-b2', 'Song B (live)', 'Artist B')],
+    seed(db, 'D:/Library/a.mp3', [candidate('rec-a', 'Song A', 'Artist A')], 'AUTO_APPROVED', title='Song A', artist='Artist A')
+    seed(db, 'D:/Library/b.mp3', [candidate('rec-b', 'Song B', 'Artist B'), candidate('rec-b2', 'Song B (live)', 'Artist B')],
          'NEEDS_REVIEW')
-    seed(db, 'G:/Music/Sub/c.mp3', [candidate('rec-c', 'Song C', 'Artist C')], 'NEEDS_REVIEW')
+    seed(db, 'D:/Library/Sub/c.mp3', [candidate('rec-c', 'Song C', 'Artist C')], 'NEEDS_REVIEW')
     seed(db, 'G:/Other/c.mp3', [candidate('rec-c2', 'Song C', 'Artist C')], 'NEEDS_REVIEW')
     return db
 
@@ -48,64 +48,64 @@ def labels(database):
 # ── preview never writes ─────────────────────────────────────────────────────────
 
 def test_a_preview_reports_what_would_happen_and_writes_nothing(database):
-    text = make_csv([['G:/Music/a.mp3', 'correct', '', '', ''], ['G:/Music/b.mp3', 'incorrect', 'rec-b2', '', '']])
+    text = make_csv([['D:/Library/a.mp3', 'correct', '', '', ''], ['D:/Library/b.mp3', 'incorrect', 'rec-b2', '', '']])
     plan = QaImporter(database).plan(text)
     assert plan['counts']['new'] == 2 and plan['counts']['rejected'] == 0
     assert labels(database) == {}
 
 
 def test_apply_writes_new_labels_with_the_current_proposal_recorded(database):
-    text = make_csv([['G:/Music/a.mp3', 'correct', '', '', ''], ['G:/Music/b.mp3', 'incorrect', 'rec-b2', 'Right', 'Them']])
+    text = make_csv([['D:/Library/a.mp3', 'correct', '', '', ''], ['D:/Library/b.mp3', 'incorrect', 'rec-b2', 'Right', 'Them']])
     result = QaImporter(database).apply(text)
     assert result['written'] == 2
-    assert labels(database)['G:/Music/b.mp3'] == ('incorrect', 'rec-b2', 'Right')
-    assert QaStore(database).get_label('G:/Music/a.mp3')['proposal_recording_id'] == 'rec-a'
-    assert MatchStore(database).recording_status('G:/Music/a.mp3') == 'AUTO_APPROVED'
+    assert labels(database)['D:/Library/b.mp3'] == ('incorrect', 'rec-b2', 'Right')
+    assert QaStore(database).get_label('D:/Library/a.mp3')['proposal_recording_id'] == 'rec-a'
+    assert MatchStore(database).recording_status('D:/Library/a.mp3') == 'AUTO_APPROVED'
 
 
 # ── validation row by row ────────────────────────────────────────────────────────
 
 def test_bad_rows_are_rejected_with_a_reason_and_good_rows_are_still_planned(database):
     text = make_csv([
-        ['G:/Music/a.mp3', 'correct', '', '', ''],
+        ['D:/Library/a.mp3', 'correct', '', '', ''],
         ['G:/Nowhere/x.mp3', 'correct', '', '', ''],                  # not analysed
-        ['G:/Music/b.mp3', 'maybe', '', '', ''],                       # unknown label
-        ['G:/Music/Sub/c.mp3', 'correct', 'rec-c', '', ''],            # correct cannot carry a correction
+        ['D:/Library/b.mp3', 'maybe', '', '', ''],                       # unknown label
+        ['D:/Library/Sub/c.mp3', 'correct', 'rec-c', '', ''],            # correct cannot carry a correction
         ['G:/Other/c.mp3', 'incorrect', 'rec-zzz', '', ''],            # not one of its candidates
     ])
     plan = QaImporter(database).plan(text)
     assert plan['counts'] == {'new': 1, 'unchanged': 0, 'conflicts': 0, 'rejected': 4, 'skipped': 0}
     reasons = {r['path']: r['reason'] for r in plan['rejected']}
     assert 'not been analysed' in reasons['G:/Nowhere/x.mp3']
-    assert 'correct, incorrect or unsure' in reasons['G:/Music/b.mp3']
-    assert 'cannot carry a correction' in reasons['G:/Music/Sub/c.mp3']
+    assert 'correct, incorrect or unsure' in reasons['D:/Library/b.mp3']
+    assert 'cannot carry a correction' in reasons['D:/Library/Sub/c.mp3']
     assert 'not one of the candidates' in reasons['G:/Other/c.mp3']
 
 
 def test_a_blank_label_is_skipped_not_rejected(database):
-    plan = QaImporter(database).plan(make_csv([['G:/Music/a.mp3', '', '', '', '']]))
+    plan = QaImporter(database).plan(make_csv([['D:/Library/a.mp3', '', '', '', '']]))
     assert plan['counts']['skipped'] == 1 and plan['counts']['rejected'] == 0
 
 
 def test_labels_are_case_insensitive_and_wrong_means_incorrect(database):
-    QaImporter(database).apply(make_csv([['G:/Music/a.mp3', ' Wrong ', '', '', ''], ['G:/Music/b.mp3', 'UNSURE', '', '', '']]))
-    assert labels(database)['G:/Music/a.mp3'][0] == 'incorrect' and labels(database)['G:/Music/b.mp3'][0] == 'unsure'
+    QaImporter(database).apply(make_csv([['D:/Library/a.mp3', ' Wrong ', '', '', ''], ['D:/Library/b.mp3', 'UNSURE', '', '', '']]))
+    assert labels(database)['D:/Library/a.mp3'][0] == 'incorrect' and labels(database)['D:/Library/b.mp3'][0] == 'unsure'
 
 
 def test_overlong_text_is_rejected(database):
-    plan = QaImporter(database).plan(make_csv([['G:/Music/a.mp3', 'incorrect', '', 'x' * 201, '']]))
+    plan = QaImporter(database).plan(make_csv([['D:/Library/a.mp3', 'incorrect', '', 'x' * 201, '']]))
     assert plan['counts']['rejected'] == 1
 
 
 def test_the_export_neutralisation_prefix_is_removed_on_the_way_back(database):
-    QaImporter(database).apply(make_csv([['G:/Music/a.mp3', 'incorrect', '', "'=SUM(1)", "'@x"]]))
-    row = QaStore(database).get_label('G:/Music/a.mp3')
+    QaImporter(database).apply(make_csv([['D:/Library/a.mp3', 'incorrect', '', "'=SUM(1)", "'@x"]]))
+    row = QaStore(database).get_label('D:/Library/a.mp3')
     assert row['corrected_title'] == '=SUM(1)' and row['corrected_artist'] == '@x'
 
 
 def test_a_normal_leading_apostrophe_is_kept(database):
-    QaImporter(database).apply(make_csv([['G:/Music/a.mp3', 'incorrect', '', "'Til Tuesday", '']]))
-    assert QaStore(database).get_label('G:/Music/a.mp3')['corrected_title'] == "'Til Tuesday"
+    QaImporter(database).apply(make_csv([['D:/Library/a.mp3', 'incorrect', '', "'Til Tuesday", '']]))
+    assert QaStore(database).get_label('D:/Library/a.mp3')['corrected_title'] == "'Til Tuesday"
 
 
 # ── the worksheet layout and relative paths ──────────────────────────────────────
@@ -118,8 +118,8 @@ def test_the_worksheet_layout_is_understood_and_a_unique_relative_path_is_matche
     plan = QaImporter(database).plan(text)
     assert plan['counts']['new'] == 2
     QaImporter(database).apply(text)
-    assert labels(database)['G:/Music/Sub/c.mp3'][0] == 'incorrect'
-    assert labels(database)['G:/Music/a.mp3'][0] == 'correct'
+    assert labels(database)['D:/Library/Sub/c.mp3'][0] == 'incorrect'
+    assert labels(database)['D:/Library/a.mp3'][0] == 'correct'
 
 
 def test_an_ambiguous_relative_path_is_rejected_never_guessed(database):
@@ -129,53 +129,53 @@ def test_an_ambiguous_relative_path_is_rejected_never_guessed(database):
 
 
 def test_a_backslash_path_matches_the_same_file(database):
-    plan = QaImporter(database).plan(make_csv([['G:\\Music\\a.mp3', 'correct', '', '', '']]))
+    plan = QaImporter(database).plan(make_csv([['D:\\Library\\a.mp3', 'correct', '', '', '']]))
     assert plan['counts']['new'] == 1
 
 
 # ── conflicts keep the existing judgement ────────────────────────────────────────
 
 def test_an_existing_different_label_is_a_conflict_and_is_not_overwritten_by_default(database):
-    QaStore(database).set_label('G:/Music/a.mp3', 'correct')
-    text = make_csv([['G:/Music/a.mp3', 'incorrect', '', '', '']])
+    QaStore(database).set_label('D:/Library/a.mp3', 'correct')
+    text = make_csv([['D:/Library/a.mp3', 'incorrect', '', '', '']])
     plan = QaImporter(database).plan(text)
     assert plan['counts']['conflicts'] == 1
     assert plan['conflicts'][0]['existing']['label'] == 'correct' and plan['conflicts'][0]['incoming']['label'] == 'incorrect'
     result = QaImporter(database).apply(text)
     assert result['written'] == 0 and result['kept_existing'] == 1
-    assert labels(database)['G:/Music/a.mp3'][0] == 'correct'
+    assert labels(database)['D:/Library/a.mp3'][0] == 'correct'
 
 
 def test_the_same_label_again_is_unchanged(database):
-    QaStore(database).set_label('G:/Music/a.mp3', 'correct')
-    plan = QaImporter(database).plan(make_csv([['G:/Music/a.mp3', 'correct', '', '', '']]))
+    QaStore(database).set_label('D:/Library/a.mp3', 'correct')
+    plan = QaImporter(database).plan(make_csv([['D:/Library/a.mp3', 'correct', '', '', '']]))
     assert plan['counts']['unchanged'] == 1 and plan['counts']['conflicts'] == 0
 
 
 def test_only_the_named_conflicts_are_overwritten_and_the_old_label_is_kept_in_history(database):
-    QaStore(database).set_label('G:/Music/a.mp3', 'correct')
-    QaStore(database).set_label('G:/Music/b.mp3', 'unsure')
-    text = make_csv([['G:/Music/a.mp3', 'incorrect', '', '', ''], ['G:/Music/b.mp3', 'correct', '', '', '']])
-    result = QaImporter(database).apply(text, overwrite=['G:/Music/a.mp3'])
+    QaStore(database).set_label('D:/Library/a.mp3', 'correct')
+    QaStore(database).set_label('D:/Library/b.mp3', 'unsure')
+    text = make_csv([['D:/Library/a.mp3', 'incorrect', '', '', ''], ['D:/Library/b.mp3', 'correct', '', '', '']])
+    result = QaImporter(database).apply(text, overwrite=['D:/Library/a.mp3'])
     assert result['written'] == 1 and result['kept_existing'] == 1
-    assert labels(database)['G:/Music/a.mp3'][0] == 'incorrect' and labels(database)['G:/Music/b.mp3'][0] == 'unsure'
+    assert labels(database)['D:/Library/a.mp3'][0] == 'incorrect' and labels(database)['D:/Library/b.mp3'][0] == 'unsure'
     with database.read() as db:
         history = db.execute('SELECT path,label,source FROM human_label_history').fetchall()
-    assert [(h['path'], h['label'], h['source']) for h in history] == [('G:/Music/a.mp3', 'correct', 'csv-import')]
+    assert [(h['path'], h['label'], h['source']) for h in history] == [('D:/Library/a.mp3', 'correct', 'csv-import')]
 
 
 def test_naming_a_path_that_is_not_a_conflict_does_not_make_it_one(database):
-    result = QaImporter(database).apply(make_csv([['G:/Music/a.mp3', 'correct', '', '', '']]), overwrite=['G:/Music/b.mp3'])
+    result = QaImporter(database).apply(make_csv([['D:/Library/a.mp3', 'correct', '', '', '']]), overwrite=['D:/Library/b.mp3'])
     assert result['written'] == 1
-    assert 'G:/Music/b.mp3' not in labels(database)
+    assert 'D:/Library/b.mp3' not in labels(database)
 
 
 def test_changing_a_label_in_the_normal_way_also_keeps_the_previous_one(database):
     store = QaStore(database)
-    store.set_label('G:/Music/a.mp3', 'correct')
-    store.set_label('G:/Music/a.mp3', 'incorrect', corrected_title='Other')
+    store.set_label('D:/Library/a.mp3', 'correct')
+    store.set_label('D:/Library/a.mp3', 'incorrect', corrected_title='Other')
     with database.read() as db:
-        rows = db.execute('SELECT label,source FROM human_label_history WHERE path=?', ('G:/Music/a.mp3',)).fetchall()
+        rows = db.execute('SELECT label,source FROM human_label_history WHERE path=?', ('D:/Library/a.mp3',)).fetchall()
     assert [(r['label'], r['source']) for r in rows] == [('correct', 'manual')]
 
 
@@ -183,8 +183,8 @@ def test_changing_a_label_in_the_normal_way_also_keeps_the_previous_one(database
 
 def test_identical_duplicate_rows_count_once_and_contradictory_ones_are_both_rejected(database):
     plan = QaImporter(database).plan(make_csv([
-        ['G:/Music/a.mp3', 'correct', '', '', ''], ['G:/Music/a.mp3', 'correct', '', '', ''],
-        ['G:/Music/b.mp3', 'correct', '', '', ''], ['G:/Music/b.mp3', 'incorrect', '', '', '']]))
+        ['D:/Library/a.mp3', 'correct', '', '', ''], ['D:/Library/a.mp3', 'correct', '', '', ''],
+        ['D:/Library/b.mp3', 'correct', '', '', ''], ['D:/Library/b.mp3', 'incorrect', '', '', '']]))
     assert plan['counts']['new'] == 1 and plan['counts']['rejected'] == 2
     assert all('contradict' in r['reason'] for r in plan['rejected'])
 
@@ -194,8 +194,8 @@ def test_identical_duplicate_rows_count_once_and_contradictory_ones_are_both_rej
 @pytest.mark.parametrize('text,fragment', [
     ('', 'empty'),
     ('foo,bar\n1,2\n', 'path'),
-    ('path,note\nG:/Music/a.mp3,x\n', 'label'),
-    ('path,label\nG:/Music/a.mp3,correct\x00\n', 'binary'),
+    ('path,note\nD:/Library/a.mp3,x\n', 'label'),
+    ('path,label\nD:/Library/a.mp3,correct\x00\n', 'binary'),
 ])
 def test_a_file_that_is_not_a_usable_label_sheet_is_refused_whole(database, text, fragment):
     with pytest.raises(ValueError) as error:
@@ -211,12 +211,12 @@ def test_too_many_rows_are_refused(database):
 
 
 def test_a_byte_order_mark_from_a_spreadsheet_is_accepted(database):
-    plan = QaImporter(database).plan('\ufeff' + make_csv([['G:/Music/a.mp3', 'correct', '', '', '']]))
+    plan = QaImporter(database).plan('\ufeff' + make_csv([['D:/Library/a.mp3', 'correct', '', '', '']]))
     assert plan['counts']['new'] == 1
 
 
 def test_the_semicolon_layout_some_spreadsheets_write_is_accepted(database):
-    plan = QaImporter(database).plan('path;label\nG:/Music/a.mp3;correct\n')
+    plan = QaImporter(database).plan('path;label\nD:/Library/a.mp3;correct\n')
     assert plan['counts']['new'] == 1
 
 
@@ -235,15 +235,15 @@ def test_a_failure_part_way_writes_nothing(database, monkeypatch):
 
     monkeypatch.setattr(importer, '_write_row', flaky)
     with pytest.raises(RuntimeError):
-        importer.apply(make_csv([['G:/Music/a.mp3', 'correct', '', '', ''], ['G:/Music/b.mp3', 'correct', '', '', '']]))
+        importer.apply(make_csv([['D:/Library/a.mp3', 'correct', '', '', ''], ['D:/Library/b.mp3', 'correct', '', '', '']]))
     assert labels(database) == {}
 
 
 # ── round trip with the real export ──────────────────────────────────────────────
 
 def test_an_exported_sheet_imports_into_a_copy_with_the_same_labels(database, tmp_path):
-    QaStore(database).set_label('G:/Music/a.mp3', 'correct')
-    QaStore(database).set_label('G:/Music/b.mp3', 'incorrect', corrected_recording_id='rec-b2')
+    QaStore(database).set_label('D:/Library/a.mp3', 'correct')
+    QaStore(database).set_label('D:/Library/b.mp3', 'incorrect', corrected_recording_id='rec-b2')
     rows = QaStore(database).export_rows()
     out = io.StringIO()
     writer = csv.DictWriter(out, fieldnames=[k for k in rows[0] if k != 'candidates'])
@@ -252,12 +252,12 @@ def test_an_exported_sheet_imports_into_a_copy_with_the_same_labels(database, tm
         writer.writerow({k: v for k, v in row.items() if k != 'candidates'})
     fresh = Database(tmp_path / 'copy.sqlite3')
     fresh.initialize()
-    seed(fresh, 'G:/Music/a.mp3', [candidate('rec-a', 'Song A', 'Artist A')], 'AUTO_APPROVED')
-    seed(fresh, 'G:/Music/b.mp3', [candidate('rec-b', 'Song B', 'Artist B'), candidate('rec-b2', 'Song B (live)', 'Artist B')],
+    seed(fresh, 'D:/Library/a.mp3', [candidate('rec-a', 'Song A', 'Artist A')], 'AUTO_APPROVED')
+    seed(fresh, 'D:/Library/b.mp3', [candidate('rec-b', 'Song B', 'Artist B'), candidate('rec-b2', 'Song B (live)', 'Artist B')],
          'NEEDS_REVIEW')
     result = QaImporter(fresh).apply(out.getvalue())
     assert result['written'] == 2
-    assert labels(fresh)['G:/Music/b.mp3'][:2] == ('incorrect', 'rec-b2')
+    assert labels(fresh)['D:/Library/b.mp3'][:2] == ('incorrect', 'rec-b2')
 
 
 # ── the API ──────────────────────────────────────────────────────────────────────
@@ -267,7 +267,7 @@ def served(tmp_path):
     html = tmp_path / 'index.html'
     html.write_text('TOKEN: __MELOSHELF_TOKEN__', encoding='utf-8')
     running = create_server(db_path=tmp_path / 'lib.sqlite3', html_path=html, secret_store=MemorySecretStore(), environ={})
-    seed(running.database, 'G:/Music/a.mp3', [candidate('rec-a', 'Song A', 'Artist A')], 'AUTO_APPROVED')
+    seed(running.database, 'D:/Library/a.mp3', [candidate('rec-a', 'Song A', 'Artist A')], 'AUTO_APPROVED')
     thread = threading.Thread(target=running.serve_forever, kwargs={'poll_interval': .01}, daemon=True)
     thread.start()
     yield running, f'http://127.0.0.1:{running.server_address[1]}'
@@ -282,7 +282,7 @@ def test_the_import_endpoint_needs_the_token(served):
 
 def test_preview_then_apply_through_the_api(served):
     running, base = served
-    text = make_csv([['G:/Music/a.mp3', 'correct', '', '', '']])
+    text = make_csv([['D:/Library/a.mp3', 'correct', '', '', '']])
     status, _, body = request(base, 'POST', '/api/qa/import', {'csv': text, 'mode': 'preview'}, token=running.token)
     assert status == 200 and json.loads(body)['counts']['new'] == 1
     assert labels(running.database) == {}
@@ -312,5 +312,5 @@ def test_the_page_offers_the_import_with_a_preview_step_and_named_checkboxes():
 def test_an_oversize_field_is_a_refused_sheet_not_a_server_error(database):
     """csv raises its own error type for a field over its default limit; it must reach the user as a 400."""
     with pytest.raises(ValueError) as error:
-        QaImporter(database).plan('path,label\nG:/Music/a.mp3,' + 'x' * 200_000 + '\n')
+        QaImporter(database).plan('path,label\nD:/Library/a.mp3,' + 'x' * 200_000 + '\n')
     assert 'field' in str(error.value).lower()

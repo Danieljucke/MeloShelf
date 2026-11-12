@@ -24,19 +24,19 @@ def seed_track(db, path, *, title, artist, album, cand_artist=None, status='ACOU
 def library(tmp_path):
     db = Database(tmp_path / 'lib.sqlite3')
     db.initialize()
-    folder = 'G:/Music/116---SS19'
+    folder = 'D:/Library/Folder---01'
     names = [('CASS_-_Control.mp3', 'CASS feat. Parris Chariz'), ('KB_-_Hold_Me_Back.mp3', 'KB'),
              ('DJ_Mykael_V_-_Switches.mp3', 'DJ Mykael V'), ('1K_Phew_-_x10.mp3', '1K Phew'),
              ('Aklesso_-_Lights.mp3', 'Aklesso')]
     for name, cand in names:
         seed_track(db, f'{folder}/{name}', title=name, artist='Tedashii/Steven Malcom', album='SS19', cand_artist=cand)
-    seed_track(db, 'G:/Music/Other/Song.mp3', title='Song', artist='Wrong Artist', album='Other', cand_artist='Right Artist')
+    seed_track(db, 'D:/Library/Other/Song.mp3', title='Song', artist='Wrong Artist', album='Other', cand_artist='Right Artist')
     return db
 
 
 def test_the_service_reports_the_folder_pattern_with_its_evidence_and_no_invented_replacement(library):
     groups = MetadataService(library).groups()
-    shared = [g for g in groups if g['folder'].endswith('116---SS19') and g['field'] == 'artist'][0]
+    shared = [g for g in groups if g['folder'].endswith('Folder---01') and g['field'] == 'artist'][0]
     assert shared['classification'] == 'SUSPECTED_CONTAMINATED'
     assert shared['proposed'] == '' and shared['individual_review'] is True
     assert len(shared['paths']) == 5
@@ -98,7 +98,7 @@ def test_a_changed_proposal_is_flagged_and_the_human_decision_is_not_overwritten
 def test_decisions_are_scoped_to_their_folder_and_never_propagate_to_other_folders(library):
     store = MetadataStore(library)
     group = [g for g in MetadataService(library).groups() if g['original'] == 'Wrong Artist'][0]
-    other_key = MetadataStore.key_for('G:/Music/Elsewhere', group['field'], group['original'], group['classification'])
+    other_key = MetadataStore.key_for('D:/Library/Elsewhere', group['field'], group['original'], group['classification'])
     assert other_key != group['key']
     assert store.get(other_key) is None
 
@@ -113,7 +113,7 @@ def test_an_approval_writes_no_tag_and_leaves_audio_bytes_unchanged(library, tmp
                  proposed=group['proposed'], classification=group['classification'], paths=group['paths'])
     assert hashlib.sha256(audio.read_bytes()).hexdigest() == before
     with library.read() as c:
-        assert c.execute("SELECT artist FROM tracks WHERE path='G:/Music/Other/Song.mp3'").fetchone()[0] == 'Wrong Artist'
+        assert c.execute("SELECT artist FROM tracks WHERE path='D:/Library/Other/Song.mp3'").fetchone()[0] == 'Wrong Artist'
 
 
 def test_migration_six_adds_the_decision_table_to_an_existing_schema_five_library(tmp_path):

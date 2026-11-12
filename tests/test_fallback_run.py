@@ -33,10 +33,10 @@ class FakeClient:
 def library(tmp_path):
     db = Database(tmp_path / 'lib.sqlite3')
     db.initialize()
-    seed_track(db, 'G:/Music/Aaron/Aaron_Cole_-_Making_History.mp3', title='Making History', artist='', album='',
+    seed_track(db, 'D:/Library/Aaron/Aaron_Cole_-_Making_History.mp3', title='Making History', artist='', album='',
                cand_artist=None)
-    seed_track(db, 'G:/Music/Aaron/Unknown_Thing.mp3', title='', artist='', album='', cand_artist=None)
-    seed_track(db, 'G:/Music/Acoustic/Matched.mp3', title='Matched', artist='X', album='', cand_artist='X')
+    seed_track(db, 'D:/Library/Aaron/Unknown_Thing.mp3', title='', artist='', album='', cand_artist=None)
+    seed_track(db, 'D:/Library/Acoustic/Matched.mp3', title='Matched', artist='X', album='', cand_artist='X')
     return db
 
 
@@ -48,7 +48,7 @@ def test_a_no_match_file_with_a_clear_text_agreement_is_stored_as_a_metadata_sug
     client = FakeClient(CATALOG)
     runner = FallbackRunner(library, FallbackService(library, client))
     summary = runner.run(limit=10)
-    stored = FallbackStore(library).get('G:/Music/Aaron/Aaron_Cole_-_Making_History.mp3')
+    stored = FallbackStore(library).get('D:/Library/Aaron/Aaron_Cole_-_Making_History.mp3')
     assert stored['level'] == 'METADATA_SUGGESTED'
     assert summary['suggested'] == 1 and summary['unidentified'] >= 1
 
@@ -60,9 +60,9 @@ def test_files_that_already_have_an_acoustic_match_are_never_searched(library):
 
 
 def test_a_run_never_writes_to_the_acoustic_results(library):
-    before = MatchStore(library).get_result('G:/Music/Aaron/Aaron_Cole_-_Making_History.mp3')
+    before = MatchStore(library).get_result('D:/Library/Aaron/Aaron_Cole_-_Making_History.mp3')
     FallbackRunner(library, FallbackService(library, FakeClient(CATALOG))).run(limit=10)
-    assert MatchStore(library).get_result('G:/Music/Aaron/Aaron_Cole_-_Making_History.mp3') == before
+    assert MatchStore(library).get_result('D:/Library/Aaron/Aaron_Cole_-_Making_History.mp3') == before
 
 
 def test_a_resumed_run_does_not_search_files_already_answered(library):
@@ -76,14 +76,14 @@ def test_results_survive_a_restart(library, tmp_path):
     FallbackRunner(library, FallbackService(library, FakeClient(CATALOG))).run(limit=10)
     reopened = Database(tmp_path / 'lib.sqlite3')
     reopened.initialize()
-    assert FallbackStore(reopened).get('G:/Music/Aaron/Aaron_Cole_-_Making_History.mp3')['level'] == 'METADATA_SUGGESTED'
+    assert FallbackStore(reopened).get('D:/Library/Aaron/Aaron_Cole_-_Making_History.mp3')['level'] == 'METADATA_SUGGESTED'
 
 
 def test_an_offline_run_sends_nothing_and_stores_no_answer(library):
     client = FakeClient(CATALOG)
     summary = FallbackRunner(library, FallbackService(library, client, offline=True)).run(limit=10)
     assert client.calls == [] and summary['offline_skipped'] >= 1
-    assert FallbackStore(library).get('G:/Music/Aaron/Aaron_Cole_-_Making_History.mp3') is None
+    assert FallbackStore(library).get('D:/Library/Aaron/Aaron_Cole_-_Making_History.mp3') is None
 
 
 def test_a_provider_failure_is_counted_and_left_for_a_later_attempt(library):
@@ -95,7 +95,7 @@ def test_a_provider_failure_is_counted_and_left_for_a_later_attempt(library):
 
     summary = FallbackRunner(library, FallbackService(library, Failing())).run(limit=10)
     assert summary['provider_failed'] >= 1
-    assert FallbackStore(library).get('G:/Music/Aaron/Aaron_Cole_-_Making_History.mp3') is None
+    assert FallbackStore(library).get('D:/Library/Aaron/Aaron_Cole_-_Making_History.mp3') is None
 
 
 def test_a_cancelled_run_stops_and_keeps_what_it_finished(library):
@@ -116,7 +116,7 @@ def test_the_runner_reports_its_totals_as_json_serialisable_data(library):
 
 def test_the_search_uses_the_base_title_so_a_bracketed_descriptor_does_not_hide_the_recording(library):
     # Real case: "Hold Me Back (Latin)" returned no hits. Descriptors are compared at scoring, not used to search.
-    seed_track(library, 'G:/Music/KB/KB_-_Hold_Me_Back_(Latin).mp3', title='Hold Me Back (Latin)', artist='', album='',
+    seed_track(library, 'D:/Library/KB/KB_-_Hold_Me_Back_(Latin).mp3', title='Hold Me Back (Latin)', artist='', album='',
                cand_artist=None)
     client = FakeClient({'Hold Me Back': []})
     FallbackRunner(library, FallbackService(library, client)).run(limit=50)

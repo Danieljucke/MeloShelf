@@ -37,7 +37,7 @@ def synthetic(total_tracks):
         primary = f'Artist {a:05d}' if t % 5 else f'artist {a:05d}'           # capitalisation variants
         if t % 11 == 0:
             primary = f'Artist {a:05d} feat. Guest {(t * 7) % artists:05d}'   # featured credits
-        rows.append(Track(f'G:/Music/{t:06d}.mp3', 1, '.mp3', 1, 'T', primary, f'Album {t // 12}', '', 'tagged'))
+        rows.append(Track(f'D:/Library/{t:06d}.mp3', 1, '.mp3', 1, 'T', primary, f'Album {t // 12}', '', 'tagged'))
     return rows
 
 

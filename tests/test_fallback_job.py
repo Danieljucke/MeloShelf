@@ -44,7 +44,7 @@ NAMES = ['Alpha', 'Bravo', 'Charlie', 'Delta']
 
 def seed(db, names=NAMES):
     for name in names:
-        seed_track(db, f'G:/Music/Band/Band_-_{name}.mp3', title=name, artist='', album='', cand_artist=None)
+        seed_track(db, f'D:/Library/Band/Band_-_{name}.mp3', title=name, artist='', album='', cand_artist=None)
 
 
 @pytest.fixture
@@ -108,7 +108,7 @@ def test_a_run_reports_progress_while_it_works_and_a_summary_when_done(served):
     done = wait_for(base, lambda s: s['state'] == 'done')
     assert (done['examined'], done['suggested'], done['planned']) == (4, 4, 4) and done['remaining'] == 0
     assert done['finished_at'] >= done['started_at']
-    assert FallbackStore(running.database).get('G:/Music/Band/Band_-_Alpha.mp3')['level'] == 'METADATA_SUGGESTED'
+    assert FallbackStore(running.database).get('D:/Library/Band/Band_-_Alpha.mp3')['level'] == 'METADATA_SUGGESTED'
 
 
 def test_progress_counts_each_answered_file_as_it_happens(served):
@@ -261,7 +261,7 @@ def test_a_run_left_running_by_a_crash_is_shown_as_interrupted_and_can_be_contin
 
 def test_a_run_changes_no_acoustic_result_and_reads_no_audio(served):
     running, base, client = served
-    path = 'G:/Music/Band/Band_-_Alpha.mp3'
+    path = 'D:/Library/Band/Band_-_Alpha.mp3'
     before = MatchStore(running.database).get_result(path)
     start(running, base, limit=4)
     wait_for(base, lambda s: s['state'] == 'done')

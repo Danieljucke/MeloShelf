@@ -8,7 +8,7 @@ import unicodedata
 from meloshelf.domain.metadata import (CONFLICTING, MISSING, PARTIALLY_SUPPORTED, RELIABLE,
                                        SUSPECTED_CONTAMINATED, UNKNOWN, MetaRecord, analyse_folder)
 
-FOLDER = 'G:/Music/116---SS19'
+FOLDER = 'D:/Library/Folder---01'
 
 
 def rec(name, artist, *, title='', album='SS19', cand_artist='', cand_title='', status='ACOUSTICALLY_MATCHED'):
@@ -21,7 +21,7 @@ def artist_assessments(report):
     return [a for a in report.assessments if a.field == 'artist']
 
 
-# ── the 116---SS19 regression: a shared tag contradicted by the recordings ───────
+# ── the Folder---01 regression: a shared tag contradicted by the recordings ───────
 
 def ss19_records():
     # Inherited "Tedashii/Steven Malcom" on recordings that are by other performers.

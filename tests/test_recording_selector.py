@@ -23,10 +23,10 @@ from test_qa_api import request
 def big_library(db):
     rows = []
     for n in range(300):
-        rows.append(Track(f'G:/Music/Compilation/{n:03d}.mp3', 1, '.mp3', 1, 'T', 'Prince', 'Compilation', '', 'tagged'))
+        rows.append(Track(f'D:/Library/Compilation/{n:03d}.mp3', 1, '.mp3', 1, 'T', 'Prince', 'Compilation', '', 'tagged'))
     for n in range(100):
-        rows.append(Track(f'G:/Music/Solo/{n:03d}.mp3', 1, '.mp3', 1, 'T', 'Prince', 'Purple Rain', '', 'tagged'))
-    rows.append(Track('G:/Music/Feat/001.mp3', 1, '.mp3', 1, 'T', 'Tauren Wells Feat. Prince', 'Duet', '', 'tagged'))
+        rows.append(Track(f'D:/Library/Solo/{n:03d}.mp3', 1, '.mp3', 1, 'T', 'Prince', 'Purple Rain', '', 'tagged'))
+    rows.append(Track('D:/Library/Feat/001.mp3', 1, '.mp3', 1, 'T', 'Tauren Wells Feat. Prince', 'Duet', '', 'tagged'))
     LibraryRepository(db).save_many(rows)
 
 

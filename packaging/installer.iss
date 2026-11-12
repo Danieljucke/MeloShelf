@@ -28,7 +28,6 @@ UninstallDisplayIcon={app}\MeloShelf.exe
 SetupIconFile=MeloShelf.ico
 VersionInfoVersion=0.2.0.0
 VersionInfoProductName=MeloShelf
-InfoBeforeFile=INSTALL.txt
 DisableProgramGroupPage=yes
 WizardStyle=modern
 

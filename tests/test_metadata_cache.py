@@ -14,8 +14,8 @@ def library(tmp_path):
     db = Database(tmp_path / 'lib.sqlite3')
     db.initialize()
     for i in range(3):
-        seed_track(db, f'G:/Music/A/{i}.mp3', title=f'S{i}', artist='Shared', album='A', cand_artist='Shared')
-    seed_track(db, 'G:/Music/B/x.mp3', title='X', artist='Wrong', album='B', cand_artist='Right')
+        seed_track(db, f'D:/Library/A/{i}.mp3', title=f'S{i}', artist='Shared', album='A', cand_artist='Shared')
+    seed_track(db, 'D:/Library/B/x.mp3', title='X', artist='Wrong', album='B', cand_artist='Right')
     return db
 
 
@@ -44,7 +44,7 @@ def test_a_repeated_request_on_an_unchanged_library_does_not_reanalyse(library, 
 def test_a_scan_or_new_track_changes_the_revision_and_forces_a_fresh_analysis(library, counted):
     MetadataService(library).groups()
     before = counted['n']
-    seed_track(library, 'G:/Music/B/new.mp3', title='N', artist='Wrong', album='B', cand_artist='Right')
+    seed_track(library, 'D:/Library/B/new.mp3', title='N', artist='Wrong', album='B', cand_artist='Right')
     MetadataService(library).groups()
     assert counted['n'] > before
 

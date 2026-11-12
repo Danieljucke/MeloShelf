@@ -11,14 +11,14 @@ from meloshelf.infrastructure.database import Database
 from meloshelf.infrastructure.metadata_store import MetadataStore
 from test_metadata_store import seed_track
 
-FOLDER = 'G:/Music/116---SS19'
+FOLDER = 'D:/Library/Folder---01'
 
 
 @pytest.fixture
 def library(tmp_path):
     db = Database(tmp_path / 'lib.sqlite3')
     db.initialize()
-    seed_track(db, 'G:/Music/Other/Song.mp3', title='Song', artist='Wrong Artist', album='Other', cand_artist='Right Artist')
+    seed_track(db, 'D:/Library/Other/Song.mp3', title='Song', artist='Wrong Artist', album='Other', cand_artist='Right Artist')
     seed_track(db, f'{FOLDER}/CASS.mp3', title='CASS', artist='Tedashii/Steven Malcom', album='SS19', cand_artist='CASS')
     return db
 
@@ -53,8 +53,8 @@ def test_a_confirmed_correction_is_reused_only_inside_its_own_folder(library):
     group = group_for(library, 'Wrong Artist')
     decide(library, group, 'approve')
     memory = CorrectionMemory(library)
-    assert memory.active_for('G:/Music/Other', 'artist', 'Wrong Artist')['corrected'] == 'Right Artist'
-    assert memory.active_for('G:/Music/Elsewhere', 'artist', 'Wrong Artist') is None
+    assert memory.active_for('D:/Library/Other', 'artist', 'Wrong Artist')['corrected'] == 'Right Artist'
+    assert memory.active_for('D:/Library/Elsewhere', 'artist', 'Wrong Artist') is None
 
 
 def test_a_later_analysis_that_changes_the_proposal_raises_a_conflict_and_does_not_apply_the_old_value(library):
@@ -83,8 +83,8 @@ def test_only_human_sources_can_confirm_or_revert(library):
 
 def test_a_suggestion_from_memory_for_a_new_track_is_offered_but_stays_pending_review(library):
     decide(library, group_for(library, 'Wrong Artist'), 'approve')
-    seed_track(library, 'G:/Music/Other/New.mp3', title='New', artist='Wrong Artist', album='Other', cand_artist=None)
-    fresh = [g for g in MetadataService(library).groups(folder='G:/Music/Other')]
+    seed_track(library, 'D:/Library/Other/New.mp3', title='New', artist='Wrong Artist', album='Other', cand_artist=None)
+    fresh = [g for g in MetadataService(library).groups(folder='D:/Library/Other')]
     annotated = CorrectionMemory(library).annotate(fresh)
     for group in annotated:
         if group['original'] == 'Wrong Artist':

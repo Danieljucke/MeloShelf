@@ -26,7 +26,7 @@ def server(tmp_path):
                             environ={'MELOSHELF_MUSICBRAINZ_USER_AGENT': 'MeloShelf/0.2 (test@example.org)'},
                             connection_tester=lambda target, config: {'ok': True, 'state': 'valid', 'message': 'x'},
                             fallback_client=client)
-    seed_track(running.database, 'G:/Music/Aaron/Aaron_Cole_-_Making_History.mp3', title='Making History', artist='',
+    seed_track(running.database, 'D:/Library/Aaron/Aaron_Cole_-_Making_History.mp3', title='Making History', artist='',
                album='', cand_artist=None)
     thread = threading.Thread(target=running.serve_forever, kwargs={'poll_interval': .01}, daemon=True)
     thread.start()
@@ -64,7 +64,7 @@ def test_an_offline_run_sends_no_search(server):
 def test_a_run_never_changes_the_acoustic_results(server):
     running, base, client = server
     from meloshelf.infrastructure.match_store import MatchStore
-    path = 'G:/Music/Aaron/Aaron_Cole_-_Making_History.mp3'
+    path = 'D:/Library/Aaron/Aaron_Cole_-_Making_History.mp3'
     before = MatchStore(running.database).get_result(path)
     request(base, 'POST', '/api/fallback/run', {'limit': 5}, token=running.token)
     assert MatchStore(running.database).get_result(path) == before

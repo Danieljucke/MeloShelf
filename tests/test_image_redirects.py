@@ -32,7 +32,7 @@ def test_a_redirect_to_another_wikimedia_host_is_followed(target):
     'https://upload.wikimedia.org.evil.example/a.jpg',   # the allowed name is only a prefix
     'https://169.254.169.254/latest/meta-data/',         # cloud metadata address
     'https://localhost:8080/admin',
-    'file:///C:/Users/tjwri/secret.txt',
+    'file:///C:/Users/someone/secret.txt',
 ])
 def test_a_redirect_elsewhere_is_refused_before_any_request(target):
     handler = HostBoundRedirects(WIKIMEDIA_IMAGE_HOST)

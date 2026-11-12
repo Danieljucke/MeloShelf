@@ -57,12 +57,12 @@ SOFTWARE.
 
 ## MeloShelf Soundwave icon
 
-The logo and favicon are the **MeloShelf Soundwave, Icon 01** asset: two flowing rose acoustic waves on a deep plum
-rounded-square tile. It is the project's own brand asset, supplied as `MeloShelf-Soundwave-Icon-01-Assets.zip`. Only the
-editable vector (`MeloShelf-Soundwave-Vector.svg`, kept at `src/meloshelf/presentation/web/brand/MeloShelf-Soundwave.svg`)
-is used by the application; the PNG renders in the archive are not part of this repository. The asset's own README notes
-that the SVG is a hand-recreated vector that preserves the design language and is not pixel-identical to the original
-generated image.
+The logo and favicon are the **MeloShelf Soundwave** icon: two flowing rose acoustic waves on a deep plum rounded-square
+tile. It is the project's own brand asset and not a third-party work. `Assets/MeloShelf-logo.svg` is the editable vector with a
+transparent background (the original square backdrop behind the rounded tile was removed; the artwork is unchanged). The
+same file is kept at `src/meloshelf/presentation/web/brand/MeloShelf-Soundwave.svg` and the Windows icon is generated from it.
+The vector is a hand-recreated version of the original generated image that preserves its design language and is not
+pixel-identical to it.
 
 ---
 

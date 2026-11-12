@@ -1,7 +1,7 @@
 """Build the page's local icon sprite and Soundwave brand assets from their published sources.
 
 Usage (every path is an argument; nothing is fetched here):
-  python -I scripts/build_assets.py --lucide <lucide-static icons dir> --soundwave <MeloShelf-Soundwave-Vector.svg> \
+  python -I scripts/build_assets.py --lucide <lucide-static icons dir> --soundwave Assets/MeloShelf-logo.svg \
       --html src/meloshelf/presentation/web/index.html --brand-dir src/meloshelf/presentation/web/brand
 
 Sources are treated as untrusted data: only plain drawing elements are copied, anything else aborts the build.
@@ -94,7 +94,8 @@ def soundwave_parts(path: Path):
 def build_sprite(lucide: Path, soundwave: Path) -> str:
     defs, shapes, _ = soundwave_parts(soundwave)
     symbols = ''.join(lucide_symbol(lucide, n) for n in ICONS)
-    brand = f'<symbol id="brand-soundwave" viewBox="0 0 1254 1254"><title>MeloShelf Soundwave</title>{shapes}</symbol>'
+    box = re.search(r'<svg[^>]*\sviewBox="([^"]+)"', soundwave.read_text(encoding='utf-8')).group(1)
+    brand = f'<symbol id="brand-soundwave" viewBox="{box}"><title>MeloShelf Soundwave</title>{shapes}</symbol>'
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true" '
             f'focusable="false"><!-- Lucide icons: lucide-static {LUCIDE_VERSION} - ISC; see THIRD_PARTY_NOTICES.md -->'
             f'<defs>{defs}</defs>{symbols}{brand}</svg>')
