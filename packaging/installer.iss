@@ -22,6 +22,7 @@ OutputDir={#OutDir}
 OutputBaseFilename=MeloShelf-{#AppVersion}-Setup
 Compression=lzma2
 SolidCompression=yes
+ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\MeloShelf.exe
 SetupIconFile=MeloShelf.ico

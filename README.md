@@ -189,8 +189,13 @@ window with **Open MeloShelf** and **Quit**. Starting it again opens the running
 
 - **Where data lives:** the library and settings are in `%USERPROFILE%\.meloshelf`, logs in `%LOCALAPPDATA%\MeloShelf`; uninstalling keeps
   both, and never touches your music. API keys stay in the Windows Credential Manager.
-- **Chromaprint (`fpcalc`) is not bundled** (it ships under its own licence terms); install it as described below. MeloShelf finds
-  it on `PATH`, in a standard folder, or at the location you set in Settings.
+- **Chromaprint (`fpcalc`) is not bundled.** Its licence is layered (MIT code plus parts of FFmpeg under LGPL-2.1, and binaries must
+  respect their FFT library's licence) and no verified redistributable build was available, so shipping it was not appropriate.
+  Instead the Home screen says up front when it is missing, explains that tag-reliable music is still organized while the rest goes to
+  review, links to the official page (https://acoustid.org/chromaprint) and offers **Check again**; an fpcalc installed later is
+  picked up without restarting. MeloShelf finds it on `PATH`, in a standard folder (e.g. `C:\Tools\chromaprint`, `%LOCALAPPDATA%\chromaprint`) or
+  at the location you set in Settings. Nothing is ever downloaded for you.
+- **Windows x64 only** (a 32-bit Windows is refused). Version information and the approved Soundwave icon are built in.
 - **Not code-signed:** Windows SmartScreen may warn on first run ("More info", then "Run anyway"). Signing needs a code-signing
   certificate, which this project does not have. Installers and builds are 64-bit Windows only.
 - The page requests its fonts from Google Fonts; offline it falls back to system fonts.
