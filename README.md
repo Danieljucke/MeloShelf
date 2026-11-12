@@ -62,8 +62,8 @@ and serves its interface on a loopback address.
    album's cover labelled **Confirmed** (the album's own embedded art, a cover you chose, or the cover
    of a release the recognised recordings agree on), **Suggested, not verified** (a catalogue search
    found an album with the same title and artist; shown for you to accept) or **No cover found**. Only
-   confirmed covers are embedded in files; accepting a suggestion makes it your choice and adds it to
-   that album's files.
+   confirmed covers are embedded in files; accepting a Cover Art Archive suggestion makes it your choice and adds it to
+   that album's files. A year that cannot be right (before 1877 or later than next year), in your tags or in the catalogue, never confirms a match.
 
 **Safety of the move engine.** On one drive a file is moved with an atomic rename to a temporary name
 beside its destination. Across drives it is transferred to the temporary name, flushed and verified by
@@ -120,7 +120,7 @@ exactly 500 files in place with no partial or duplicated file and every source f
     does not by itself permit redistribution in a distributed application. See <https://www.theaudiodb.com/free_music_api>.
 
   Images from these sources are shown with their source, licence and author, are **display-only**, and are never embedded in your
-  files unless you accept them (*Use this cover*). They are used only for an album whose release group MusicBrainz identified, or
+  files, even after you accept them (*Use this cover*): accepting marks the cover as your choice and keeps its source, licence and terms link, because a choice is not proof the provider allows reuse. They are used only for an album whose release group MusicBrainz identified, or
   an artist whose identity is verified, so an image is never attached to the wrong album or artist. Downloads are limited to the
   providers' image hosts over HTTPS, checked for real image content and size, and cached with a size cap. A choice you made yourself
   is never replaced. Switching a source on re-opens only the photographs and covers that were previously not found; a rate limit

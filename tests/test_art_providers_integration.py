@@ -180,13 +180,51 @@ def test_no_provider_image_leaves_the_cover_missing_and_never_borrows_another_al
     assert albums(tmp_path / 'x', hits=[], extras=[Extra('fanart.tv')]).lookup('Nothing', 'Nobody', [])['state'] == 'missing'
 
 
-def test_accepting_a_provider_cover_makes_it_the_persons_own_confirmed_embeddable_choice(tmp_path):
+LECRAE = Decision('organize', artist='Lecrae', album='Anomaly', title='Fear')
+
+
+def test_accepting_a_provider_cover_is_a_choice_by_the_person_but_keeps_the_source_and_stays_display_only(tmp_path):
     covers = FakeCovers()
     service = albums(tmp_path, extras=[Extra('fanart.tv')], covers=covers)
     service.lookup('Anomaly', 'Lecrae', [])
     assert service.accept('Anomaly', 'Lecrae') is True and covers.accepted[0][:3] == ('Anomaly', 'Lecrae', 'image/jpeg')
-    assert service.lookup('Anomaly', 'Lecrae', [])['embeddable'] is True
-    assert service.cover_for(Decision('organize', artist='Lecrae', album='Anomaly', title='Fear'), {'paths': []}), 'the person said yes'
+    found = service.lookup('Anomaly', 'Lecrae', [])
+    assert found['state'] == 'confirmed' and found['chosen'] is True and found['embeddable'] is False
+    info = service.describe('Anomaly', 'Lecrae')
+    assert info['chosen'] is True and info['embeddable'] is False
+    assert (info['provenance'], info['source_url'], info['terms_url'], info['license'], info['author']) == (
+        'fanart.tv', 'https://fanart.tv.example/page', 'https://fanart.tv.example/terms', 'fanart.tv terms: personal use', 'fanart.tv community')
+    assert service.cover_for(LECRAE, {'paths': []}) == '', 'a choice is not proof the provider allows reuse: never embedded'
+
+
+def test_the_attribution_of_an_accepted_cover_survives_a_restart_and_another_pass(tmp_path):
+    covers = FakeCovers()
+    service = albums(tmp_path, extras=[Extra('fanart.tv')], covers=covers)
+    service.lookup('Anomaly', 'Lecrae', [])
+    service.accept('Anomaly', 'Lecrae')
+    again = AlbumArtService(service.store, covers, FakeCache({}), tmp_path / 'art', search=Searcher([hit()]), fallbacks=lambda: [Extra('fanart.tv')])
+    again.enrich([('Anomaly', 'Lecrae', '2014')])
+    info = again.describe('Anomaly', 'Lecrae')
+    assert info['chosen'] is True and info['provenance'] == 'fanart.tv' and info['terms_url'] and again.cover_for(LECRAE, {'paths': []}) == ''
+    assert again.accept('Anomaly', 'Lecrae') is True and len(covers.accepted) == 1, 'accepting twice records nothing new'
+
+
+def test_a_different_image_the_person_chooses_later_carries_no_provider_attribution_and_is_their_own_file(tmp_path):
+    covers = FakeCovers()
+    service = albums(tmp_path, extras=[Extra('fanart.tv')], covers=covers)
+    service.lookup('Anomaly', 'Lecrae', [])
+    service.accept('Anomaly', 'Lecrae')
+    covers.found = ('image/jpeg', OTHER_JPEG)                       # they upload their own image afterwards
+    found = service.lookup('Anomaly', 'Lecrae', [])
+    assert found['embeddable'] is True and not found.get('chosen') and not service.describe('Anomaly', 'Lecrae').get('chosen')
+    assert service.cover_for(LECRAE, {'paths': []})
+
+
+def test_a_cover_art_archive_suggestion_accepted_by_the_person_is_still_embedded(tmp_path):
+    covers = FakeCovers()
+    service = albums(tmp_path, cache=FakeCache({GROUP: ('image/jpeg', OTHER_JPEG)}), hits=[hit(), hit(group='99999999-2222-3333-4444-555555555555', primary='EP')], covers=covers)
+    assert service.lookup('Anomaly', 'Lecrae', [])['state'] == 'plausible' and service.accept('Anomaly', 'Lecrae')
+    assert service.lookup('Anomaly', 'Lecrae', [])['embeddable'] is True and service.cover_for(LECRAE, {'paths': []})
 
 
 def test_a_provider_that_failed_is_not_remembered_as_missing(tmp_path):

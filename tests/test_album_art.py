@@ -49,10 +49,10 @@ class Searcher:
         return self.hits
 
 
-def service(tmp_path, *, covers=None, cache=None, search=None):
+def service(tmp_path, *, covers=None, cache=None, search=None, **kw):
     db = Database(tmp_path / 'lib.sqlite3')
     db.initialize()
-    return AlbumArtService(MatchStore(db), covers or FakeCovers(), cache or FakeCache(), tmp_path / 'art', search=search)
+    return AlbumArtService(MatchStore(db), covers or FakeCovers(), cache or FakeCache(), tmp_path / 'art', search=search, **kw)
 
 
 def with_art(tmp_path, name, data=JPEG, mime='image/jpeg'):
@@ -210,6 +210,52 @@ def test_a_release_year_that_disagrees_with_the_tags_rules_the_group_out(tmp_pat
     (tmp_path / 'b').mkdir()
     assert catalogue(tmp_path / 'a', [hit(date='2020-05-01')]).lookup('Anomaly', 'Lecrae', [], year='2014')['state'] == 'missing'
     assert catalogue(tmp_path / 'b', [hit(date='2014-09-09')]).lookup('Anomaly', 'Lecrae', [], year='2014')['state'] == 'confirmed'
+
+
+NOW = 1_800_000_000          # mid-January 2027; the service's clock is injected so "the future" is deterministic
+
+
+def judged(tmp_path, hits, year=''):
+    return catalogue(tmp_path, hits, clock=lambda: NOW).lookup('Anomaly', 'Lecrae', [], year=year)
+
+
+@pytest.mark.parametrize('date, year', [('2099-01-01', ''), ('2099-01-01', '2099'), ('2099-01-01', '2014')])
+def test_a_release_dated_in_the_future_is_never_confirmed(tmp_path, date, year):
+    assert judged(tmp_path, [hit(date=date)], year)['state'] != 'confirmed'
+
+
+@pytest.mark.parametrize('year', ['2099', '0001', '1066', '99', 'abcd'])
+def test_an_impossible_year_in_the_tags_never_confirms_a_match_even_when_the_catalogue_agrees(tmp_path, year):
+    for date in (year, '2014-09-09', ''):
+        (tmp_path / (date or 'blank') / year).mkdir(parents=True)
+        assert judged(tmp_path / (date or 'blank') / year, [hit(date=date or '')], year)['state'] != 'confirmed', (year, date)
+
+
+def test_a_tag_year_that_contradicts_the_catalogue_rules_the_release_out(tmp_path):
+    assert judged(tmp_path, [hit(date='2014-09-09')], '2008')['state'] == 'missing'
+
+
+def test_each_edition_is_judged_by_its_own_year_and_only_the_one_that_agrees_is_confirmed(tmp_path):
+    other = '99999999-2222-3333-4444-555555555555'
+    both = [hit(date='2008-09-30'), hit(date='2014-09-09', group=other)]
+    assert judged(tmp_path, both, '2014')['group_id'] == other
+    (tmp_path / 'u').mkdir()
+    unknown = judged(tmp_path / 'u', both, '')
+    assert unknown['state'] == 'plausible', 'two editions and no year in the tags: only suggested'
+
+
+def test_two_editions_with_a_future_one_never_make_the_future_one_the_answer(tmp_path):
+    other = '99999999-2222-3333-4444-555555555555'
+    found = judged(tmp_path, [hit(date='2099-01-01', group=other), hit(date='2008-09-30')], '')
+    assert found['state'] == 'plausible' and found['group_id'] == GROUP, 'the future-dated edition is not preferred'
+
+
+@pytest.mark.parametrize('date', ['', '0000', '2014', 'unknown'])
+def test_a_missing_or_partial_release_date_neither_rules_out_nor_contradicts(tmp_path, date):
+    found = judged(tmp_path, [hit(date=date)], '2014')
+    assert found['state'] in ('confirmed', 'missing')
+    if date in ('', '2014', 'unknown'):
+        assert found['state'] == 'confirmed', 'no usable date: judged on title and artist alone, as before'
 
 
 def test_a_hit_without_a_release_type_is_only_suggested(tmp_path):

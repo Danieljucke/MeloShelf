@@ -168,7 +168,13 @@ def album_art(server, root: Path, artist: str, album: str, tracks: list) -> dict
     """How sure MeloShelf is about an album's cover. Never asks the catalogue: a listing must stay instant."""
     paths = [str(root / track['relative']) for track in tracks]
     found = server.album_art.lookup(album, artist, paths, network=False)
-    return {'state': found['state'], 'source': found.get('source', '')}
+    out = {'state': found['state'], 'source': found.get('source', ''), 'embeddable': bool(found.get('embeddable', False))}
+    if found.get('chosen'):
+        out['chosen'] = True
+    if found.get('attribution'):
+        a = found['attribution']
+        out.update(provenance=a['provider'], source_url=a['source_url'], terms_url=a['terms_url'], license=a['license'], author=a['author'])
+    return out
 
 
 def art_image(server, album: str, artist: str):

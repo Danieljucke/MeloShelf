@@ -1064,5 +1064,7 @@
   "m.photo-credit-fanart": "Foto: comunidad de fanart.tv · uso personal",
   "m.photo-credit-audiodb": "Foto: comunidad de TheAudioDB",
   "alb.cover.provider": "Portada de {provider}: se muestra aquí, no se incrusta en tus archivos",
-  "alb.cover.provider_suggested": "Portada sugerida de {provider}: confírmala"
+  "alb.cover.provider_suggested": "Portada sugerida de {provider}: confírmala",
+  "alb.cover.provider_chosen": "Portada elegida por ti, de {provider}: se muestra aquí, no se incrusta en tus archivos",
+  "alb.cover.terms": "Condiciones"
 }

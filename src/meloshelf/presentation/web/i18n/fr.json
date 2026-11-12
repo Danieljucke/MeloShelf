@@ -1064,5 +1064,7 @@
   "m.photo-credit-fanart": "Photo : communauté fanart.tv · usage personnel",
   "m.photo-credit-audiodb": "Photo : communauté TheAudioDB",
   "alb.cover.provider": "Pochette de {provider} : affichée ici, non intégrée à vos fichiers",
-  "alb.cover.provider_suggested": "Pochette suggérée par {provider} : à confirmer"
+  "alb.cover.provider_suggested": "Pochette suggérée par {provider} : à confirmer",
+  "alb.cover.provider_chosen": "Pochette choisie par vous, de {provider} : affichée ici, non intégrée à vos fichiers",
+  "alb.cover.terms": "Conditions"
 }

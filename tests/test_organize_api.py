@@ -208,6 +208,21 @@ def test_an_accepted_cover_is_added_to_the_albums_copies(app):
     assert not ID3(app['dest'] / 'Queen' / 'A Night at the Opera' / '11 - Bohemian Rhapsody.mp3').getall('APIC'), 'other albums are untouched'
 
 
+def test_accepting_a_fallback_provider_cover_keeps_its_source_and_never_writes_it_into_the_copies(app, monkeypatch):
+    from mutagen.id3 import ID3
+    from test_art_providers_integration import Extra
+    server = app['server']
+    monkeypatch.setattr(server.artwork, 'cover', lambda *args, **kwargs: None)          # Cover Art Archive has nothing
+    server.album_art._fallbacks = lambda: [Extra('fanart.tv', data=JPEG)]
+    begin(app)
+    status, body = call(app, 'POST', '/api/organize/art/accept', {'album': 'Anomaly', 'artist': 'Lecrae'})
+    assert status == 200 and body['accepted'] is True and body['covers_added'] == 0
+    assert not any(ID3(app['dest'] / 'Lecrae' / 'Anomaly' / name).getall('APIC') for name in ('01 - Give In.mp3', '02 - Fear.mp3', '03 - Broken.mp3'))
+    _, view = call(app, 'GET', '/api/organize/library')
+    art = album_of(view, 'Lecrae', 'Anomaly')['art']
+    assert art['state'] == 'confirmed' and art['chosen'] is True and art['provenance'] == 'fanart.tv' and art['terms_url'] and art['license']
+
+
 def test_bulk_resolve_validates_then_saves_and_moves_everything_valid_in_one_request(app):
     begin(app)
     items = [{'path': str(app['dest'] / 'À vérifier' / '0043.mp3'), 'title': 'Known Now', 'artist': 'Someone', 'album': 'Disc'},

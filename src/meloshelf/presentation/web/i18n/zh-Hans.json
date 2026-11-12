@@ -1064,5 +1064,7 @@
   "m.photo-credit-fanart": "照片：fanart.tv 社区 · 个人使用",
   "m.photo-credit-audiodb": "照片：TheAudioDB 社区",
   "alb.cover.provider": "来自 {provider} 的封面：仅在此显示，不嵌入您的文件",
-  "alb.cover.provider_suggested": "来自 {provider} 的建议封面：请确认"
+  "alb.cover.provider_suggested": "来自 {provider} 的建议封面：请确认",
+  "alb.cover.provider_chosen": "您选择的来自 {provider} 的封面：仅在此显示，不嵌入您的文件",
+  "alb.cover.terms": "条款"
 }

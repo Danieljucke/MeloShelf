@@ -43,7 +43,14 @@ class AlbumArtService:
             return {'state': 'missing', 'source': ''}
         held = self.covers.cover(album, artist) if check_held else None
         if held:                                   # a cover the person chose, or a verified release's cover
-            return {'state': 'confirmed', 'source': 'coverartarchive', 'content_type': held[0], 'data': held[1], 'embeddable': True}
+            out = {'state': 'confirmed', 'source': 'coverartarchive', 'content_type': held[0], 'data': held[1], 'embeddable': True}
+            accepted = self.store.get_setting(self._accepted_key(album, artist), None)
+            if isinstance(accepted, dict) and accepted.get('sha256') == hashlib.sha256(held[1]).hexdigest():
+                # The person chose a provider's image. The choice is theirs; the image is still the provider's, and a
+                # choice is not proof of reuse rights, so the source stays attached and the image is never embedded.
+                out.update(source=accepted['provider'], chosen=True, embeddable=False,
+                           attribution={k: accepted.get(k, '') for k in ('provider', 'source_url', 'terms_url', 'license', 'author')})
+            return out
         for path in paths:
             embedded = read_cover(path)
             if embedded:
@@ -52,15 +59,23 @@ class AlbumArtService:
 
     @staticmethod
     def _year_of(date: str) -> str:
-        return str(date or '')[:4]
+        """The four-digit year a date starts with, or '' when it does not start with one."""
+        head = str(date or '')[:4]
+        return head if len(head) == 4 and head.isdigit() else ''
 
     def _choose(self, hits: list, album: str, artist: str, year: str) -> dict:
         """The catalogue's answer for this album, judged only on evidence.
 
         confirmed - exactly one release group has the album's exact title, agrees with the artist, is an Album, EP or
-                    Single with no live, compilation, remix or similar flag, and does not contradict the year in the tags.
-        plausible - the artist and title match but the group or edition is uncertain (several equals, or no release type).
+                    Single with no live, compilation, remix or similar flag, does not contradict the year in the tags,
+                    and neither year is impossible (before recorded music or later than next year).
+        plausible - the artist and title match but the group or edition is uncertain (several equals, no release type,
+                    or a year that cannot be right).
         Anything live, a compilation, a remix or from another year is ruled out: it is another release, not this album."""
+        latest = time.gmtime(self.clock()).tm_year + 1
+        possible = lambda y: bool(y) and 1877 <= int(y) <= latest      # noqa: E731 - the first recorded sound is from 1877
+        tag_year = self._year_of(year)
+        doubtful_tag = bool(year) and not possible(tag_year)           # a tag year that cannot be right is not evidence either way
         fits = []
         for h in hits:
             if h.get('score', 0) < MIN_SCORE or canonical_key(h.get('title', '')) != canonical_key(album) \
@@ -69,15 +84,16 @@ class AlbumArtService:
             if set(h.get('secondary_types') or ()) & EXCLUDED_TYPES:
                 continue
             when = self._year_of(h.get('first_release_date', ''))
-            if year and when and year != when:
+            if not doubtful_tag and tag_year and when and tag_year != when:
                 continue
             fits.append(h)
         if not fits:
             return {'group_id': '', 'state': 'missing'}
+        doubtful = lambda h: bool(self._year_of(h.get('first_release_date', ''))) and not possible(self._year_of(h.get('first_release_date', '')))  # noqa: E731
         typed = [h for h in fits if h.get('primary_type') in RELEASE_TYPES]
-        if len(fits) == 1 and typed:
+        if len(fits) == 1 and typed and not doubtful_tag and not doubtful(fits[0]):
             return {'group_id': fits[0]['group_id'], 'state': 'confirmed', 'primary_type': fits[0]['primary_type']}
-        best = sorted(fits, key=lambda h: (-h.get('score', 0), h.get('first_release_date') or '9999'))[0]
+        best = sorted(fits, key=lambda h: (doubtful(h), -h.get('score', 0), h.get('first_release_date') or '9999'))[0]
         return {'group_id': best['group_id'], 'state': 'plausible', 'primary_type': best.get('primary_type', '')}
 
     def _catalogue(self, album: str, artist: str, network: bool = True, year: str = '') -> dict:
@@ -186,6 +202,8 @@ class AlbumArtService:
         if found.get('group_id'):
             info.update(group_id=found['group_id'], provenance='coverartarchive',
                         source_url='https://musicbrainz.org/release-group/' + found['group_id'], primary_type=found.get('primary_type', ''))
+        if found.get('chosen'):
+            info['chosen'] = True
         if found.get('attribution'):
             a = found['attribution']
             info.update(provenance=a['provider'], source_url=a['source_url'], terms_url=a['terms_url'], license=a['license'], author=a['author'])
@@ -213,8 +231,19 @@ class AlbumArtService:
         found = self._catalogue(album, artist, False)
         if found['state'] == 'missing' or (found['state'] == 'confirmed' and found.get('embeddable', True)):
             return False                         # nothing to accept, or already the person's / a verified cover
+        digest = hashlib.sha256(found['data']).hexdigest()
+        held = self.covers.cover(album, artist)
+        provided = found.get('attribution')
+        if provided and held and hashlib.sha256(held[1]).hexdigest() == digest:
+            return True                          # already chosen: nothing new to record
         self.covers.set_manual(album, artist, found['content_type'], found['data'], note='accepted suggestion')
+        if provided:                             # keep where it came from and on what terms, next to the person's choice
+            self.store.set_setting(self._accepted_key(album, artist), {'sha256': digest, **provided})
         return True
+
+    @staticmethod
+    def _accepted_key(album: str, artist: str) -> str:
+        return 'album_art_accepted:' + _key(album, artist)
 
     def cover_for(self, decision, item) -> str:
         """A file path for the cover of a CONFIRMED album, to embed in a copy; '' otherwise."""

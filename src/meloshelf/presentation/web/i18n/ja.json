@@ -1064,5 +1064,7 @@
   "m.photo-credit-fanart": "写真：fanart.tv コミュニティ・個人利用",
   "m.photo-credit-audiodb": "写真：TheAudioDB コミュニティ",
   "alb.cover.provider": "{provider} のカバー：ここに表示のみ、ファイルには埋め込まれません",
-  "alb.cover.provider_suggested": "{provider} の推奨カバー：確認してください"
+  "alb.cover.provider_suggested": "{provider} の推奨カバー：確認してください",
+  "alb.cover.provider_chosen": "あなたが選んだ {provider} のカバー：ここに表示するだけで、ファイルには埋め込みません",
+  "alb.cover.terms": "利用条件"
 }

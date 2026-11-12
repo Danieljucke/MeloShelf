@@ -1064,5 +1064,7 @@
   "m.photo-credit-fanart": "사진: fanart.tv 커뮤니티 · 개인 용도",
   "m.photo-credit-audiodb": "사진: TheAudioDB 커뮤니티",
   "alb.cover.provider": "{provider}의 커버: 여기에만 표시되며 파일에는 포함되지 않음",
-  "alb.cover.provider_suggested": "{provider}의 제안된 커버: 확인해 주세요"
+  "alb.cover.provider_suggested": "{provider}의 제안된 커버: 확인해 주세요",
+  "alb.cover.provider_chosen": "직접 고른 {provider}의 커버: 여기에만 표시되며 파일에는 포함되지 않습니다",
+  "alb.cover.terms": "이용 약관"
 }

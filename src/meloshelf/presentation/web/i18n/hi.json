@@ -1064,5 +1064,7 @@
   "m.photo-credit-fanart": "तस्वीर: fanart.tv समुदाय · व्यक्तिगत उपयोग",
   "m.photo-credit-audiodb": "तस्वीर: TheAudioDB समुदाय",
   "alb.cover.provider": "{provider} से कवर: यहाँ दिखाया गया, आपकी फ़ाइलों में नहीं जोड़ा गया",
-  "alb.cover.provider_suggested": "{provider} से सुझाया गया कवर: कृपया पुष्टि करें"
+  "alb.cover.provider_suggested": "{provider} से सुझाया गया कवर: कृपया पुष्टि करें",
+  "alb.cover.provider_chosen": "आपके चुने {provider} के कवर: यहीं दिखाए जाते हैं, आपकी फ़ाइलों में नहीं जोड़े जाते",
+  "alb.cover.terms": "शर्तें"
 }

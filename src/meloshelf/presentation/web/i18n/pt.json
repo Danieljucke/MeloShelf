@@ -1064,5 +1064,7 @@
   "m.photo-credit-fanart": "Foto: comunidade fanart.tv · uso pessoal",
   "m.photo-credit-audiodb": "Foto: comunidade TheAudioDB",
   "alb.cover.provider": "Capa de {provider}: exibida aqui, não incorporada aos seus arquivos",
-  "alb.cover.provider_suggested": "Capa sugerida de {provider}: confirme"
+  "alb.cover.provider_suggested": "Capa sugerida de {provider}: confirme",
+  "alb.cover.provider_chosen": "Capa escolhida por si, de {provider}: mostrada aqui, não incorporada nos seus ficheiros",
+  "alb.cover.terms": "Termos"
 }
