@@ -109,6 +109,22 @@ exactly 500 files in place with no partial or duplicated file and every source f
   dry run (every source and target path, byte-identical duplicates left in place, numbered names for different files), and
   moves only after you confirm, through the same journaled engine, re-keying decisions and file identities, pruning only the
   folders it emptied, with an *Undo this merge*. Nothing is reorganized at startup.
+- **Optional image sources (Settings → Image sources, Advanced).** Cover Art Archive (albums) and Wikimedia Commons (artist
+  photographs) are always tried first. Two optional fallbacks can be switched on, each with **your own key**, which is kept in the
+  operating-system credential store (or an environment variable) and never shown again:
+  - **Fanart.tv** (artist photographs and album covers, looked up by MusicBrainz artist / release-group ID; a project key plus an
+    optional personal key). Community artwork for personal, non-commercial use. The fanart.tv site refused automated access
+    while this was written, so its current terms were **not verified directly**; read them at <https://fanart.tv/api-docs/api-v3/>
+    before relying on it.
+  - **TheAudioDB** (fallback). Lookup by MusicBrainz ID is a premium feature; its shared free test key is refused, and a free key
+    does not by itself permit redistribution in a distributed application. See <https://www.theaudiodb.com/free_music_api>.
+
+  Images from these sources are shown with their source, licence and author, are **display-only**, and are never embedded in your
+  files unless you accept them (*Use this cover*). They are used only for an album whose release group MusicBrainz identified, or
+  an artist whose identity is verified, so an image is never attached to the wrong album or artist. Downloads are limited to the
+  providers' image hosts over HTTPS, checked for real image content and size, and cached with a size cap. A choice you made yourself
+  is never replaced. Switching a source on re-opens only the photographs and covers that were previously not found; a rate limit
+  (HTTP 429) or outage is not stored as an answer.
 
 **Known limits.** Recognition quality is whatever AcoustID and MusicBrainz return: many real
 songs do not match with enough confidence and are sent to review rather than guessed. Translations of

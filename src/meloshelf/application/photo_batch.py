@@ -35,8 +35,11 @@ class PhotoBatch:
 
     def pending(self) -> list[str]:
         """Verified artist IDs with no stored answer yet, once each, most-played artists first."""
+        current = ','.join(sorted(c.name for c in self.photos.extras()))
         with self.repo.database.read() as db:
-            known = {r[0] for r in db.execute('SELECT mb_artist_id FROM artist_images')}
+            # A stored 'no photograph' stays final, unless an optional source has been switched on since it was given.
+            known = {r['mb_artist_id'] for r in db.execute('SELECT mb_artist_id, status, reason FROM artist_images')
+                     if r['status'] not in self.photos.NEGATIVE or not current or self.photos._answered_with(r['reason']) == current}
         ids, seen, offset = [], set(), 0
         while True:
             artists, total = self.repo.artist_identities(limit=300, offset=offset)

@@ -23,6 +23,12 @@ MUSICBRAINZ_ENV = 'MELOSHELF_MUSICBRAINZ_USER_AGENT'
 FPCALC_ENV = 'MELOSHELF_FPCALC'
 CONTACT_SETTING = 'musicbrainz_contact'
 FPCALC_SETTING = 'fpcalc_path'
+ART_SOURCES_SETTING = 'art_sources'
+# optional artwork providers: secure-store name and environment variable for each key
+ART_KEYS = {'fanart_project_key': ('fanart-project-key', 'MELOSHELF_FANART_PROJECT_KEY'),
+            'fanart_client_key': ('fanart-personal-key', 'MELOSHELF_FANART_CLIENT_KEY'),
+            'theaudiodb_key': ('theaudiodb-key', 'MELOSHELF_THEAUDIODB_KEY')}
+ART_SOURCE_NAMES = ('fanart', 'theaudiodb')
 _KEY_PATTERN = re.compile(r'^[A-Za-z0-9_-]{8,128}$')
 _CONTACT_PATTERN = re.compile(r'^[^@\s]{1,64}@[^@\s]+\.[^@\s]+$')
 APP_VERSION = '0.2.0'
@@ -84,6 +90,71 @@ class AppConfig:
     def clear_acoustid_key(self) -> None:
         self.secrets.delete(ACOUSTID_KEY_NAME)
 
+    # ── optional artwork providers (Fanart.tv, TheAudioDB) ─────────────────────
+
+    def art_key(self, name: str) -> str:
+        """A provider key from the secure store, then the environment; '' when none. Never logged."""
+        secret_name, env_name = ART_KEYS[name]
+        try:
+            stored = self.secrets.get(secret_name)
+        except SecretStoreError:
+            stored = None
+        value = stored or (self.env.get(env_name) or '').strip()
+        if value:
+            log_redaction.register(value)
+        return value
+
+    def set_art_key(self, name: str, value: str) -> None:
+        if name not in ART_KEYS:
+            raise ConfigError('Unknown setting')
+        cleaned = (value or '').strip()
+        if not _KEY_PATTERN.fullmatch(cleaned):
+            raise ConfigError('The image-source key has the wrong length or contains characters that are not allowed.')
+        try:
+            self.secrets.set(ART_KEYS[name][0], cleaned)
+        except SecretStoreError as exc:
+            raise ConfigError('No secure credential store is available, so the key cannot be saved safely. '
+                              f'Set {ART_KEYS[name][1]} instead.') from exc
+        log_redaction.register(cleaned)
+
+    def clear_art_key(self, name: str) -> None:
+        self.secrets.delete(ART_KEYS[name][0])
+
+    def art_sources(self) -> dict:
+        """Which optional providers the person has switched on. Off by default."""
+        saved = self.store.get_setting(ART_SOURCES_SETTING, None)
+        saved = saved if isinstance(saved, dict) else {}
+        return {name: bool(saved.get(name)) for name in ART_SOURCE_NAMES}
+
+    def set_art_sources(self, value) -> None:
+        if not isinstance(value, dict) or set(value) - set(ART_SOURCE_NAMES) or not all(isinstance(v, bool) for v in value.values()):
+            raise ConfigError('Image sources must be true or false for fanart and theaudiodb.')
+        self.store.set_setting(ART_SOURCES_SETTING, {**self.art_sources(), **value})
+
+    def art_status(self) -> dict:
+        """What is switched on and which keys exist. Never the keys themselves."""
+        from meloshelf.infrastructure.art_sources import SHARED_TEST_KEYS
+        on = self.art_sources()
+        audiodb = self.art_key('theaudiodb_key')
+        return {'fanart': {'enabled': on['fanart'], 'configured': bool(self.art_key('fanart_project_key')), 'personal_key': bool(self.art_key('fanart_client_key'))},
+                'theaudiodb': {'enabled': on['theaudiodb'], 'configured': bool(audiodb), 'test_key_only': audiodb in SHARED_TEST_KEYS}}
+
+    def art_clients(self, **options) -> list:
+        """The optional providers that are switched on AND have a usable key, in order. Others are simply absent."""
+        from meloshelf.infrastructure.art_sources import AudioDbClient, FanartClient, SourceError
+        on, clients = self.art_sources(), []
+        if on['fanart']:
+            try:
+                clients.append(FanartClient(self.art_key('fanart_project_key'), self.art_key('fanart_client_key'), **options))
+            except SourceError:
+                pass
+        if on['theaudiodb']:
+            try:
+                clients.append(AudioDbClient(self.art_key('theaudiodb_key'), **options))
+            except SourceError:
+                pass
+        return clients
+
     # ── MusicBrainz contact ─────────────────────────────────────────────────
 
     def musicbrainz_user_agent(self) -> tuple[str, str]:
@@ -126,6 +197,7 @@ class AppConfig:
             'musicbrainz': {'configured': bool(agent), 'source': agent_source},
             'fpcalc': {'configured': location.path is not None, 'source': location.source},
             'secure_store': {'available': self.secrets.available(), 'backend': getattr(self.secrets, 'backend', '')},
+            'art': self.art_status(),
         }
 
 

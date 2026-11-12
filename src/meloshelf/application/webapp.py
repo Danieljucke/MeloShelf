@@ -77,7 +77,7 @@ class MeloShelfServer(ThreadingHTTPServer):
 
     def __init__(self, address, db_path, html_path, *, fingerprinter=None, recognition_factory=None, preflight=None,
                  secret_store=None, environ=None, connection_tester=None, artwork_fetch=None, fallback_client=None,
-                 artist_client=None, photo_provider=None, explorer_opener=None, folder_picker=None, release_group_search=None):
+                 artist_client=None, photo_provider=None, explorer_opener=None, folder_picker=None, release_group_search=None, art_clients=None):
         super().__init__(address,ApiHandler)
         self.db_path=Path(db_path)
         self.html_path=Path(html_path)
@@ -102,11 +102,12 @@ class MeloShelfServer(ThreadingHTTPServer):
         self.fallback_jobs=FallbackJobs(self.database,self._fallback_client_for)
         self.artist_client=artist_client
         self.photo_provider=photo_provider
+        self.art_clients=art_clients                   # injected optional providers (tests); otherwise built from the saved settings
         from meloshelf.application import organize_api
         self.explorer_opener=explorer_opener or organize_api.open_in_explorer
         self.folder_picker=folder_picker or organize_api.pick_folder
         from meloshelf.application.artist_photos import ArtistPhotoService
-        self.photos=ArtistPhotoService(self.database,self.db_path.parent/'artist-photos',self._photo_provider_or_none)
+        self.photos=ArtistPhotoService(self.database,self.db_path.parent/'artist-photos',self._photo_provider_or_none,extras=self._art_extras)
         from meloshelf.application.album_covers import AlbumCoverService
         self.covers=AlbumCoverService(self.database,self.artwork,self.db_path.parent/'album-covers')
         self.enrichment_thread=None
@@ -121,12 +122,16 @@ class MeloShelfServer(ThreadingHTTPServer):
         from meloshelf.infrastructure.tag_writer import write_tags
         from meloshelf.application.album_art import AlbumArtService
         self.release_group_search=release_group_search
-        self.album_art=AlbumArtService(self.store,self.covers,self.artwork,self.db_path.parent/'organize-covers',search=self._release_group_search)
+        self.album_art=AlbumArtService(self.store,self.covers,self.artwork,self.db_path.parent/'organize-covers',search=self._release_group_search,fallbacks=self._art_extras)
         self.organizer=OrganizeService(self.database,self.jobs,tagger=write_tags,covers=self.album_art)
         from meloshelf.application.photo_batch import PhotoBatch
         self.photo_batch=PhotoBatch(self.store,self.repo,self.photos)
         from meloshelf.application.album_enrichment import AlbumEnrichment
         self.album_enrichment=AlbumEnrichment(self.store,self.repo,self.album_art)
+
+    def _art_extras(self):
+        """Fanart.tv / TheAudioDB clients that are switched on and keyed; never the first choice, never embedded."""
+        return list(self.art_clients) if self.art_clients is not None else self.config.art_clients()
 
     def _release_group_search(self,album,artist):
         """The album catalogue search: an injected one in tests, otherwise MusicBrainz when a contact is configured."""
@@ -580,6 +585,10 @@ class ApiHandler(BaseHTTPRequestHandler):
                         if value in (None,''):self.server.config.clear_acoustid_key()
                         else:self.server.config.set_acoustid_key(str(value))
                     elif name=='musicbrainz_contact':self.server.config.set_musicbrainz_contact(str(value or ''))
+                    elif name in ('fanart_project_key','fanart_client_key','theaudiodb_key'):
+                        if value in (None,''):self.server.config.clear_art_key(name)
+                        else:self.server.config.set_art_key(name,str(value))
+                    elif name=='art_sources':self.server.config.set_art_sources(value)
                     elif name=='fpcalc_path':
                         self.server.config.set_fpcalc_path(str(value or ''))
                         self.server.refresh_fpcalc()

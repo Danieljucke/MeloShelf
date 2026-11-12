@@ -166,3 +166,28 @@ def test_a_manual_photo_correction_still_wins_over_the_fetched_one(app):
     assert status == 200
     url = identities(app)['Kygo']['image']['url']
     assert call(app, 'GET', url)[1] == manual
+
+
+def test_enabling_a_new_source_makes_previously_missing_photos_eligible_again_in_the_next_pass(tmp_path):
+    from test_art_providers_integration import Extra
+    music = tmp_path / 'Music'
+    write_mp3(music / 'a.mp3', seed=1, tags={'title': 'T', 'artist': 'Kygo', 'album': 'A'})
+    provider = FakeProvider(found={'status': 'none', 'reason': 'nothing on Commons'})
+    server, base = build(tmp_path, provider)
+    app = {'server': server, 'base': base, 'tmp': tmp_path}
+    try:
+        server.jobs.wait(server.jobs.start_scan(str(music))['job_id'], 60)
+        ArtistLinks(server.database).record('Kygo', decide_link('Kygo', [ArtistCandidate(KYGO, 'Kygo', 100)]), looked_up_at=1.0)
+        server.art_clients = []
+        call(app, 'POST', '/api/artist-images/batch')
+        assert wait(app)['counts'] == {'none': 1}
+        call(app, 'POST', '/api/artist-images/batch')
+        assert wait(app)['total'] == 0, 'same sources: the missing photograph is not asked about again'
+        server.art_clients = [Extra('fanart.tv')]
+        call(app, 'POST', '/api/artist-images/batch')
+        done = wait(app)
+        assert done['total'] == 1 and done['counts'] == {'available': 1}
+        assert identities(app)['Kygo']['image']['provenance'] == 'fanart.tv'
+    finally:
+        server.shutdown()
+        server.server_close()

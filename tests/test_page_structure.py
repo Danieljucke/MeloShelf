@@ -41,3 +41,20 @@ def test_every_settings_card_belongs_to_the_settings_view():
 def test_the_page_no_longer_claims_originals_are_never_changed():
     page = PAGE.read_text(encoding='utf-8')
     assert 'ORIGINALS ARE NEVER CHANGED' not in page.upper()
+
+
+def test_spacing_rhythm_tokens_and_scoped_rules():
+    """Section ≈24px, card ≈16px, control ≈12px; rules stay scoped to the views that needed them."""
+    page = PAGE.read_text(encoding='utf-8')
+    assert '--space-section:24px' in page and '--space-card:16px' in page and '--space-control:12px' in page
+    for scoped in ('section[data-v=qa]>.intro', 'section[data-v=library] .lib-artist', '#consBox', '#profileBody>h2'):
+        assert scoped in page, scoped
+    assert 'nav{overflow-x:auto' in page.replace(' ', '')
+
+
+def test_image_source_selector_is_collapsed_and_keys_are_never_prefilled():
+    page = PAGE.read_text(encoding='utf-8')
+    assert '<details class="card settings-card adv" id="imgSources">' in page
+    for field in ('cfgFanartProject', 'cfgFanartClient', 'cfgAudiodb'):
+        assert f'id="{field}"' in page and 'type="password"' in page
+    assert 'fanart.tv/api-docs' in page and 'theaudiodb.com/free_music_api' in page
