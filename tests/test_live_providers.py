@@ -63,3 +63,32 @@ def test_real_musicbrainz_enrichment_adds_release_information(tmp_path):
     assert report.status == RecognitionStatus.REVIEW, f'{report.code}: {report.reason}'
     assert 'metadata_lookup_failed' not in report.warnings
     assert any(candidate.release_details for candidate in report.candidates)
+
+
+# ── optional artwork providers: opt-in, a handful of requests each ───────────────────────────────────────────────
+FANART_KEY = os.environ.get('MELOSHELF_FANART_PROJECT_KEY', '').strip()
+FANART_CLIENT = os.environ.get('MELOSHELF_FANART_CLIENT_KEY', '').strip()
+AUDIODB_KEY = os.environ.get('MELOSHELF_THEAUDIODB_KEY', '').strip()
+RADIOHEAD = 'a74b1b7f-71a5-4011-9441-d0b5e4122711'
+
+
+@pytest.mark.skipif(not FANART_KEY, reason='BLOCKED: MELOSHELF_FANART_PROJECT_KEY is not set')
+def test_real_fanart_returns_an_artist_photo_that_downloads_as_a_real_image():
+    from meloshelf.domain.artwork import sniff_image
+    from meloshelf.infrastructure.art_sources import FanartClient
+    client = FanartClient(FANART_KEY, FANART_CLIENT)
+    found = client.artist_thumb(RADIOHEAD)
+    assert found and found['provider'] == 'fanart.tv' and found['embeddable'] is False
+    declared, data = client.download(found['url'])
+    assert sniff_image(data) and len(data) < 2_000_000
+
+
+@pytest.mark.skipif(not AUDIODB_KEY or AUDIODB_KEY in {'1', '2', '3', '123'},
+                    reason='BLOCKED: MELOSHELF_THEAUDIODB_KEY (a premium key; the shared test key is refused) is not set')
+def test_real_audiodb_returns_an_artist_photo_by_musicbrainz_id():
+    from meloshelf.domain.artwork import sniff_image
+    from meloshelf.infrastructure.art_sources import AudioDbClient
+    client = AudioDbClient(AUDIODB_KEY)
+    found = client.artist_thumb(RADIOHEAD)
+    assert found and found['provider'] == 'theaudiodb' and found['embeddable'] is False
+    assert sniff_image(client.download(found['url'])[1])
