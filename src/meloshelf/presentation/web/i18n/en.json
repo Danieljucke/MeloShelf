@@ -964,7 +964,7 @@
   "org.empty.text.already_organized": "An earlier run already moved every file from this folder into {dest}. Nothing is left to move.",
   "org.empty.title.already_in_place": "Already in place",
   "org.empty.text.already_in_place": "Every file is already where it belongs, so nothing was moved.",
-  "org.breakdown": "{moved} files moved: {organized} organized ({tags} kept their own tags, {auto} identified automatically) and {review} awaiting review in À vérifier.",
+  "org.breakdown": "{moved} files moved: {organized} organized ({tags} kept their own tags, {auto} identified automatically, {you} corrected by you) and {review} awaiting review in À vérifier.",
   "org.counts": "This folder: {scanned} audio files found. Identification: {analysed} analysed, {proposed} proposed, {unknown} unknown.",
   "err.items_required": "Send at least one edited song.",
   "need.bar.modified.one": "1 modified song",
@@ -1007,9 +1007,6 @@
   "err.consolidation_run_unknown": "That consolidation is not in the journal.",
   "prof.eyebrow": "ARTIST",
   "prof.back": "All artists",
-  "prof.stat.albums": "{n} albums",
-  "prof.stat.singles": "{n} singles",
-  "prof.stat.collabs": "{n} collaborations",
   "prof.albums": "Albums",
   "prof.singles": "Singles",
   "prof.collabs": "Collaborations",
@@ -1066,5 +1063,12 @@
   "alb.cover.provider": "Cover from {provider}: shown here, not embedded in your files",
   "alb.cover.provider_suggested": "Suggested cover from {provider}: please confirm",
   "alb.cover.provider_chosen": "Cover chosen by you, from {provider}: shown here, not embedded in your files",
-  "alb.cover.terms": "Terms"
+  "alb.cover.terms": "Terms",
+  "prof.stat.albums.one": "{n} album",
+  "prof.stat.albums.other": "{n} albums",
+  "prof.stat.singles.one": "{n} single",
+  "prof.stat.singles.other": "{n} singles",
+  "prof.stat.collabs.one": "{n} collaboration",
+  "prof.stat.collabs.other": "{n} collaborations",
+  "org.confirm.none": "Nothing to move: no audio files were found in this folder."
 }

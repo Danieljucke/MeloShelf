@@ -964,7 +964,7 @@
   "org.empty.text.already_organized": "이전 실행에서 이 폴더의 모든 파일이 이미 {dest}(으)로 이동되었습니다. 이동할 파일이 남아 있지 않습니다.",
   "org.empty.title.already_in_place": "이미 제자리에 있음",
   "org.empty.text.already_in_place": "모든 파일이 이미 제자리에 있어 아무것도 이동하지 않았습니다.",
-  "org.breakdown": "파일 {moved}개 이동: {organized}개 정리됨(기존 태그 유지 {tags}개, 자동 식별 {auto}개), {review}개는 “À vérifier”에서 확인 대기 중.",
+  "org.breakdown": "파일 {moved}개 이동: {organized}개 정리됨(기존 태그 유지 {tags}개, 자동 식별 {auto}개, 직접 수정 {you}개), {review}개는 “À vérifier”에서 확인 대기 중.",
   "org.counts": "이 폴더: 오디오 파일 {scanned}개 발견. 식별: {analysed}개 분석, {proposed}개 제안, {unknown}개 알 수 없음.",
   "err.items_required": "수정한 곡을 하나 이상 보내세요.",
   "need.bar.modified.one": "수정한 곡 1개",
@@ -1007,9 +1007,6 @@
   "err.consolidation_run_unknown": "해당 통합은 저널에 없습니다.",
   "prof.eyebrow": "아티스트",
   "prof.back": "모든 아티스트",
-  "prof.stat.albums": "앨범 {n}개",
-  "prof.stat.singles": "싱글 {n}개",
-  "prof.stat.collabs": "협업 {n}곡",
   "prof.albums": "앨범",
   "prof.singles": "싱글",
   "prof.collabs": "협업",
@@ -1066,5 +1063,12 @@
   "alb.cover.provider": "{provider}의 커버: 여기에만 표시되며 파일에는 포함되지 않음",
   "alb.cover.provider_suggested": "{provider}의 제안된 커버: 확인해 주세요",
   "alb.cover.provider_chosen": "직접 고른 {provider}의 커버: 여기에만 표시되며 파일에는 포함되지 않습니다",
-  "alb.cover.terms": "이용 약관"
+  "alb.cover.terms": "이용 약관",
+  "prof.stat.albums.one": "앨범 {n}개",
+  "prof.stat.albums.other": "앨범 {n}개",
+  "prof.stat.singles.one": "싱글 {n}개",
+  "prof.stat.singles.other": "싱글 {n}개",
+  "prof.stat.collabs.one": "협업 {n}곡",
+  "prof.stat.collabs.other": "협업 {n}곡",
+  "org.confirm.none": "이동할 파일이 없습니다. 이 폴더에서 오디오 파일을 찾지 못했습니다."
 }

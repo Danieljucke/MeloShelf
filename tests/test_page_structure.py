@@ -58,3 +58,26 @@ def test_image_source_selector_is_collapsed_and_keys_are_never_prefilled():
     for field in ('cfgFanartProject', 'cfgFanartClient', 'cfgAudiodb'):
         assert f'id="{field}"' in page and 'type="password"' in page
     assert 'fanart.tv/api-docs' in page and 'theaudiodb.com/free_music_api' in page
+
+
+def test_artist_counts_use_singular_and_plural_forms_in_every_language():
+    import json
+    web = PAGE.parent
+    page = PAGE.read_text(encoding='utf-8')
+    for key in ('prof.stat.albums', 'prof.stat.singles', 'prof.stat.collabs'):
+        assert f"TN('{key}'" in page, f'{key} must be pluralised (a profile with one album must not say "1 albums")'
+        for catalog in sorted((web / 'i18n').glob('*.json')):
+            data = json.loads(catalog.read_text(encoding='utf-8'))
+            assert key + '.one' in data and key + '.other' in data and key not in data, (catalog.name, key)
+    english = json.loads((web / 'i18n' / 'en.json').read_text(encoding='utf-8'))
+    assert english['prof.stat.collabs.one'] == '{n} collaboration' and english['prof.stat.albums.one'] == '{n} album'
+
+
+def test_the_confirmation_says_so_and_offers_no_move_when_there_is_nothing_to_move():
+    import json
+    page = PAGE.read_text(encoding='utf-8')
+    assert "T('org.confirm.none'" in page and '$(\'orgStart\').disabled=' in page
+    for catalog in sorted((PAGE.parent / 'i18n').glob('*.json')):
+        assert json.loads(catalog.read_text(encoding='utf-8')).get('org.confirm.none'), catalog.name
+    block = page[page.index("T('org.confirm.none'"):][:400]
+    assert 'p.total' in block

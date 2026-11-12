@@ -964,7 +964,7 @@
   "org.empty.text.already_organized": "Una ejecución anterior ya movió todos los archivos de esta carpeta a {dest}. No queda nada por mover.",
   "org.empty.title.already_in_place": "Ya en su lugar",
   "org.empty.text.already_in_place": "Cada archivo ya está donde debe, así que no se movió nada.",
-  "org.breakdown": "{moved} archivos movidos: {organized} organizados ({tags} conservaron sus etiquetas, {auto} identificados automáticamente) y {review} pendientes de revisión en À vérifier.",
+  "org.breakdown": "{moved} archivos movidos: {organized} organizados ({tags} conservaron sus etiquetas, {auto} identificados automáticamente, {you} corregidos por ti) y {review} pendientes de revisión en À vérifier.",
   "org.counts": "Esta carpeta: {scanned} archivos de audio encontrados. Identificación: {analysed} analizados, {proposed} propuestos, {unknown} desconocidos.",
   "err.items_required": "Envía al menos una canción editada.",
   "need.bar.modified.one": "1 canción modificada",
@@ -1007,9 +1007,6 @@
   "err.consolidation_run_unknown": "Esa consolidación no está en el registro.",
   "prof.eyebrow": "ARTISTA",
   "prof.back": "Todos los artistas",
-  "prof.stat.albums": "{n} álbumes",
-  "prof.stat.singles": "{n} sencillos",
-  "prof.stat.collabs": "{n} colaboraciones",
   "prof.albums": "Álbumes",
   "prof.singles": "Sencillos",
   "prof.collabs": "Colaboraciones",
@@ -1066,5 +1063,12 @@
   "alb.cover.provider": "Portada de {provider}: se muestra aquí, no se incrusta en tus archivos",
   "alb.cover.provider_suggested": "Portada sugerida de {provider}: confírmala",
   "alb.cover.provider_chosen": "Portada elegida por ti, de {provider}: se muestra aquí, no se incrusta en tus archivos",
-  "alb.cover.terms": "Condiciones"
+  "alb.cover.terms": "Condiciones",
+  "prof.stat.albums.one": "{n} álbum",
+  "prof.stat.albums.other": "{n} álbumes",
+  "prof.stat.singles.one": "{n} sencillo",
+  "prof.stat.singles.other": "{n} sencillos",
+  "prof.stat.collabs.one": "{n} colaboración",
+  "prof.stat.collabs.other": "{n} colaboraciones",
+  "org.confirm.none": "Nada que mover: no se encontraron archivos de audio en esta carpeta."
 }

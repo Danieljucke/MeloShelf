@@ -964,7 +964,7 @@
   "org.empty.text.already_organized": "之前的运行已将此文件夹中的所有文件移动到 {dest}。没有剩余内容需要移动。",
   "org.empty.title.already_in_place": "已在原位",
   "org.empty.text.already_in_place": "每个文件都已在正确位置，因此没有移动任何内容。",
-  "org.breakdown": "已移动 {moved} 个文件：{organized} 个已整理（{tags} 个沿用原有标签，{auto} 个自动识别），{review} 个在“À vérifier”中等待检查。",
+  "org.breakdown": "已移动 {moved} 个文件：{organized} 个已整理（{tags} 个沿用原有标签，{auto} 个自动识别，{you} 个由您更正），{review} 个在“À vérifier”中等待检查。",
   "org.counts": "此文件夹：发现 {scanned} 个音频文件。识别：已分析 {analysed} 个，建议 {proposed} 个，未知 {unknown} 个。",
   "err.items_required": "请至少提交一首已编辑的歌曲。",
   "need.bar.modified.one": "1 首已修改",
@@ -1007,9 +1007,6 @@
   "err.consolidation_run_unknown": "日志中没有该合并记录。",
   "prof.eyebrow": "艺术家",
   "prof.back": "所有艺术家",
-  "prof.stat.albums": "{n} 张专辑",
-  "prof.stat.singles": "{n} 首单曲",
-  "prof.stat.collabs": "{n} 首合作",
   "prof.albums": "专辑",
   "prof.singles": "单曲",
   "prof.collabs": "合作",
@@ -1066,5 +1063,12 @@
   "alb.cover.provider": "来自 {provider} 的封面：仅在此显示，不嵌入您的文件",
   "alb.cover.provider_suggested": "来自 {provider} 的建议封面：请确认",
   "alb.cover.provider_chosen": "您选择的来自 {provider} 的封面：仅在此显示，不嵌入您的文件",
-  "alb.cover.terms": "条款"
+  "alb.cover.terms": "条款",
+  "prof.stat.albums.one": "{n} 张专辑",
+  "prof.stat.albums.other": "{n} 张专辑",
+  "prof.stat.singles.one": "{n} 首单曲",
+  "prof.stat.singles.other": "{n} 首单曲",
+  "prof.stat.collabs.one": "{n} 首合作",
+  "prof.stat.collabs.other": "{n} 首合作",
+  "org.confirm.none": "没有可移动的内容：此文件夹中未找到音频文件。"
 }

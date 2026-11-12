@@ -964,7 +964,7 @@
   "org.empty.text.already_organized": "Uma execução anterior já moveu todos os arquivos desta pasta para {dest}. Não resta nada para mover.",
   "org.empty.title.already_in_place": "Já no lugar",
   "org.empty.text.already_in_place": "Cada arquivo já está onde deveria, então nada foi movido.",
-  "org.breakdown": "{moved} arquivos movidos: {organized} organizados ({tags} mantiveram suas tags, {auto} identificados automaticamente) e {review} aguardando revisão em À vérifier.",
+  "org.breakdown": "{moved} arquivos movidos: {organized} organizados ({tags} mantiveram suas tags, {auto} identificados automaticamente, {you} corrigidos por si) e {review} aguardando revisão em À vérifier.",
   "org.counts": "Esta pasta: {scanned} arquivos de áudio encontrados. Identificação: {analysed} analisados, {proposed} propostos, {unknown} desconhecidos.",
   "err.items_required": "Envie pelo menos uma música editada.",
   "need.bar.modified.one": "1 música modificada",
@@ -1007,9 +1007,6 @@
   "err.consolidation_run_unknown": "Essa consolidação não está no registro.",
   "prof.eyebrow": "ARTISTA",
   "prof.back": "Todos os artistas",
-  "prof.stat.albums": "{n} álbuns",
-  "prof.stat.singles": "{n} singles",
-  "prof.stat.collabs": "{n} colaborações",
   "prof.albums": "Álbuns",
   "prof.singles": "Singles",
   "prof.collabs": "Colaborações",
@@ -1066,5 +1063,12 @@
   "alb.cover.provider": "Capa de {provider}: exibida aqui, não incorporada aos seus arquivos",
   "alb.cover.provider_suggested": "Capa sugerida de {provider}: confirme",
   "alb.cover.provider_chosen": "Capa escolhida por si, de {provider}: mostrada aqui, não incorporada nos seus ficheiros",
-  "alb.cover.terms": "Termos"
+  "alb.cover.terms": "Termos",
+  "prof.stat.albums.one": "{n} álbum",
+  "prof.stat.albums.other": "{n} álbuns",
+  "prof.stat.singles.one": "{n} single",
+  "prof.stat.singles.other": "{n} singles",
+  "prof.stat.collabs.one": "{n} colaboração",
+  "prof.stat.collabs.other": "{n} colaborações",
+  "org.confirm.none": "Nada para mover: não foram encontrados ficheiros de áudio nesta pasta."
 }

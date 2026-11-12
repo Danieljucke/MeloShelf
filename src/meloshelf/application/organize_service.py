@@ -144,7 +144,8 @@ class OrganizeService:
                     'tracknumber': str(row['track_no']) if row['track_no'] else ''}
             name = os.path.basename(row['path'])
             identity = manual.get(row['path'])
-            if identity and identity['size'] == row['size'] and identity['mtime_ns'] == row['mtime_ns']:
+            by_you = bool(identity and identity['size'] == row['size'] and identity['mtime_ns'] == row['mtime_ns'])
+            if by_you:
                 recognized = Recognized(True, True, identity['title'], identity['artist'],
                                         (identity['album'],) if identity['album'] else (), 'verified_agreement')
             else:
@@ -156,8 +157,10 @@ class OrganizeService:
                 evidence[folder] = 'folder'
             if tags['artist'] and not is_unknown_name(tags['artist']):
                 evidence[canonical_key(tags['artist'])] = 'tag'
-            result.append({'row': row, 'tags': tags, 'name': name, 'recognized': recognized,
-                           'decision': decide(tags, name, recognized, OrderHints(evidence))})
+            decision = decide(tags, name, recognized, OrderHints(evidence))
+            if by_you and decision.status == 'organize':
+                decision = replace(decision, origin='manual')          # the person's own correction is not automatic recognition
+            result.append({'row': row, 'tags': tags, 'name': name, 'recognized': recognized, 'decision': decision})
         self._unify_artist_spellings(result)
         return result
 
@@ -520,7 +523,7 @@ class OrganizeService:
     @staticmethod
     def _empty_summary(dest: str) -> dict:
         return {'run_id': '', 'state': 'completed', 'total': 0, 'moved': 0, 'sources_removed': 0, 'organized': 0,
-                'organized_from_tags': 0, 'review': 0, 'recognized': 0, 'skipped': 0, 'failed': 0, 'needs_recovery': 0,
+                'organized_from_tags': 0, 'review': 0, 'recognized': 0, 'by_you': 0, 'skipped': 0, 'failed': 0, 'needs_recovery': 0,
                 'tags_not_written': 0, 'dest': dest}
 
     def _stopped(self) -> dict:
@@ -542,6 +545,7 @@ class OrganizeService:
                 'review': sum(1 for i in placed if i['kind'] == 'review'),
                 'organized_from_tags': sum(1 for i in placed if i['kind'] == 'organize' and i['reason'] == 'tags'),
                 'recognized': sum(1 for i in placed if i['kind'] == 'organize' and i['reason'] == 'recognition'),
+                'by_you': sum(1 for i in placed if i['kind'] == 'organize' and i['reason'] == 'manual'),
                 'skipped': sum(1 for i in items if i['state'] == 'skipped'),
                 'failed': sum(1 for i in items if i['state'] == 'failed'),
                 'needs_recovery': sum(1 for i in items if i['state'] == 'failed' and i['error'] in ('source_not_removed', 'recovery_required', 'destination_unverified')),

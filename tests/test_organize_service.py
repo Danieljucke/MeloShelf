@@ -348,3 +348,10 @@ def test_a_cover_confirmed_after_the_run_is_added_to_the_moved_files_in_place(tm
     snapshot = hashes(dest)
     again = service.run(str(library), str(dest))
     assert again['moved'] == 0 and hashes(dest) == snapshot, 'a later run does not disturb what is in place'
+
+
+def test_a_file_the_person_identified_is_counted_as_their_correction_not_as_automatic_recognition(world):
+    organize(world)
+    world['service'].resolve(str(world['dest'] / 'À vérifier' / '0043.mp3'), title='Known Now', artist='Someone', album='Their Album')
+    again = organize(world)
+    assert again['moved'] == 1 and again['by_you'] == 1 and again['recognized'] == 0 and again['organized_from_tags'] == 0

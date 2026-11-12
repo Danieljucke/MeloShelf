@@ -964,7 +964,7 @@
   "org.empty.text.already_organized": "Une exécution précédente a déjà déplacé tous les fichiers de ce dossier vers {dest}. Il ne reste rien à déplacer.",
   "org.empty.title.already_in_place": "Déjà en place",
   "org.empty.text.already_in_place": "Chaque fichier est déjà à sa place ; rien n’a donc été déplacé.",
-  "org.breakdown": "{moved} fichiers déplacés : {organized} organisés ({tags} ont gardé leurs propres étiquettes, {auto} identifiés automatiquement) et {review} en attente de vérification dans À vérifier.",
+  "org.breakdown": "{moved} fichiers déplacés : {organized} organisés ({tags} ont gardé leurs propres étiquettes, {auto} identifiés automatiquement, {you} corrigés par vous) et {review} en attente de vérification dans À vérifier.",
   "org.counts": "Ce dossier : {scanned} fichiers audio trouvés. Identification : {analysed} analysés, {proposed} proposés, {unknown} inconnus.",
   "err.items_required": "Envoyez au moins un morceau modifié.",
   "need.bar.modified.one": "1 morceau modifié",
@@ -1007,9 +1007,6 @@
   "err.consolidation_run_unknown": "Cette consolidation n’est pas dans le journal.",
   "prof.eyebrow": "ARTISTE",
   "prof.back": "Tous les artistes",
-  "prof.stat.albums": "{n} albums",
-  "prof.stat.singles": "{n} singles",
-  "prof.stat.collabs": "{n} collaborations",
   "prof.albums": "Albums",
   "prof.singles": "Singles",
   "prof.collabs": "Collaborations",
@@ -1066,5 +1063,12 @@
   "alb.cover.provider": "Pochette de {provider} : affichée ici, non intégrée à vos fichiers",
   "alb.cover.provider_suggested": "Pochette suggérée par {provider} : à confirmer",
   "alb.cover.provider_chosen": "Pochette choisie par vous, de {provider} : affichée ici, non intégrée à vos fichiers",
-  "alb.cover.terms": "Conditions"
+  "alb.cover.terms": "Conditions",
+  "prof.stat.albums.one": "{n} album",
+  "prof.stat.albums.other": "{n} albums",
+  "prof.stat.singles.one": "{n} single",
+  "prof.stat.singles.other": "{n} singles",
+  "prof.stat.collabs.one": "{n} collaboration",
+  "prof.stat.collabs.other": "{n} collaborations",
+  "org.confirm.none": "Rien à déplacer : aucun fichier audio n’a été trouvé dans ce dossier."
 }
