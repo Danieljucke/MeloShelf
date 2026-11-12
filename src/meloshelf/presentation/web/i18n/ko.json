@@ -1001,5 +1001,7 @@
   "need.code.source_changed": "이동하는 동안 파일이 변경되었습니다.",
   "need.code.source_not_removed": "이동했지만 원본을 제거하지 못했습니다.",
   "need.code.move_failed": "이동에 실패했습니다.",
-  "err.album_enrichment_running": "앨범 커버를 이미 찾고 있습니다."
+  "err.album_enrichment_running": "앨범 커버를 이미 찾고 있습니다.",
+  "err.photo_batch_running": "아티스트 사진을 이미 찾고 있습니다.",
+  "err.artist_not_found": "이 이름의 아티스트가 라이브러리에 없습니다."
 }

@@ -1001,5 +1001,7 @@
   "need.code.source_changed": "移動中にファイルが変更されました。",
   "need.code.source_not_removed": "移動しましたが、元のファイルを削除できませんでした。",
   "need.code.move_failed": "移動に失敗しました。",
-  "err.album_enrichment_running": "アルバムカバーはすでに検索中です。"
+  "err.album_enrichment_running": "アルバムカバーはすでに検索中です。",
+  "err.photo_batch_running": "アーティスト写真はすでに検索中です。",
+  "err.artist_not_found": "この名前のアーティストはライブラリにありません。"
 }

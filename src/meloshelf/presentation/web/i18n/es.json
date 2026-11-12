@@ -1001,5 +1001,7 @@
   "need.code.source_changed": "El archivo cambió mientras se movía.",
   "need.code.source_not_removed": "Movido, pero no se pudo eliminar el original.",
   "need.code.move_failed": "Falló el movimiento.",
-  "err.album_enrichment_running": "Ya se están buscando las portadas de álbumes."
+  "err.album_enrichment_running": "Ya se están buscando las portadas de álbumes.",
+  "err.photo_batch_running": "Ya se están buscando las fotos de artistas.",
+  "err.artist_not_found": "Ningún artista con este nombre está en la biblioteca."
 }

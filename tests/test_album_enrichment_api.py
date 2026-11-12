@@ -166,3 +166,19 @@ def test_a_status_left_running_by_a_crash_is_reported_as_interrupted(app, tmp_pa
     finally:
         stop(server)
         app['server'] = type('S', (), {'shutdown': lambda s: None, 'server_close': lambda s: None, 'token': ''})()
+
+
+def test_the_artist_profile_endpoint_shows_albums_with_their_cover_state_and_original_credits(app):
+    post(app, '/api/albums/enrich')
+    finish(app)
+    status, profile = get(app, '/api/artist-profile?name=Kygo')
+    assert status == 200 and profile['name'] == 'Kygo'
+    assert profile['counts'] == {'tracks': 3, 'albums': 1, 'singles': 0, 'collaborations': 0}
+    album = profile['albums'][0]
+    assert album['name'] == 'Cloud Nine' and album['art']['state'] == 'confirmed' and album['cover_url'].startswith('/api/album-art/image?')
+    assert {c['credit'] for c in profile['credits']} == {'Kygo', 'Kygo, Selena Gomez', 'Kygo, John Legend'}
+    assert get(app, '/api/artist-profile?name=Nobody+Known')[0] == 404
+    status, lecrae = get(app, '/api/artist-profile?name=Lecrae')
+    assert lecrae['counts']['tracks'] == 3 and {c['credit'] for c in lecrae['credits']} == {'Lecrae', 'Lecrae & Andy Mineo'}
+    status, mineo = get(app, '/api/artist-profile?name=Andy+Mineo')
+    assert mineo['counts'] == {'tracks': 0, 'albums': 0, 'singles': 0, 'collaborations': 1}, 'a collaborator is not a primary artist'

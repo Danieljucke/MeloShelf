@@ -1001,5 +1001,7 @@
   "need.code.source_changed": "The file changed while it was being moved.",
   "need.code.source_not_removed": "Moved, but the original could not be removed.",
   "need.code.move_failed": "The move failed.",
-  "err.album_enrichment_running": "Album covers are already being looked up."
+  "err.album_enrichment_running": "Album covers are already being looked up.",
+  "err.photo_batch_running": "Artist photographs are already being looked up.",
+  "err.artist_not_found": "No artist with this name is in the library."
 }

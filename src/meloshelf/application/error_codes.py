@@ -142,6 +142,8 @@ MESSAGES = {
     'identity_required': 'A title and an artist are required.',
     'items_required': 'Send at least one edited song.',
     'album_enrichment_running': 'Album covers are already being looked up.',
+    'photo_batch_running': 'Artist photographs are already being looked up.',
+    'artist_not_found': 'No artist with this name is in the library.',
     'nothing_organized_yet': 'Nothing has been organized yet.',
     'folder_pick_unavailable': 'The folder chooser is not available. Type the folder path instead.',
     'organize_action_invalid': 'action must be pause or cancel',

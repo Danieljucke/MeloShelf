@@ -1001,5 +1001,7 @@
   "need.code.source_changed": "Le fichier a changé pendant son déplacement.",
   "need.code.source_not_removed": "Déplacé, mais l’original n’a pas pu être supprimé.",
   "need.code.move_failed": "Le déplacement a échoué.",
-  "err.album_enrichment_running": "Les pochettes d’album sont déjà en cours de recherche."
+  "err.album_enrichment_running": "Les pochettes d’album sont déjà en cours de recherche.",
+  "err.photo_batch_running": "Les photos d’artistes sont déjà en cours de recherche.",
+  "err.artist_not_found": "Aucun artiste de ce nom n’est dans la bibliothèque."
 }

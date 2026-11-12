@@ -123,6 +123,8 @@ class MeloShelfServer(ThreadingHTTPServer):
         self.release_group_search=release_group_search
         self.album_art=AlbumArtService(self.store,self.covers,self.artwork,self.db_path.parent/'organize-covers',search=self._release_group_search)
         self.organizer=OrganizeService(self.database,self.jobs,tagger=write_tags,covers=self.album_art)
+        from meloshelf.application.photo_batch import PhotoBatch
+        self.photo_batch=PhotoBatch(self.store,self.repo,self.photos)
         from meloshelf.application.album_enrichment import AlbumEnrichment
         self.album_enrichment=AlbumEnrichment(self.store,self.repo,self.album_art)
 
@@ -481,6 +483,12 @@ class ApiHandler(BaseHTTPRequestHandler):
             from meloshelf.application import photo_api
             artists=photo_api.annotate(server,artists)   # attribution and image URL only where a verified image applies
             return handler_json(self,200,{'artists':artists,'total':total,'offset':offset,'limit':limit})
+        if route=='/api/artist-images/batch/status':
+            from meloshelf.application import photo_api
+            return handler_json(self,*photo_api.batch_status(server))
+        if route=='/api/artist-profile':
+            from meloshelf.application import photo_api
+            return handler_json(self,*photo_api.profile(server,_text(q,'name')))
         if route=='/api/albums/enrich/status':
             from meloshelf.application import album_art_api
             return handler_json(self,*album_art_api.status(server))
@@ -538,6 +546,9 @@ class ApiHandler(BaseHTTPRequestHandler):
         if path.startswith('/api/organize/'):
             from meloshelf.application import organize_api
             return handler_json(self,*organize_api.post(self.server,path,payload))
+        if path in ('/api/artist-images/batch','/api/artist-images/batch/control'):
+            from meloshelf.application import photo_api
+            return handler_json(self,*(photo_api.batch_start(self.server) if path=='/api/artist-images/batch' else photo_api.batch_control(self.server,payload)))
         if path in ('/api/albums/enrich','/api/albums/enrich/control'):
             from meloshelf.application import album_art_api
             return handler_json(self,*(album_art_api.start(self.server) if path=='/api/albums/enrich' else album_art_api.control(self.server,payload)))
