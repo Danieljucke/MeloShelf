@@ -46,7 +46,8 @@ def annotate(server, albums: list[dict]) -> list[dict]:
         if cover.pop('has_cover'):
             cover['has_cover'] = True
             cover['url'] = '/api/album-cover?' + urlencode({'album': pair[0], 'artist': pair[1]})
-        art = server.album_art.describe(pair[0], pair[1]) if pair[1] else {'state': 'missing', 'source': ''}
+        album_art = getattr(server, 'album_art', None)
+        art = album_art.describe(pair[0], pair[1], check_held=False) if (album_art is not None and pair[1]) else {'state': 'missing', 'source': ''}
         cover['art'] = art                       # the catalogue answer for this album: confirmed / plausible (suggested) / missing
         if not cover.get('url') and art['state'] in ('confirmed', 'plausible'):
             cover['url'] = '/api/album-art/image?' + urlencode({'album': pair[0], 'artist': pair[1]})

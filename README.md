@@ -84,6 +84,32 @@ the application restarted with consistent journal and database, and a re-run mov
 500-file move from `C:` to `F:` (a real cross-drive transfer) was killed mid-transfer and resumed to
 exactly 500 files in place with no partial or duplicated file and every source folder pruned.
 
+### Artists, album covers and collaboration folders
+
+- **One canonical artist per primary artist.** The first credited artist of an ordinary multi-artist credit is the *primary*
+  artist: `Kygo, Selena Gomez`, `Kygo & Tina Turner` and `Kygo vs. U2` all belong to **Kygo**, who appears once in the Artists
+  view and owns the destination folder `Kygo/Album/Track.ext`. The complete original credit stays in every file's tags and on
+  the song in the artist's profile. Genuine group names are protected (`Simon & Garfunkel`, `Earth, Wind & Fire`, names
+  MusicBrainz reports as one artist, names you declared whole); a credit that could be one duo or two artists, with nothing in the
+  library to settle it, is not guessed: it stays whole and is flagged. Collaborators keep their own profile when they are
+  primary elsewhere; a collaboration never creates an artist. Manual merges and keep-separate decisions stay authoritative.
+- **Artist profile.** Clicking an artist opens one page: photograph (with licence and source), albums with covers, singles,
+  collaborations, track and album counts, and the original credit of each song.
+- **Album covers by album, not by recording.** *Find album covers* looks each album up once by canonical primary artist and
+  title (MusicBrainz release group, Cover Art Archive) with progress, Stop, restart recovery and caching. **Confirmed**: exactly one
+  Album/EP/Single release group with the exact title and artist, no live, compilation or remix flag, and a year that does not
+  contradict your tags (this cover may be embedded in files automatically). **Suggested**: a plausible match whose edition is
+  uncertain; labelled, and only embedded after you accept it. **Missing**: nothing trustworthy; live, compilation, remix and
+  other-edition covers are never substituted.
+- **Artist photographs.** *Find artist photographs* fetches a licensed Wikimedia Commons photograph for each artist whose
+  MusicBrainz identity is verified, with attribution; others keep their initials. Permanent answers (none, unusable licence) are
+  stored and never retried; a provider outage stops the pass without storing a failure. Fetching used to happen only by a per-artist
+  button and with collaboration strings as lookup keys, which MusicBrainz cannot link: that is why photographs never appeared.
+- **Merging existing collaboration folders.** Organized Library → *Merge collaboration folders…* scans the destination, shows a
+  dry run (every source and target path, byte-identical duplicates left in place, numbered names for different files), and
+  moves only after you confirm, through the same journaled engine, re-keying decisions and file identities, pruning only the
+  folders it emptied, with an *Undo this merge*. Nothing is reorganized at startup.
+
 **Known limits.** Recognition quality is whatever AcoustID and MusicBrainz return: many real
 songs do not match with enough confidence and are sent to review rather than guessed. Translations of
 the interface into the seven non-English languages are machine drafts that **native speakers have not

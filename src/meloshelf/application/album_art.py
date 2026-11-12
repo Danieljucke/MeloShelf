@@ -32,11 +32,11 @@ class AlbumArtService:
 
     # ── looking up ───────────────────────────────────────────────────────
 
-    def lookup(self, album: str, artist: str, paths=(), *, network: bool = True, year: str = '') -> dict:
+    def lookup(self, album: str, artist: str, paths=(), *, network: bool = True, year: str = '', check_held: bool = True) -> dict:
         album, artist = (album or '').strip(), (artist or '').strip()
         if not album:
             return {'state': 'missing', 'source': ''}
-        held = self.covers.cover(album, artist)
+        held = self.covers.cover(album, artist) if check_held else None
         if held:                                   # a cover the person chose, or a verified release's cover
             return {'state': 'confirmed', 'source': 'coverartarchive', 'content_type': held[0], 'data': held[1]}
         for path in paths:
@@ -102,9 +102,10 @@ class AlbumArtService:
         return {'state': state, 'source': 'musicbrainz_release_group' if state == 'confirmed' else 'musicbrainz_search',
                 'group_id': group, 'content_type': image[0], 'data': image[1], 'primary_type': choice.get('primary_type', '')}
 
-    def describe(self, album: str, artist: str) -> dict:
-        """State and attribution for display; reads only what is already cached."""
-        found = self.lookup(album, artist, (), network=False)
+    def describe(self, album: str, artist: str, *, check_held: bool = True) -> dict:
+        """State and attribution for display; reads only what is already cached. ``check_held=False`` skips the verified-release
+        and chosen-cover lookup for callers that already know it."""
+        found = self.lookup(album, artist, (), network=False, check_held=check_held)
         info = {'state': found['state'], 'source': found.get('source', '')}
         if found.get('group_id'):
             info.update(group_id=found['group_id'], provenance='coverartarchive',
