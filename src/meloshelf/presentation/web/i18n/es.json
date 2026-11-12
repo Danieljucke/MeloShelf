@@ -758,7 +758,7 @@
   "err.enrichment_nothing_to_do": "Cada nombre de artista ya tiene una respuesta guardada.",
   "err.source_target_required": "source y target son obligatorios",
   "err.a_b_required": "a y b son obligatorios",
-  "err.confirmation_required": "Revise las grabaciones afectadas y luego confirme",
+  "err.confirmation_required": "Esto cambia dónde están tus archivos. Confírmalo explícitamente para continuar.",
   "err.correction_names_required": "Se necesitan ambos nombres de artista para combinarlos.",
   "err.correction_same_artist": "Estos nombres ya corresponden al mismo artista.",
   "err.correction_kept_separate": "Estos artistas se mantuvieron separados. Deshaga esa decisión antes de combinarlos.",
@@ -1003,5 +1003,6 @@
   "need.code.move_failed": "Falló el movimiento.",
   "err.album_enrichment_running": "Ya se están buscando las portadas de álbumes.",
   "err.photo_batch_running": "Ya se están buscando las fotos de artistas.",
-  "err.artist_not_found": "Ningún artista con este nombre está en la biblioteca."
+  "err.artist_not_found": "Ningún artista con este nombre está en la biblioteca.",
+  "err.consolidation_run_unknown": "Esa consolidación no está en el registro."
 }

@@ -18,7 +18,7 @@ from meloshelf.domain.artists import canonical_key
 from meloshelf.domain.classify import Recognized, decide, fields_to_write, needs_recognition
 from meloshelf.domain.filename_order import OrderHints, recurring_sides
 from meloshelf.domain.models import is_unknown_name
-from meloshelf.domain.organize import REVIEW_FOLDER, PlanEntry, canonical_spellings, plan_destinations
+from meloshelf.domain.organize import REVIEW_FOLDER, PlanEntry, canonical_spellings, plan_destinations, safe_component
 from meloshelf.infrastructure.match_store import MatchStore
 from meloshelf.infrastructure.organizer import DestinationError, Organizer, WorkItem, check_destination
 from meloshelf.infrastructure.repository import LibraryRepository
@@ -167,15 +167,15 @@ class OrganizeService:
             rows = db.execute("SELECT artist FROM tracks WHERE artist<>'' GROUP BY artist HAVING COUNT(*)>=2").fetchall()
         return {canonical_key(r['artist']): 'known_artist' for r in rows if not is_unknown_name(r['artist'])}
 
-    def _unify_artist_spellings(self, items: list[dict]) -> None:
-        """One folder per canonical PRIMARY artist. "Kygo, Selena Gomez" files under Kygo; the full credit stays in the tags.
-        A merge or an MusicBrainz name the person's library already uses names the folder; spellings that differ only by
-        case or accents share the most common one."""
+    def _folder_names(self, credits) -> dict:
+        """{credit string: the canonical PRIMARY artist's folder name}. "Kygo, Selena Gomez" files under Kygo; the full credit
+        stays in the tags. A merge or a MusicBrainz name the library already uses names the folder; spellings that differ only
+        by case or accents share the most common one."""
         from meloshelf.infrastructure.artist_corrections import ArtistCorrections
         from meloshelf.infrastructure.artist_identity_store import ArtistLinks
-        organized = [i for i in items if i['decision'].status == 'organize']
-        if not organized:
-            return
+        credits = [c for c in dict.fromkeys(credits) if c]
+        if not credits:
+            return {}
         analyse = self.repo.credit_analyser()
         state = ArtistCorrections(self.database).state()
         links = ArtistLinks(self.database).all()
@@ -187,11 +187,15 @@ class OrganizeService:
                 return link['mb_name']
             return named
 
-        primaries = {id(i): canonical(analyse(i['decision'].artist).primary or i['decision'].artist) for i in organized}
+        primaries = {c: canonical(analyse(c).primary or c) for c in credits}
         spellings = canonical_spellings(list(primaries.values()))
+        return {c: spellings.get(canonical_key(p), p) for c, p in primaries.items()}
+
+    def _unify_artist_spellings(self, items: list[dict]) -> None:
+        organized = [i for i in items if i['decision'].status == 'organize']
+        names = self._folder_names([i['decision'].artist for i in organized])
         for item in organized:
-            primary = primaries[id(item)]
-            item['decision'] = dataclasses.replace(item['decision'], folder_artist=spellings.get(canonical_key(primary), primary))
+            item['decision'] = dataclasses.replace(item['decision'], folder_artist=names.get(item['decision'].artist, ''))
 
     def _needing_recognition(self, items: list[dict]) -> list[str]:
         wanted = []
@@ -543,6 +547,97 @@ class OrganizeService:
                 'needs_recovery': sum(1 for i in items if i['state'] == 'failed' and i['error'] in ('source_not_removed', 'recovery_required', 'destination_unverified')),
                 'tags_not_written': sum(1 for i in items if i['warning'] == 'tags_not_written'),
                 'dest': run['dest_root'] if run else ''}
+
+    # ── consolidating collaboration folders in an already-organized destination ──
+
+    def consolidation_plan(self, dest: str, *, scan: bool = False) -> dict:
+        """A dry run: which files sit under a collaboration or variant artist folder and where they would go. Changes nothing."""
+        dest = normalize_folder(dest)
+        if scan and os.path.isdir(dest):
+            started = self.jobs.start_scan(dest)
+            if started.get('job_id'):
+                self.jobs.wait(started['job_id'], 600)
+        review = self.review_root(dest)
+        rows = [r for r in self.repo.tracks_under(dest) if not r['path'].startswith(review) and r['artist']]
+        names = self._folder_names([r['artist'] for r in rows])
+        taken = {p.lower() for p in self._existing(dest)}
+        moves, folders, conflicts = [], {}, 0
+        for row in rows:
+            parts = os.path.relpath(row['path'], dest).replace(os.sep, '/').split('/')
+            if len(parts) < 2 or not os.path.isfile(row['path']):
+                continue
+            target = names.get(row['artist'], '')
+            if not target or canonical_key(parts[0]) == canonical_key(target):
+                continue                                              # already filed under the canonical artist
+            relative = '/'.join([safe_component(target), *parts[1:]])
+            entry = {'from': row['path'], 'to': os.path.join(dest, *relative.split('/')), 'relative': relative,
+                     'credit': row['artist'], 'folder': parts[0], 'conflict': ''}
+            if relative.lower() in taken:
+                same = os.path.isfile(entry['to']) and self._same_bytes(row['path'], entry['to'])
+                entry['conflict'] = 'duplicate' if same else 'renamed'
+                conflicts += 1
+            taken.add(relative.lower())
+            moves.append(entry)
+            folders[parts[0]] = folders.get(parts[0], 0) + 1
+        movable = [m for m in moves if m['conflict'] != 'duplicate']
+        return {'ok': True, 'dest': dest, 'moves': moves, 'total': len(moves), 'to_move': len(movable),
+                'duplicates': sum(1 for m in moves if m['conflict'] == 'duplicate'),
+                'renamed': sum(1 for m in moves if m['conflict'] == 'renamed'), 'conflicts': conflicts,
+                'folders': [{'name': k, 'files': v} for k, v in sorted(folders.items(), key=lambda kv: (-kv[1], kv[0]))]}
+
+    @staticmethod
+    def _same_bytes(a: str, b: str) -> bool:
+        from meloshelf.infrastructure.organizer import file_sha256
+        try:
+            return os.path.getsize(a) == os.path.getsize(b) and file_sha256(a) == file_sha256(b)
+        except OSError:
+            return False
+
+    def consolidate(self, dest: str, *, confirm: bool = False) -> dict:
+        """Move files out of collaboration folders into the canonical artist folder, through the journaled engine. Needs an
+        explicit confirmation; never runs by itself. Byte-identical duplicates are left where they are for a person to judge."""
+        if not confirm:
+            raise PermissionError('consolidation needs explicit confirmation')
+        dest = normalize_folder(dest)
+        plan = self.consolidation_plan(dest)
+        organizer = self._organizer()
+        organizer.adopt_unfinished(dest)
+        work = [WorkItem(source=m['from'], relative=m['relative'], kind='organize', reason='consolidation')
+                for m in plan['moves'] if m['conflict'] != 'duplicate']
+        if not work:
+            return {'run_id': '', 'moved': 0, 'failed': 0, 'duplicates_left': plan['duplicates'], 'folders_removed': 0}
+        before = self._folder_count(dest)
+        run_id = organizer.create_run(dest, dest, work, check=False)
+        organizer.execute(run_id)
+        summary = self.summary(run_id)
+        return {'run_id': run_id, 'moved': summary['moved'], 'failed': summary['failed'], 'duplicates_left': plan['duplicates'],
+                'folders_removed': max(0, before - self._folder_count(dest)), 'needs_recovery': summary['needs_recovery']}
+
+    @staticmethod
+    def _folder_count(dest: str) -> int:
+        return sum(1 for _ in Path(dest).rglob('*') if _.is_dir()) if os.path.isdir(dest) else 0
+
+    def undo_consolidation(self, run_id: str) -> dict:
+        """Put every file that run moved back where it was, through the same journaled engine."""
+        organizer = self._organizer()
+        run = organizer.run(run_id)
+        if run is None:
+            raise KeyError(run_id)
+        dest = run['dest_root']
+        back = []
+        for item in organizer.items(run_id):
+            if item['state'] != 'done':
+                continue
+            final = os.path.join(dest, *item['relative'].split('/'))
+            if os.path.isfile(final):
+                back.append(WorkItem(source=final, relative=os.path.relpath(item['source_path'], dest).replace(os.sep, '/'),
+                                     kind='organize', reason='undo'))
+        if not back:
+            return {'run_id': '', 'moved': 0, 'failed': 0}
+        undo_id = organizer.create_run(dest, dest, back, check=False)
+        organizer.execute(undo_id)
+        summary = self.summary(undo_id)
+        return {'run_id': undo_id, 'moved': summary['moved'], 'failed': summary['failed']}
 
     # ── a person identifies several files at once ───────────────────────────────
 

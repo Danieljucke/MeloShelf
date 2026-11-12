@@ -143,6 +143,8 @@ MESSAGES = {
     'items_required': 'Send at least one edited song.',
     'album_enrichment_running': 'Album covers are already being looked up.',
     'photo_batch_running': 'Artist photographs are already being looked up.',
+    'confirmation_required': 'This changes where your files are. Confirm it explicitly to continue.',
+    'consolidation_run_unknown': 'That consolidation is not in the journal.',
     'artist_not_found': 'No artist with this name is in the library.',
     'nothing_organized_yet': 'Nothing has been organized yet.',
     'folder_pick_unavailable': 'The folder chooser is not available. Type the folder path instead.',

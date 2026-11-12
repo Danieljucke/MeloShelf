@@ -206,8 +206,11 @@ class Organizer:
         for row in runs:
             self._recover(row['id'], Path(dest_root))
 
-    def create_run(self, source_root: str, dest_root: str, work: list[WorkItem]) -> str:
-        check_destination(source_root, dest_root)
+    def create_run(self, source_root: str, dest_root: str, work: list[WorkItem], *, check: bool = True) -> str:
+        """``check=False`` is for rearranging files that already live INSIDE the destination (folder consolidation), where the
+        source root is the destination itself; emptied folders are then pruned up to, never including, that root."""
+        if check:
+            check_destination(source_root, dest_root)
         self.adopt_unfinished(dest_root)
         known = {} if self.mode == 'move' else self.known_outputs(dest_root)
         pending_bytes, rows = 0, []

@@ -758,7 +758,7 @@
   "err.enrichment_nothing_to_do": "Chaque nom d’artiste a déjà une réponse enregistrée.",
   "err.source_target_required": "source et target sont requis",
   "err.a_b_required": "a et b sont requis",
-  "err.confirmation_required": "Examinez les enregistrements concernés, puis confirmez",
+  "err.confirmation_required": "Cela change l’emplacement de vos fichiers. Confirmez explicitement pour continuer.",
   "err.correction_names_required": "Les deux noms d’artiste sont nécessaires pour les fusionner.",
   "err.correction_same_artist": "Ces noms désignent déjà le même artiste.",
   "err.correction_kept_separate": "Ces artistes ont été gardés séparés. Annulez cette décision avant de les fusionner.",
@@ -1003,5 +1003,6 @@
   "need.code.move_failed": "Le déplacement a échoué.",
   "err.album_enrichment_running": "Les pochettes d’album sont déjà en cours de recherche.",
   "err.photo_batch_running": "Les photos d’artistes sont déjà en cours de recherche.",
-  "err.artist_not_found": "Aucun artiste de ce nom n’est dans la bibliothèque."
+  "err.artist_not_found": "Aucun artiste de ce nom n’est dans la bibliothèque.",
+  "err.consolidation_run_unknown": "Cette consolidation n’est pas dans le journal."
 }

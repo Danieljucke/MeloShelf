@@ -234,3 +234,23 @@ def test_bulk_resolve_needs_the_token_and_a_list(app):
     assert status == 403
     status, body = call(app, 'POST', '/api/organize/resolve-many', {'items': []})
     assert status == 400 and body['code'] == 'items_required'
+
+
+def test_consolidation_endpoints_preview_refuse_without_confirmation_and_then_merge_folders(app):
+    from mutagen.id3 import ID3
+    from audio_fixtures import write_mp3
+    begin(app)
+    write_mp3(app['dest'] / 'Lecrae, Someone' / 'Anomaly' / '09 - Extra.mp3', seed=77,
+              tags={'title': 'Extra', 'artist': 'Lecrae, Someone', 'album': 'Anomaly', 'tracknumber': '9'})
+    status, plan = call(app, 'POST', '/api/organize/consolidate/preview', {'scan': True})
+    assert status == 200 and plan['to_move'] == 1 and plan['moves'][0]['relative'] == 'Lecrae/Anomaly/09 - Extra.mp3'
+    assert (app['dest'] / 'Lecrae, Someone').exists(), 'a preview moves nothing'
+    status, body = call(app, 'POST', '/api/organize/consolidate/apply', {})
+    assert status == 400 and body['code'] == 'confirmation_required'
+    status, body = call(app, 'POST', '/api/organize/consolidate/apply', {'confirm': True})
+    assert status == 200 and body['moved'] == 1
+    assert (app['dest'] / 'Lecrae' / 'Anomaly' / '09 - Extra.mp3').exists() and not (app['dest'] / 'Lecrae, Someone').exists()
+    status, undone = call(app, 'POST', '/api/organize/consolidate/undo', {'run_id': body['run_id']})
+    assert status == 200 and undone['moved'] == 1 and (app['dest'] / 'Lecrae, Someone' / 'Anomaly' / '09 - Extra.mp3').exists()
+    assert call(app, 'POST', '/api/organize/consolidate/undo', {'run_id': 'nope'})[0] == 404
+    assert ID3(app['dest'] / 'Lecrae, Someone' / 'Anomaly' / '09 - Extra.mp3')['TPE1'].text[0] == 'Lecrae, Someone'

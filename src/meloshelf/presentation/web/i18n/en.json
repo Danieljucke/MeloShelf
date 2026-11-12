@@ -758,7 +758,7 @@
   "err.enrichment_nothing_to_do": "Every artist name already has a stored answer.",
   "err.source_target_required": "source and target are required",
   "err.a_b_required": "a and b are required",
-  "err.confirmation_required": "Review the affected recordings, then confirm",
+  "err.confirmation_required": "This changes where your files are. Confirm it explicitly to continue.",
   "err.correction_names_required": "Both artist names are needed to merge them.",
   "err.correction_same_artist": "These names are already the same artist.",
   "err.correction_kept_separate": "These artists were kept separate. Undo that decision before merging them.",
@@ -1003,5 +1003,6 @@
   "need.code.move_failed": "The move failed.",
   "err.album_enrichment_running": "Album covers are already being looked up.",
   "err.photo_batch_running": "Artist photographs are already being looked up.",
-  "err.artist_not_found": "No artist with this name is in the library."
+  "err.artist_not_found": "No artist with this name is in the library.",
+  "err.consolidation_run_unknown": "That consolidation is not in the journal."
 }

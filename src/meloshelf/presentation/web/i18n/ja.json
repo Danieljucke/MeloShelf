@@ -758,7 +758,7 @@
   "err.enrichment_nothing_to_do": "すべてのアーティスト名には保存済みの回答があります。",
   "err.source_target_required": "source と target が必要です",
   "err.a_b_required": "a と b が必要です",
-  "err.confirmation_required": "影響を受ける録音を確認してから確定してください",
+  "err.confirmation_required": "ファイルの場所が変わります。続行するには明示的に確認してください。",
   "err.correction_names_required": "統合するには両方のアーティスト名が必要です。",
   "err.correction_same_artist": "これらの名前は既に同じアーティストです。",
   "err.correction_kept_separate": "これらのアーティストは別々にする設定です。統合する前にその判断を取り消してください。",
@@ -1003,5 +1003,6 @@
   "need.code.move_failed": "移動に失敗しました。",
   "err.album_enrichment_running": "アルバムカバーはすでに検索中です。",
   "err.photo_batch_running": "アーティスト写真はすでに検索中です。",
-  "err.artist_not_found": "この名前のアーティストはライブラリにありません。"
+  "err.artist_not_found": "この名前のアーティストはライブラリにありません。",
+  "err.consolidation_run_unknown": "その統合はジャーナルにありません。"
 }

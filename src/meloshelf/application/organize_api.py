@@ -84,6 +84,8 @@ def post(server, path: str, payload: dict) -> tuple[int, dict]:
             return 400, ec.body('organize_action_invalid')
         service.pause() if action == 'pause' else service.cancel()
         return 200, {'ok': True}
+    if path in ('/api/organize/consolidate/preview', '/api/organize/consolidate/apply', '/api/organize/consolidate/undo'):
+        return consolidation(server, path, payload)
     if path == '/api/organize/resolve-many':
         items = payload.get('items')
         if not isinstance(items, list) or not items or len(items) > 500 or not all(isinstance(i, dict) for i in items):
@@ -188,3 +190,25 @@ def art_image(server, album: str, artist: str):
     if found['state'] == 'missing' or found.get('content_type') not in ('image/jpeg', 'image/png'):
         return None
     return found['content_type'], found['data']
+
+
+def consolidation(server, path: str, payload: dict) -> tuple[int, dict]:
+    """Merge collaboration folders into canonical artist folders. Preview changes nothing; apply needs ``confirm: true``."""
+    service = server.organizer
+    status = service.status()
+    dest = status.get('dest') or ''
+    if not dest or not Path(dest).is_dir():
+        return 409, ec.body('nothing_organized_yet')
+    if status.get('running') or status.get('phase') in ('scanning', 'recognizing', 'planning', 'artwork', 'moving'):
+        return 409, ec.body('organize_running')
+    if path.endswith('/preview'):
+        return 200, service.consolidation_plan(dest, scan=bool(payload.get('scan')))
+    if path.endswith('/undo'):
+        run_id = str(payload.get('run_id') or '')
+        try:
+            return 200, service.undo_consolidation(run_id)
+        except KeyError:
+            return 404, ec.body('consolidation_run_unknown')
+    if payload.get('confirm') is not True:
+        return 400, ec.body('confirmation_required')
+    return 200, service.consolidate(dest, confirm=True)

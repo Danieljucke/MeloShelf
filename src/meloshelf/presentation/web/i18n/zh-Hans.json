@@ -758,7 +758,7 @@
   "err.enrichment_nothing_to_do": "每个艺术家名称都已有保存的结果。",
   "err.source_target_required": "需要 source 和 target",
   "err.a_b_required": "需要 a 和 b",
-  "err.confirmation_required": "请先检查受影响的录音，然后确认",
+  "err.confirmation_required": "这会改变您的文件位置。请明确确认后继续。",
   "err.correction_names_required": "合并需要两个艺术家名称。",
   "err.correction_same_artist": "这些名称已是同一位艺术家。",
   "err.correction_kept_separate": "这些艺术家已被保持分开。请先撤销该决定再合并。",
@@ -1003,5 +1003,6 @@
   "need.code.move_failed": "移动失败。",
   "err.album_enrichment_running": "正在查找专辑封面。",
   "err.photo_batch_running": "正在查找艺术家照片。",
-  "err.artist_not_found": "音乐库中没有此名称的艺术家。"
+  "err.artist_not_found": "音乐库中没有此名称的艺术家。",
+  "err.consolidation_run_unknown": "日志中没有该合并记录。"
 }

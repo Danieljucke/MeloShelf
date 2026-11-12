@@ -758,7 +758,7 @@
   "err.enrichment_nothing_to_do": "모든 아티스트 이름에 이미 저장된 답변이 있습니다.",
   "err.source_target_required": "source와 target이 필요합니다",
   "err.a_b_required": "a와 b가 필요합니다",
-  "err.confirmation_required": "영향을 받는 녹음을 검토한 뒤 확인하세요",
+  "err.confirmation_required": "파일 위치가 바뀝니다. 계속하려면 명시적으로 확인하세요.",
   "err.correction_names_required": "합치려면 두 아티스트 이름이 모두 필요합니다.",
   "err.correction_same_artist": "이 이름들은 이미 같은 아티스트입니다.",
   "err.correction_kept_separate": "이 아티스트들은 따로 두기로 했습니다. 합치기 전에 그 결정을 되돌리세요.",
@@ -1003,5 +1003,6 @@
   "need.code.move_failed": "이동에 실패했습니다.",
   "err.album_enrichment_running": "앨범 커버를 이미 찾고 있습니다.",
   "err.photo_batch_running": "아티스트 사진을 이미 찾고 있습니다.",
-  "err.artist_not_found": "이 이름의 아티스트가 라이브러리에 없습니다."
+  "err.artist_not_found": "이 이름의 아티스트가 라이브러리에 없습니다.",
+  "err.consolidation_run_unknown": "해당 통합은 저널에 없습니다."
 }
