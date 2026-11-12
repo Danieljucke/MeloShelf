@@ -165,11 +165,19 @@ Statuses describe evidence:
 | Album editions | GREEN | Never chosen automatically |
 | Artist and album artwork | VALIDATED (Windows) | Embedded, verified-release and catalogue-search covers, labelled by certainty; live Cover Art Archive |
 | Move-based organization (Artist/Album, review folder) | VALIDATED (Windows) | Real files, real browser; same-drive and cross-drive; crash-resume, restart and re-run checked |
+| Fanart.tv fallback images (optional) | VALIDATED (Windows) | Live with your own keys; display-only, source and terms always shown; their reuse terms were not independently verified |
+| TheAudioDB (optional) | NOT_TESTED | Needs a premium key; never required |
+| Whole workflow on a disposable copy of real music (72 files, C: to F:) | VALIDATED (Windows) | Scan, identify, review, save all, organize again, restart, interruption and resume; originals unchanged. Recognition accuracy is **not** claimed: it needs your own labels (Validate) |
 | Delete mode | NOT_STARTED | Not planned |
 | Duplicate detection | NOT_STARTED | Never deletes automatically |
 | Localization | GREEN (machine drafts) | Eight languages; native-speaker review pending |
 
 **Platforms:** developed and run on Windows 11 with Python 3.13. macOS and Linux are untested.
+
+**Known limitations (not defects):** the interface translations are machine drafts awaiting native-speaker review;
+MeloShelf is installed from source (no packaged installer yet); several artists in one tag are separated reliably only
+by commas, semicolons, `feat.`, `&`-style joiners and, between multi-word names, the ID3 slash, so a hyphen-joined
+credit stays whole and can be merged later from the Organized Library (*Merge collaboration folders*).
 
 ## Windows setup
 
