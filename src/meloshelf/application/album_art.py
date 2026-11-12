@@ -26,9 +26,14 @@ def _key(album: str, artist: str) -> str:
 
 
 class AlbumArtService:
-    def __init__(self, store, covers, cache, directory, *, search=None, clock=time.time):
+    def __init__(self, store, covers, cache, directory, *, search=None, clock=time.time, fallbacks=None, max_provider_bytes=100_000_000):
         self.store, self.covers, self.cache = store, covers, cache
         self.directory, self.search, self.clock = directory, search, clock
+        self._fallbacks = fallbacks                  # optional providers (Fanart.tv, TheAudioDB): fallbacks, display-only
+        self.max_provider_bytes = max_provider_bytes
+
+    def fallbacks(self) -> list:
+        return list((self._fallbacks() if callable(self._fallbacks) else self._fallbacks) or [])
 
     # ── looking up ───────────────────────────────────────────────────────
 
@@ -38,11 +43,11 @@ class AlbumArtService:
             return {'state': 'missing', 'source': ''}
         held = self.covers.cover(album, artist) if check_held else None
         if held:                                   # a cover the person chose, or a verified release's cover
-            return {'state': 'confirmed', 'source': 'coverartarchive', 'content_type': held[0], 'data': held[1]}
+            return {'state': 'confirmed', 'source': 'coverartarchive', 'content_type': held[0], 'data': held[1], 'embeddable': True}
         for path in paths:
             embedded = read_cover(path)
             if embedded:
-                return {'state': 'confirmed', 'source': 'embedded', 'content_type': embedded[0], 'data': embedded[1]}
+                return {'state': 'confirmed', 'source': 'embedded', 'content_type': embedded[0], 'data': embedded[1], 'embeddable': True}
         return self._catalogue(album, artist, network, str(year or '')[:4])
 
     @staticmethod
@@ -95,12 +100,83 @@ class AlbumArtService:
         group = choice.get('group_id') or ''
         if not group:
             return {'state': 'missing', 'source': ''}
-        image = self.cache.cover(group, group=True)
-        if not image:
-            return {'state': 'missing', 'source': ''}
         state = 'confirmed' if choice.get('state') == 'confirmed' else 'plausible'
-        return {'state': state, 'source': 'musicbrainz_release_group' if state == 'confirmed' else 'musicbrainz_search',
-                'group_id': group, 'content_type': image[0], 'data': image[1], 'primary_type': choice.get('primary_type', '')}
+        image = self.cache.cover(group, group=True)
+        if image:
+            return {'state': state, 'source': 'musicbrainz_release_group' if state == 'confirmed' else 'musicbrainz_search',
+                    'group_id': group, 'content_type': image[0], 'data': image[1], 'primary_type': choice.get('primary_type', ''), 'embeddable': True}
+        provided = self._provider_cover(group, network)
+        if provided is None:
+            return {'state': 'missing', 'source': ''}
+        return {'state': state, 'source': provided['provider'], 'group_id': group, 'content_type': provided['content_type'], 'data': provided['data'],
+                'primary_type': choice.get('primary_type', ''), 'embeddable': False,
+                'attribution': {k: provided[k] for k in ('provider', 'source_url', 'terms_url', 'license', 'author')}}
+
+    # ── optional providers: only for a release group MusicBrainz identified, only when Cover Art Archive has no image ──
+
+    def _provider_file(self, name: str):
+        from pathlib import Path
+        return Path(self.directory) / 'provider-covers' / name
+
+    def _provider_cover(self, group: str, network: bool):
+        extras = self.fallbacks()
+        signature = ','.join(sorted(c.name for c in extras))
+        key = 'album_art_provider:' + group
+        record = self.store.get_setting(key, None)
+        if isinstance(record, dict) and (record.get('sources') == signature or not network):
+            return self._read_provider(record)
+        if not extras or not network:
+            return None
+        from meloshelf.domain.artwork import sniff_image
+        from meloshelf.infrastructure.art_sources import SourceError
+        from meloshelf.infrastructure.music_api import APIError
+        for client in extras:
+            try:
+                found = client.album_cover(group)
+                if not found:
+                    continue
+                declared, data = client.download(found['url'])
+            except APIError:
+                return None                          # a rate limit or outage is not an answer: nothing is remembered
+            except SourceError:
+                continue
+            real = sniff_image(data)
+            if real is None:
+                continue
+            import hashlib
+            name = hashlib.sha256(data).hexdigest()[:32] + ('.png' if real == 'image/png' else '.jpg')
+            target = self._provider_file(name)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+            self._evict_provider_files(keep=name)
+            record = {'sources': signature, 'file': name, 'content_type': real, 'provider': client.name, 'source_url': found.get('source_url', ''),
+                      'terms_url': found.get('terms_url', ''), 'license': found.get('license', ''), 'author': found.get('author', ''), 'at': self.clock()}
+            self.store.set_setting(key, record)
+            return self._read_provider(record)
+        self.store.set_setting(key, {'sources': signature, 'file': '', 'at': self.clock()})      # nobody had one, for these providers
+        return None
+
+    def _read_provider(self, record: dict):
+        if not record.get('file'):
+            return None
+        try:
+            data = self._provider_file(record['file']).read_bytes()
+        except OSError:
+            return None
+        return {'content_type': record['content_type'], 'data': data, 'provider': record['provider'], 'source_url': record.get('source_url', ''),
+                'terms_url': record.get('terms_url', ''), 'license': record.get('license', ''), 'author': record.get('author', '')}
+
+    def _evict_provider_files(self, keep: str) -> None:
+        """Bounded storage: the oldest provider images go first."""
+        folder = self._provider_file('').parent
+        files = sorted((p for p in folder.glob('*') if p.is_file()), key=lambda p: p.stat().st_mtime)
+        total = sum(p.stat().st_size for p in files)
+        for p in files:
+            if total <= self.max_provider_bytes:
+                return
+            if p.name != keep:
+                total -= p.stat().st_size
+                p.unlink()
 
     def describe(self, album: str, artist: str, *, check_held: bool = True) -> dict:
         """State and attribution for display; reads only what is already cached. ``check_held=False`` skips the verified-release
@@ -110,6 +186,10 @@ class AlbumArtService:
         if found.get('group_id'):
             info.update(group_id=found['group_id'], provenance='coverartarchive',
                         source_url='https://musicbrainz.org/release-group/' + found['group_id'], primary_type=found.get('primary_type', ''))
+        if found.get('attribution'):
+            a = found['attribution']
+            info.update(provenance=a['provider'], source_url=a['source_url'], terms_url=a['terms_url'], license=a['license'], author=a['author'])
+        info['embeddable'] = bool(found.get('embeddable', False))
         return info
 
     def enrich(self, pairs, *, should_cancel=lambda: False, on_progress=lambda done, total, counts: None) -> dict:
@@ -131,8 +211,8 @@ class AlbumArtService:
     def accept(self, album: str, artist: str) -> bool:
         """The person accepts the suggested cover: it becomes their own confirmed choice."""
         found = self._catalogue(album, artist, False)
-        if found['state'] != 'plausible':
-            return False
+        if found['state'] == 'missing' or (found['state'] == 'confirmed' and found.get('embeddable', True)):
+            return False                         # nothing to accept, or already the person's / a verified cover
         self.covers.set_manual(album, artist, found['content_type'], found['data'], note='accepted suggestion')
         return True
 
@@ -145,8 +225,8 @@ class AlbumArtService:
         if row.get('path'):
             paths.append(row['path'])
         found = self.lookup(decision.album, decision.artist, paths)
-        if found['state'] != 'confirmed':
-            return ''
+        if found['state'] != 'confirmed' or not found.get('embeddable', True):
+            return ''                            # a provider's cover is display-only until the person accepts it
         extension = _EXTENSION.get(found['content_type'], 'jpg')
         target = self.directory / f"{hashlib.sha256(found['data']).hexdigest()[:32]}.{extension}"
         if not target.exists():

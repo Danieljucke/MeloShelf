@@ -15,6 +15,7 @@ from pathlib import Path
 
 from meloshelf.domain.artist_identity import active_decisions
 from meloshelf.domain.artwork import EXTENSION, IMAGE_TYPES, UUID, license_acceptable, sniff_image
+from meloshelf.infrastructure.art_sources import SourceError
 from meloshelf.infrastructure.music_api import APIError
 
 log = logging.getLogger(__name__)
@@ -29,8 +30,9 @@ class PhotoError(ValueError):
 
 class ArtistPhotoService:
     def __init__(self, database, directory, provider, *, max_total_bytes=MAX_TOTAL_BYTES,
-                 max_image_bytes=MAX_IMAGE_BYTES, clock=time.time):
+                 max_image_bytes=MAX_IMAGE_BYTES, clock=time.time, extras=None):
         self.database = database
+        self._extras = extras                         # optional fallback providers (Fanart.tv, TheAudioDB), never the first choice
         self.directory = Path(directory)
         self._provider = provider
         self.max_total_bytes = max_total_bytes
@@ -55,30 +57,79 @@ class ArtistPhotoService:
 
     # ── fetching ─────────────────────────────────────────────────────────────────
 
+    NEGATIVE = ('none', 'rejected_license', 'rejected_image')
+
+    def extras(self) -> list:
+        return list((self._extras() if callable(self._extras) else self._extras) or [])
+
+    def _sources_marker(self) -> str:
+        names = sorted(c.name for c in self.extras())
+        return f' [sources:{",".join(names)}]' if names else ''
+
+    def _answered_with(self, reason: str) -> str:
+        """The optional sources a stored negative answer was given with ('' for the original Commons-only answer)."""
+        import re
+        found = re.search(r'\[sources:([^\]]*)\]', reason or '')
+        return found.group(1) if found else ''
+
     def ensure(self, mb_id: str) -> dict:
         if not isinstance(mb_id, str) or not UUID.match(mb_id):
             raise PhotoError('That is not a MusicBrainz artist ID.')
         mb_id = mb_id.lower()
         with self.database.read() as db:
-            existing = db.execute('SELECT status FROM artist_images WHERE mb_artist_id=?', (mb_id,)).fetchone()
+            existing = db.execute('SELECT status, reason FROM artist_images WHERE mb_artist_id=?', (mb_id,)).fetchone()
         if existing:
-            return {'status': existing['status']}
+            # A stored 'no photograph' is final unless a new optional source has been switched on since it was given.
+            current = ','.join(sorted(c.name for c in self.extras()))
+            if not (existing['status'] in self.NEGATIVE and current and self._answered_with(existing['reason']) != current):
+                return {'status': existing['status']}
         if not self.verified(mb_id):
             return {'status': 'unverified', 'reason': 'This artist identity is not verified, so no photograph is fetched.'}
         provider = self.provider()
-        if provider is None:
+        if provider is None and not self.extras():
             return {'status': 'no_contact', 'reason': 'Save a MusicBrainz contact in Settings to fetch photographs.'}
-        try:
-            found = provider.find(mb_id)
-        except APIError as exc:
-            return {'status': 'failed', 'reason': str(exc)}
-        if found.get('status') != 'found':
-            self._record(mb_id, 'none', reason=found.get('reason', ''))
-            return {'status': 'none'}
-        if not license_acceptable(found.get('license', '')):
-            self._record(mb_id, 'rejected_license', license=found.get('license', ''), author=found.get('author', ''),
-                         source_url=found.get('source_url', ''), reason='the licence does not allow reuse')
+        wiki = {'status': 'none', 'reason': ''}
+        if provider is not None:
+            try:
+                wiki = provider.find(mb_id)
+            except APIError as exc:
+                return {'status': 'failed', 'reason': str(exc)}
+        if wiki.get('status') == 'found' and license_acceptable(wiki.get('license', '')):
+            return self._fetch_wikimedia(mb_id, provider, wiki)
+        outcome = self._try_extras(mb_id)
+        if outcome is not None:
+            return outcome
+        marker = self._sources_marker()
+        if wiki.get('status') == 'found':
+            self._record(mb_id, 'rejected_license', license=wiki.get('license', ''), author=wiki.get('author', ''),
+                         source_url=wiki.get('source_url', ''), reason='the licence does not allow reuse' + marker)
             return {'status': 'rejected_license'}
+        self._record(mb_id, 'none', reason=(wiki.get('reason', '') or '') + marker)
+        return {'status': 'none'}
+
+    def _try_extras(self, mb_id: str):
+        """Optional providers, in order. A rate limit or outage stops the attempt without storing anything; an answer that cannot
+        be trusted (wrong host, not an image) is skipped. Returns a result dict, or None when no provider had a usable photograph."""
+        for client in self.extras():
+            try:
+                found = client.artist_thumb(mb_id)
+                if not found:
+                    continue
+                declared, data = client.download(found['url'])
+            except APIError as exc:
+                return {'status': 'failed', 'reason': str(exc)}
+            except SourceError:
+                continue
+            real = sniff_image(data)
+            if real is None or len(data) > self.max_image_bytes:
+                continue
+            self._record(mb_id, 'available', provenance=client.name, file_key=self._store(data, real), content_type=real, size=len(data),
+                         license=found.get('license', ''), author=found.get('author', ''), source_url=found.get('source_url', ''))
+            self._evict()
+            return {'status': 'available', 'provenance': client.name}
+        return None
+
+    def _fetch_wikimedia(self, mb_id: str, provider, found: dict) -> dict:
         try:
             declared, data = provider.download(found['thumb_url'])
         except APIError as exc:
@@ -107,8 +158,8 @@ class ArtistPhotoService:
         with self.database.write() as db:
             db.execute('''INSERT OR REPLACE INTO artist_images(mb_artist_id,status,provenance,file_key,content_type,size,
                           license,author,source_url,source_file,reason,fetched_at)
-                          VALUES(?,?,'wikimedia',?,?,?,?,?,?,?,?,?)''',
-                       (mb_id, status, fields.get('file_key', ''), fields.get('content_type', ''), fields.get('size', 0),
+                          VALUES(?,?,?,?,?,?,?,?,?,?,?,?)''',
+                       (mb_id, status, fields.get('provenance', 'wikimedia'), fields.get('file_key', ''), fields.get('content_type', ''), fields.get('size', 0),
                         fields.get('license', ''), fields.get('author', ''), fields.get('source_url', ''),
                         fields.get('source_file', ''), fields.get('reason', ''), self.clock()))
 
