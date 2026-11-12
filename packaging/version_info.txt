@@ -4,7 +4,7 @@ VSVersionInfo(
     StringFileInfo([StringTable('040904B0', [
       StringStruct('CompanyName', 'MeloShelf'),
       StringStruct('FileDescription', 'MeloShelf - local-first music organizer'),
-      StringStruct('LegalCopyright', 'Copyright (C) 2026 Joy Daniel. Licensed under GPL-2.0-or-later. MeloShelf name and logo are trademarks of the author.'),
+      StringStruct('LegalCopyright', 'Copyright (C) 2026 Joy Daniel. Licensed under GPL-2.0-or-later. The MeloShelf name and logo are the author's branding.'),
       StringStruct('FileVersion', '0.2.0.0'),
       StringStruct('InternalName', 'MeloShelf'),
       StringStruct('OriginalFilename', 'MeloShelf.exe'),
