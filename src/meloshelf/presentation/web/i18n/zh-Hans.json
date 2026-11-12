@@ -1000,5 +1000,6 @@
   "need.code.verification_failed": "无法验证已移动的文件。",
   "need.code.source_changed": "文件在移动过程中发生了变化。",
   "need.code.source_not_removed": "已移动，但无法删除原文件。",
-  "need.code.move_failed": "移动失败。"
+  "need.code.move_failed": "移动失败。",
+  "err.album_enrichment_running": "正在查找专辑封面。"
 }

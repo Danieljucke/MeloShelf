@@ -123,6 +123,8 @@ class MeloShelfServer(ThreadingHTTPServer):
         self.release_group_search=release_group_search
         self.album_art=AlbumArtService(self.store,self.covers,self.artwork,self.db_path.parent/'organize-covers',search=self._release_group_search)
         self.organizer=OrganizeService(self.database,self.jobs,tagger=write_tags,covers=self.album_art)
+        from meloshelf.application.album_enrichment import AlbumEnrichment
+        self.album_enrichment=AlbumEnrichment(self.store,self.repo,self.album_art)
 
     def _release_group_search(self,album,artist):
         """The album catalogue search: an injected one in tests, otherwise MusicBrainz when a contact is configured."""
@@ -479,6 +481,16 @@ class ApiHandler(BaseHTTPRequestHandler):
             from meloshelf.application import photo_api
             artists=photo_api.annotate(server,artists)   # attribution and image URL only where a verified image applies
             return handler_json(self,200,{'artists':artists,'total':total,'offset':offset,'limit':limit})
+        if route=='/api/albums/enrich/status':
+            from meloshelf.application import album_art_api
+            return handler_json(self,*album_art_api.status(server))
+        if route=='/api/album-art/image':
+            from meloshelf.application import album_art_api
+            found=album_art_api.image(server,_text(q,'album'),_text(q,'artist'))
+            if found is None:return handler_json(self,404,errors.body('no_album_cover'))
+            self.send_response(200);self.send_header('Content-Type',found[0])
+            self.send_header('Cache-Control','private, max-age=60');self.send_header('X-Content-Type-Options','nosniff')
+            self.send_header('Content-Length',str(len(found[1])));self.end_headers();self.wfile.write(found[1]);return
         if route=='/api/albums':
             limit,offset=_paging(q)
             albums,total=server.repo.albums(limit=limit,offset=offset,query=_text(q,'q'),artist=_text(q,'artist'),sort=_text(q,'sort'))
@@ -526,6 +538,9 @@ class ApiHandler(BaseHTTPRequestHandler):
         if path.startswith('/api/organize/'):
             from meloshelf.application import organize_api
             return handler_json(self,*organize_api.post(self.server,path,payload))
+        if path in ('/api/albums/enrich','/api/albums/enrich/control'):
+            from meloshelf.application import album_art_api
+            return handler_json(self,*(album_art_api.start(self.server) if path=='/api/albums/enrich' else album_art_api.control(self.server,payload)))
         if path=='/api/scan':
             folder=payload.get('folder')
             if not isinstance(folder,str) or not folder.strip() or not Path(folder).expanduser().is_dir():

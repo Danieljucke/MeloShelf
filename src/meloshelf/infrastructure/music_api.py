@@ -361,7 +361,9 @@ class MusicBrainzClient(_ProviderClient):
             credits = item.get('artist-credit') or []
             name = ''.join((c.get('name') or '') + (c.get('joinphrase') or '') for c in credits if isinstance(c, dict))
             hits.append({'group_id': item['id'].lower(), 'title': str(item.get('title') or ''), 'artist': name.strip(),
-                         'score': int(item.get('score') or 0), 'primary_type': str(item.get('primary-type') or '')})
+                         'score': int(item.get('score') or 0), 'primary_type': str(item.get('primary-type') or ''),
+                         'secondary_types': [str(s) for s in (item.get('secondary-types') or [])],
+                         'first_release_date': str(item.get('first-release-date') or '')})
         return hits
 
     def lookup_recording(self, recording_id: str) -> dict:

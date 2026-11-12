@@ -1000,5 +1000,6 @@
   "need.code.verification_failed": "이동한 파일을 검증하지 못했습니다.",
   "need.code.source_changed": "이동하는 동안 파일이 변경되었습니다.",
   "need.code.source_not_removed": "이동했지만 원본을 제거하지 못했습니다.",
-  "need.code.move_failed": "이동에 실패했습니다."
+  "need.code.move_failed": "이동에 실패했습니다.",
+  "err.album_enrichment_running": "앨범 커버를 이미 찾고 있습니다."
 }

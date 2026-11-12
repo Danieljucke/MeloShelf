@@ -1000,5 +1000,6 @@
   "need.code.verification_failed": "Não foi possível verificar o arquivo movido.",
   "need.code.source_changed": "O arquivo mudou enquanto era movido.",
   "need.code.source_not_removed": "Movido, mas não foi possível remover o original.",
-  "need.code.move_failed": "A movimentação falhou."
+  "need.code.move_failed": "A movimentação falhou.",
+  "err.album_enrichment_running": "As capas de álbuns já estão sendo procuradas."
 }

@@ -1000,5 +1000,6 @@
   "need.code.verification_failed": "स्थानांतरित फ़ाइल सत्यापित नहीं हो सकी।",
   "need.code.source_changed": "स्थानांतरण के दौरान फ़ाइल बदल गई।",
   "need.code.source_not_removed": "स्थानांतरित हुआ, पर मूल फ़ाइल हटाई नहीं जा सकी।",
-  "need.code.move_failed": "स्थानांतरण विफल रहा।"
+  "need.code.move_failed": "स्थानांतरण विफल रहा।",
+  "err.album_enrichment_running": "एल्बम कवर पहले से खोजे जा रहे हैं।"
 }

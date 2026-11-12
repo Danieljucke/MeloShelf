@@ -1,4 +1,5 @@
 """Album artwork is looked up for the ALBUM, separately from recognising a song, and is labelled honestly."""
+import pytest
 from mutagen.id3 import APIC, ID3
 
 from audio_fixtures import write_mp3
@@ -146,7 +147,8 @@ def test_the_release_group_search_reads_musicbrainz_answers_and_sends_a_phrase_q
     client = MusicBrainzClient('MeloShelf/test (https://example.invalid/contact)', transport=transport,
                                limiter=RateLimiter(0), retry=RetryPolicy(max_attempts=1))
     hits = client.search_release_groups('Anomaly "Deluxe"', 'Lecrae')
-    assert hits == [{'group_id': GROUP, 'title': 'Anomaly', 'artist': 'Lecrae', 'score': 100, 'primary_type': 'Album'}]
+    assert hits == [{'group_id': GROUP, 'title': 'Anomaly', 'artist': 'Lecrae', 'score': 100, 'primary_type': 'Album',
+                     'secondary_types': [], 'first_release_date': ''}]
     query = parse_qs(urlparse(seen[0]).query)['query'][0]
     assert query.startswith('releasegroup:"Anomaly \\"Deluxe\\""') and 'artist:"Lecrae"' in query
 
@@ -164,3 +166,95 @@ def test_embedded_art_is_only_trusted_when_the_bytes_really_are_an_image(tmp_pat
     assert read_cover(with_art(tmp_path, 'evil.mp3', data=page, mime='text/html')) is None, 'HTML is never an image'
     declared_png = with_art(tmp_path, 'lies.mp3', data=JPEG, mime='image/png')
     assert read_cover(declared_png) == ('image/jpeg', JPEG), 'the real type wins over the declared one'
+
+
+def hit(title='Anomaly', artist='Lecrae', *, score=100, primary='Album', secondary=(), date='2014-09-09', group=GROUP):
+    return {'group_id': group, 'title': title, 'artist': artist, 'score': score, 'primary_type': primary,
+            'secondary_types': list(secondary), 'first_release_date': date}
+
+
+def catalogue(tmp_path, hits, **kw):
+    return service(tmp_path, cache=FakeCache({GROUP: ('image/jpeg', JPEG), GROUP2: ('image/png', PNG)}), search=Searcher(hits), **kw)
+
+
+GROUP2 = '99999999-2222-3333-4444-555555555555'
+
+
+def test_a_unique_studio_album_match_is_confirmed_and_may_be_embedded(tmp_path):
+    svc = catalogue(tmp_path, [hit()])
+    found = svc.lookup('Anomaly', 'Lecrae', [])
+    assert found['state'] == 'confirmed' and found['source'] == 'musicbrainz_release_group' and found['group_id'] == GROUP
+    assert svc.cover_for(Decision('organize', artist='Lecrae', album='Anomaly', title='Fear'), {'paths': []}), 'confirmed: embedded'
+
+
+@pytest.mark.parametrize('secondary', [['Live'], ['Compilation'], ['Remix'], ['DJ-mix'], ['Mixtape/Street']])
+def test_a_live_compilation_or_remix_release_is_never_used_as_the_albums_cover(tmp_path, secondary):
+    found = catalogue(tmp_path, [hit(secondary=secondary)]).lookup('Anomaly', 'Lecrae', [])
+    assert found['state'] == 'missing'
+
+
+def test_a_deluxe_edition_with_another_title_is_not_the_same_album(tmp_path):
+    found = catalogue(tmp_path, [hit(title='Anomaly (Deluxe Edition)')]).lookup('Anomaly', 'Lecrae', [])
+    assert found['state'] == 'missing'
+
+
+def test_two_equally_good_groups_leave_the_edition_uncertain_so_the_cover_is_only_suggested(tmp_path):
+    svc = catalogue(tmp_path, [hit(), hit(group=GROUP2, primary='EP', date='2015-01-01')])
+    found = svc.lookup('Anomaly', 'Lecrae', [])
+    assert found['state'] == 'plausible' and found['group_id'] == GROUP
+    assert svc.cover_for(Decision('organize', artist='Lecrae', album='Anomaly', title='Fear'), {'paths': []}) == ''
+
+
+def test_a_release_year_that_disagrees_with_the_tags_rules_the_group_out(tmp_path):
+    (tmp_path / 'a').mkdir()
+    (tmp_path / 'b').mkdir()
+    assert catalogue(tmp_path / 'a', [hit(date='2020-05-01')]).lookup('Anomaly', 'Lecrae', [], year='2014')['state'] == 'missing'
+    assert catalogue(tmp_path / 'b', [hit(date='2014-09-09')]).lookup('Anomaly', 'Lecrae', [], year='2014')['state'] == 'confirmed'
+
+
+def test_a_hit_without_a_release_type_is_only_suggested(tmp_path):
+    assert catalogue(tmp_path, [hit(primary='')]).lookup('Anomaly', 'Lecrae', [])['state'] == 'plausible'
+
+
+def test_a_low_score_or_other_artist_is_not_a_match(tmp_path):
+    assert catalogue(tmp_path, [hit(score=60), hit(artist='Someone Else')]).lookup('Anomaly', 'Lecrae', [])['state'] == 'missing'
+
+
+def test_the_decision_and_attribution_survive_a_restart_and_the_catalogue_is_not_asked_again(tmp_path):
+    first = catalogue(tmp_path, [hit()])
+    first.lookup('Anomaly', 'Lecrae', [])
+    searcher = Searcher([hit()])
+    reopened = AlbumArtService(MatchStore(Database(tmp_path / 'lib.sqlite3')), FakeCovers(), FakeCache({GROUP: ('image/jpeg', JPEG)}),
+                               tmp_path / 'art', search=searcher)
+    found = reopened.lookup('Anomaly', 'Lecrae', [])
+    assert found['state'] == 'confirmed' and searcher.calls == 0
+    info = reopened.describe('Anomaly', 'Lecrae')
+    assert info['state'] == 'confirmed' and info['source_url'] == 'https://musicbrainz.org/release-group/' + GROUP
+    assert info['provenance'] == 'coverartarchive'
+
+
+def test_an_unavailable_catalogue_is_missing_and_is_asked_again_later_not_remembered_as_a_failure(tmp_path):
+    svc = service(tmp_path, search=Searcher(OSError('offline')))
+    assert svc.lookup('Anomaly', 'Lecrae', [])['state'] == 'missing'
+    searcher = Searcher([hit()])
+    again = AlbumArtService(svc.store, FakeCovers(), FakeCache({GROUP: ('image/jpeg', JPEG)}), tmp_path / 'art', search=searcher)
+    assert again.lookup('Anomaly', 'Lecrae', [])['state'] == 'confirmed' and searcher.calls == 1
+
+
+def test_bulk_enrichment_reports_progress_honours_cancel_and_resumes_from_the_cache(tmp_path):
+    searcher = Searcher([hit()])
+    svc = service(tmp_path, cache=FakeCache({GROUP: ('image/jpeg', JPEG)}), search=searcher)
+    pairs = [('Anomaly', 'Lecrae', ''), ('Church Clothes', 'Lecrae', ''), ('Rebel', 'Lecrae', '')]
+    progress = []
+    stop = {'after': 1}
+
+    def should_cancel():
+        return len(progress) >= stop['after']
+
+    summary = svc.enrich(pairs, should_cancel=should_cancel, on_progress=lambda done, total, counts: progress.append((done, total)))
+    assert summary['cancelled'] is True and summary['done'] == 1 and progress == [(1, 3)]
+    stop['after'] = 99
+    summary = svc.enrich(pairs, should_cancel=should_cancel, on_progress=lambda *a: None)
+    assert summary['done'] == 3 and summary['cancelled'] is False
+    assert searcher.calls == 3, 'the first pair came from the cache; each other pair was asked once'
+    assert summary['counts']['confirmed'] + summary['counts']['missing'] + summary['counts']['suggested'] == 3

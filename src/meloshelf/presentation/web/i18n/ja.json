@@ -1000,5 +1000,6 @@
   "need.code.verification_failed": "移動したファイルを検証できませんでした。",
   "need.code.source_changed": "移動中にファイルが変更されました。",
   "need.code.source_not_removed": "移動しましたが、元のファイルを削除できませんでした。",
-  "need.code.move_failed": "移動に失敗しました。"
+  "need.code.move_failed": "移動に失敗しました。",
+  "err.album_enrichment_running": "アルバムカバーはすでに検索中です。"
 }

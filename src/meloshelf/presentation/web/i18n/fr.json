@@ -1000,5 +1000,6 @@
   "need.code.verification_failed": "Le fichier déplacé n’a pas pu être vérifié.",
   "need.code.source_changed": "Le fichier a changé pendant son déplacement.",
   "need.code.source_not_removed": "Déplacé, mais l’original n’a pas pu être supprimé.",
-  "need.code.move_failed": "Le déplacement a échoué."
+  "need.code.move_failed": "Le déplacement a échoué.",
+  "err.album_enrichment_running": "Les pochettes d’album sont déjà en cours de recherche."
 }
