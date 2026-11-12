@@ -31,10 +31,28 @@ print(tkinter.filedialog.askdirectory(title=%r) or '', end='')
 """
 
 
+def choose_folder_dialog(title: str) -> str:
+    """The native chooser itself; run in a child process (see ``picker_command``). '' when cancelled."""
+    import tkinter
+    import tkinter.filedialog
+    root = tkinter.Tk()
+    root.withdraw()
+    root.attributes('-topmost', True)
+    return tkinter.filedialog.askdirectory(title=title) or ''
+
+
+def picker_command(title: str) -> list:
+    """Source: a tiny inline script. Packaged executable: ``sys.executable`` is the app itself, so it is asked to run only the
+    chooser (``--pick-folder``) instead of being started again."""
+    if getattr(sys, 'frozen', False):
+        return [sys.executable, '--pick-folder', title]
+    return [sys.executable, '-c', _PICKER % title]
+
+
 def pick_folder(kind: str) -> str:
     """A native folder chooser, run in its own process so it cannot disturb the server. '' when cancelled."""
     title = 'Choose the folder with your music' if kind == 'source' else 'Choose where the organized music goes'
-    result = subprocess.run([sys.executable, '-c', _PICKER % title], capture_output=True, text=True, timeout=300)
+    result = subprocess.run(picker_command(title), capture_output=True, text=True, timeout=300)
     if result.returncode != 0:
         raise OSError('the folder chooser could not open')
     return result.stdout.strip()

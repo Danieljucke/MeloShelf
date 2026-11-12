@@ -17,7 +17,8 @@ and serves its interface on a loopback address.
 - [Organizing your music](#organizing-your-music)
 - [What else it does](#what-it-does-today)
 - [Project status](#project-status)
-- [Windows setup](#windows-setup)
+- [Windows installer](#windows-installer-no-python-needed)
+- [Windows setup](#windows-setup-from-source)
 - [Configuring identification](#configuring-identification)
 - [Running MeloShelf](#running-meloshelf)
 - [Automatic approval](#automatic-approval)
@@ -175,11 +176,26 @@ Statuses describe evidence:
 **Platforms:** developed and run on Windows 11 with Python 3.13. macOS and Linux are untested.
 
 **Known limitations (not defects):** the interface translations are machine drafts awaiting native-speaker review;
-MeloShelf is installed from source (no packaged installer yet); several artists in one tag are separated reliably only
+several artists in one tag are separated reliably only
 by commas, semicolons, `feat.`, `&`-style joiners and, between multi-word names, the ID3 slash, so a hyphen-joined
 credit stays whole and can be merged later from the Organized Library (*Merge collaboration folders*).
 
-## Windows setup
+## Windows installer (no Python needed)
+
+`packaginguild.ps1` builds, in an isolated environment outside the repository, a standalone `MeloShelf.exe` (PyInstaller,
+one folder, no console window) and a per-user installer `MeloShelf-0.2.0-Setup.exe` (Inno Setup 6, no administrator rights).
+Run the installer, then start **MeloShelf** from the Start menu: it opens the interface in your browser and shows a small
+window with **Open MeloShelf** and **Quit**. Starting it again opens the running instance.
+
+- **Where data lives:** the library and settings are in `%USERPROFILE%\.meloshelf`, logs in `%LOCALAPPDATA%\MeloShelf`; uninstalling keeps
+  both, and never touches your music. API keys stay in the Windows Credential Manager.
+- **Chromaprint (`fpcalc`) is not bundled** (it ships under its own licence terms); install it as described below. MeloShelf finds
+  it on `PATH`, in a standard folder, or at the location you set in Settings.
+- **Not code-signed:** Windows SmartScreen may warn on first run ("More info", then "Run anyway"). Signing needs a code-signing
+  certificate, which this project does not have. Installers and builds are 64-bit Windows only.
+- The page requests its fonts from Google Fonts; offline it falls back to system fonts.
+
+## Windows setup (from source)
 
 You need Python 3.11 or newer, and PowerShell.
 
