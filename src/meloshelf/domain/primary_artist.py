@@ -46,8 +46,16 @@ def _clean(text: str) -> str:
     return ' '.join((text or '').split())
 
 
+def _slash_list(text: str) -> str:
+    """ID3 tags separate several artists with "/". It is a list separator only when a name on either side has a space
+    ("DJ Standout/Kennis Clark"); compact names such as AC/DC stay whole, and declared groups are protected by the caller."""
+    if '/' not in text or not any(' ' in side.strip() for side in text.split('/')):
+        return text
+    return ', '.join(side.strip() for side in text.split('/') if side.strip())
+
+
 def _names(text: str, pattern=_ANY_JOINER) -> list[str]:
-    return [p.strip(' ,;') for p in pattern.split(text) if p and p.strip(' ,;')]
+    return [p.strip(' ,;') for p in pattern.split(_slash_list(text)) if p and p.strip(' ,;')]
 
 
 def known_artists(credits) -> frozenset:

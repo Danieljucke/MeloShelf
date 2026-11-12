@@ -1,6 +1,7 @@
 """The first credited artist is the primary artist; genuine group names and ambiguous duos are not split or guessed."""
 import pytest
 
+from meloshelf.domain.artists import canonical_key
 from meloshelf.domain.primary_artist import analyse_credit, known_artists
 
 KYGO = ['Kygo', 'Kygo, Selena Gomez', 'Kygo, John Legend', 'Kygo, Conrad Sewell', 'Kygo, Donna Summer', 'Kygo & Tina Turner',
@@ -70,6 +71,21 @@ def test_a_credit_with_no_artist_is_empty_and_a_plain_name_is_single():
     assert analyse_credit('').primary == ''
     found = analyse_credit('  Adele ')
     assert found.primary == 'Adele' and found.confidence == 'single' and found.display == 'Adele'
+
+
+def test_a_slash_between_multi_word_names_is_the_id3_list_separator_and_the_first_artist_is_primary():
+    found = analyse_credit('DJ Standout/Byron Juane/Canon/Evan Ford')
+    assert found.primary == 'DJ Standout' and found.collaborators == ('Byron Juane', 'Canon', 'Evan Ford')
+    assert found.display == 'DJ Standout/Byron Juane/Canon/Evan Ford', 'the credit as tagged is never rewritten'
+    assert analyse_credit('DJ Standout/Evan & Eris').primary == 'DJ Standout'
+    assert analyse_credit('DJ Standout/Kennis Clark').primary == 'DJ Standout'
+
+
+def test_a_known_slash_group_or_a_compact_slash_name_stays_whole():
+    assert analyse_credit('AC/DC').primary == 'AC/DC'
+    assert analyse_credit('Mumford & Sons').primary == 'Mumford & Sons'
+    assert analyse_credit('AC/DC feat. Someone Else').primary == 'AC/DC'
+    assert analyse_credit('Band Name/Other', together=frozenset({canonical_key('Band Name/Other')})).primary == 'Band Name/Other'
 
 
 def test_names_with_slashes_or_dots_are_not_split():
