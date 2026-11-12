@@ -1070,5 +1070,8 @@
   "prof.stat.singles.other": "{n} singles",
   "prof.stat.collabs.one": "{n} collaboration",
   "prof.stat.collabs.other": "{n} collaborations",
-  "org.confirm.none": "Rien à déplacer : aucun fichier audio n’a été trouvé dans ce dossier."
+  "org.confirm.none": "Rien à déplacer : aucun fichier audio n’a été trouvé dans ce dossier.",
+  "org.setup.recheck": "Revérifier",
+  "org.setup.download": "Obtenir Chromaprint",
+  "org.setup.fpcalc_help": "Chromaprint est un outil gratuit qui écoute un morceau pour l’identifier. Sans lui, MeloShelf organise quand même la musique dont les étiquettes sont fiables ; le reste va en vérification. Téléchargez le zip Windows sur la page officielle, décompressez-le dans C:\\Tools\\chromaprint, puis choisissez Revérifier : aucun redémarrage n’est nécessaire."
 }

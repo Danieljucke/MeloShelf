@@ -64,3 +64,21 @@ def test_an_explicit_setting_still_beats_a_conventional_folder(tmp_path):
     make_exe(tmp_path / 'b')
     location = locate_fpcalc(configured=str(configured), env={}, which=no_path, common_dirs=[str(tmp_path / 'b')])
     assert location.path == str(configured) and location.source == 'setting'
+
+
+def test_an_fpcalc_installed_while_the_app_runs_is_used_by_the_next_identification_without_a_restart(tmp_path):
+    from meloshelf.application.webapp import create_server
+    from meloshelf.infrastructure.secrets import MemorySecretStore
+    local = tmp_path / 'lad'
+    local.mkdir()
+    html = tmp_path / 'index.html'
+    html.write_text('x', encoding='utf-8')
+    server = create_server(db_path=tmp_path / 'lib.sqlite3', html_path=html, secret_store=MemorySecretStore(),
+                           environ={'LOCALAPPDATA': str(local), 'MELOSHELF_ACOUSTID_KEY': 'k', 'PATH': ''})
+    try:
+        check = server.jobs.preflight
+        assert check(False) == 'fpcalc_unavailable', 'nothing installed yet'
+        make_exe(local / 'chromaprint')                             # the person installs Chromaprint now
+        assert check(False) == '', 'found at the next check, no restart'
+    finally:
+        server.server_close()

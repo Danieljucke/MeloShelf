@@ -1,0 +1,29 @@
+MeloShelf 0.2.0 - installation and use
+
+INSTALL
+ 1. Run MeloShelf-0.2.0-Setup.exe. No administrator rights and no Python are needed; it installs for your
+    Windows user only. Windows SmartScreen may say the publisher is unknown, because this build is not
+    code-signed: choose "More info", then "Run anyway".
+ 2. Start MeloShelf from the Start menu. It opens in your web browser. A small window stays open with
+    "Open MeloShelf" and "Quit". Starting MeloShelf again opens the running copy.
+
+USE
+ - Home: choose the folder with your music and the folder where it should be organized, then "Organize my
+   music". Nothing moves until you confirm the preview. Files that cannot be identified go to "A verifier".
+ - Needs Review: correct those files (you can edit many and save them all at once).
+ - Artists, Albums and Organized Library show the result.
+
+RECOGNITION FROM SOUND (optional but recommended)
+ MeloShelf identifies untagged songs with Chromaprint (fpcalc), which is NOT included. Without it,
+ music whose tags are reliable is still organized; everything else goes to review. Get it from
+ https://acoustid.org/chromaprint , unzip it into C:\Tools\chromaprint (or choose its location in Settings),
+ then press "Check again" on the Home page. No restart is needed. You also need a free AcoustID key
+ (Settings explains how).
+
+YOUR DATA
+ Library and settings: %USERPROFILE%\.meloshelf   Logs: %LOCALAPPDATA%\MeloShelf
+ API keys: Windows Credential Manager. Uninstalling never deletes your music or your library.
+
+QUIT
+ Use "Quit" in the small window. If files are being moved MeloShelf asks first; stopping is safe and the
+ next start offers "Resume".

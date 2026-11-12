@@ -1070,5 +1070,8 @@
   "prof.stat.singles.other": "シングル {n} 曲",
   "prof.stat.collabs.one": "コラボ {n} 曲",
   "prof.stat.collabs.other": "コラボ {n} 曲",
-  "org.confirm.none": "移動するものはありません。このフォルダーに音声ファイルが見つかりませんでした。"
+  "org.confirm.none": "移動するものはありません。このフォルダーに音声ファイルが見つかりませんでした。",
+  "org.setup.recheck": "もう一度確認",
+  "org.setup.download": "Chromaprint を入手",
+  "org.setup.fpcalc_help": "Chromaprint は曲を聴いて識別する無料のツールです。なくても、タグが信頼できる曲は MeloShelf が整理します。それ以外は確認待ちになります。公式ページから Windows 用 zip をダウンロードし、C:\\Tools\\chromaprint に展開して「もう一度確認」を選んでください。再起動は不要です。"
 }

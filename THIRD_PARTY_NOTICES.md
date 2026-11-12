@@ -63,3 +63,27 @@ editable vector (`MeloShelf-Soundwave-Vector.svg`, kept at `src/meloshelf/presen
 is used by the application; the PNG renders in the archive are not part of this repository. The asset's own README notes
 that the SVG is a hand-recreated vector that preserves the design language and is not pixel-identical to the original
 generated image.
+
+---
+
+## Components inside the Windows build (`packaging/`)
+
+The standalone `MeloShelf.exe` bundles these components. Each keeps its own licence; the full licence texts are in the
+`*.dist-info` folders next to the executable (`_internal`).
+
+| Component | Version | Licence |
+| --- | --- | --- |
+| Python runtime (with Tcl/Tk for the small control window) | 3.13 | PSF License; Tcl/Tk BSD-style |
+| mutagen (audio tags) | 1.48.1 | **GPL-2.0-or-later** |
+| keyring | 25.7.0 | MIT |
+| pywin32-ctypes | 0.2.3 | BSD-3-Clause |
+| jaraco.classes / jaraco.functools / jaraco.context, more-itertools | see dist-info | MIT |
+| PyInstaller bootloader (packaging tool) | 6.22.3 | GPL-2.0-or-later with the PyInstaller exception for distributed programs |
+
+**Note on mutagen:** because the build bundles mutagen (GPL-2.0-or-later), giving the build to other people requires
+complying with the GPL for the combined work, including offering the corresponding source. MeloShelf has not chosen a licence
+of its own yet; the build is intended for personal use until that is decided.
+
+**Chromaprint / fpcalc is not included.** Its licence is layered (the project's own code is MIT, it contains parts of FFmpeg
+under LGPL-2.1, and binaries must also respect the licence of the FFT library they were built with), and no redistributable,
+verified build was available to ship. MeloShelf detects an fpcalc installed by the user instead. See https://acoustid.org/chromaprint.

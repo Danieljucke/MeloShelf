@@ -1070,5 +1070,8 @@
   "prof.stat.singles.other": "{n} 首单曲",
   "prof.stat.collabs.one": "{n} 首合作",
   "prof.stat.collabs.other": "{n} 首合作",
-  "org.confirm.none": "没有可移动的内容：此文件夹中未找到音频文件。"
+  "org.confirm.none": "没有可移动的内容：此文件夹中未找到音频文件。",
+  "org.setup.recheck": "重新检查",
+  "org.setup.download": "获取 Chromaprint",
+  "org.setup.fpcalc_help": "Chromaprint 是一款通过聆听歌曲来识别它的免费工具。没有它，MeloShelf 仍会整理标签可靠的音乐，其余文件进入待检查。请从官方页面下载 Windows 压缩包，解压到 C:\\Tools\\chromaprint，然后选择“重新检查”，无需重启。"
 }

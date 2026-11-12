@@ -1070,5 +1070,8 @@
   "prof.stat.singles.other": "{n} सिंगल",
   "prof.stat.collabs.one": "{n} सहयोग",
   "prof.stat.collabs.other": "{n} सहयोग",
-  "org.confirm.none": "हिलाने के लिए कुछ नहीं: इस फ़ोल्डर में कोई ऑडियो फ़ाइल नहीं मिली।"
+  "org.confirm.none": "हिलाने के लिए कुछ नहीं: इस फ़ोल्डर में कोई ऑडियो फ़ाइल नहीं मिली।",
+  "org.setup.recheck": "फिर से जाँचें",
+  "org.setup.download": "Chromaprint प्राप्त करें",
+  "org.setup.fpcalc_help": "Chromaprint एक मुफ़्त टूल है जो गाना सुनकर उसे पहचानता है। इसके बिना भी MeloShelf भरोसेमंद टैग वाला संगीत व्यवस्थित करता है; बाकी समीक्षा में जाता है। आधिकारिक पेज से Windows zip डाउनलोड करें, उसे C:\\Tools\\chromaprint में खोलें, फिर “फिर से जाँचें” चुनें: पुनः आरंभ की ज़रूरत नहीं।"
 }
