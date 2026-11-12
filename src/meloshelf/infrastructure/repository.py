@@ -325,25 +325,102 @@ class LibraryRepository:
         records.sort(key=lambda r:(-r['tracks'],-r['featured_tracks'],r['name'].casefold()))
         return records[offset:offset+min(300,max(1,limit))], len(records)
 
+    def artist_profile(self, name: str) -> dict | None:
+        """Everything about ONE canonical artist: albums, singles, tracks as primary artist, collaborations, counts and
+        the complete original credit of every song. A collaboration never becomes its own artist."""
+        from collections import defaultdict
+        from meloshelf.domain.artists import canonical_key
+        state = self._artist_state()
+        analyse = self.credit_analyser()
+        fix = lambda n: (state.resolve(n) if state else None) or n      # noqa: E731
+        wanted = canonical_key(fix(name))
+        with self.database.read() as connection:
+            rows = [dict(r) for r in connection.execute("""SELECT path,title,artist,album,year,track_no FROM tracks
+                WHERE artist<>'' ORDER BY album COLLATE NOCASE, track_no, title COLLATE NOCASE, path""")]
+        primary, collaborations, display = [], [], name
+        for row in rows:
+            credit = analyse(row['artist'])
+            entry = {'title': row['title'] or '', 'credit': credit.display, 'album': row['album'] or '', 'path': row['path'],
+                     'year': row['year'] or '', 'track_no': row['track_no']}
+            if canonical_key(fix(credit.primary)) == wanted:
+                primary.append(entry)
+                display = fix(credit.primary) if display == name and canonical_key(display) == wanted else display
+            elif wanted in {canonical_key(fix(c)) for c in credit.collaborators}:
+                collaborations.append({**entry, 'primary': fix(credit.primary)})
+        if not primary and not collaborations:
+            return None
+        by_album = defaultdict(list)
+        singles = []
+        for entry in primary:
+            album_key = canonical_key(entry['album'])
+            if not album_key or (album_key == canonical_key(entry['title']) and not entry['album'].strip()):
+                singles.append(entry)
+            else:
+                by_album[album_key].append(entry)
+        albums = []
+        for key, tracks in by_album.items():
+            if len(tracks) == 1 and key == canonical_key(tracks[0]['title']):    # a one-track "album" named like its song
+                singles.append(tracks[0])
+                continue
+            years = [t['year'] for t in tracks if t['year']]
+            albums.append({'name': tracks[0]['album'], 'year': min(years) if years else '', 'tracks': len(tracks), 'track_list': tracks})
+        albums.sort(key=lambda a: (a['year'] or '9999', a['name'].casefold()))
+        credits = defaultdict(int)
+        for entry in primary:
+            credits[entry['credit']] += 1
+        return {'name': display, 'counts': {'tracks': len(primary), 'albums': len(albums), 'singles': len(singles),
+                                            'collaborations': len(collaborations)},
+                'albums': albums, 'singles': singles, 'collaborations': collaborations,
+                'credits': [{'credit': c, 'tracks': n} for c, n in sorted(credits.items(), key=lambda kv: (-kv[1], kv[0]))]}
+
     _ALBUM_ORDER = {'tracks': 'tracks DESC, title COLLATE NOCASE', 'title': 'title COLLATE NOCASE, artist COLLATE NOCASE',
                     'artist': 'artist COLLATE NOCASE, title COLLATE NOCASE', 'year': 'year DESC, title COLLATE NOCASE'}
 
     def albums(self, *, limit:int=60, offset:int=0, query:str='', artist:str='', sort:str='tracks') -> tuple[list[dict], int]:
-        where, values = "WHERE album<>''", []
-        if query:
-            where += " AND (album LIKE ? ESCAPE '\\' OR artist LIKE ? ESCAPE '\\')"
-            values += [self._like(query)] * 2
-        if artist:
-            where += ' AND artist=?'
-            values.append(artist)
-        order = self._ALBUM_ORDER.get(sort, self._ALBUM_ORDER['tracks'])
+        """Albums by CANONICAL primary artist: "Golden Hour" credited to "Kygo, Selena Gomez" and "Kygo, John Legend" is one
+        album of Kygo. The complete credits stay on the tracks."""
+        from collections import defaultdict
+        from meloshelf.domain.artists import canonical_key
+        state = self._artist_state()
+        fix = lambda n: (state.resolve(n) if state else None) or n      # noqa: E731
         with self.database.read() as connection:
-            total = connection.execute(
-                f'SELECT COUNT(*) FROM (SELECT 1 FROM tracks {where} GROUP BY album, artist)', values).fetchone()[0]
-            rows = connection.execute(f'''SELECT album AS title, artist, MAX(year) AS year, COUNT(*) AS tracks
-                FROM tracks {where} GROUP BY album, artist ORDER BY {order} LIMIT ? OFFSET ?''',
-                (*values, min(300, max(1, limit)), offset))
-            return [dict(row) for row in rows], total
+            rows = connection.execute("SELECT album AS title, artist, MAX(year) AS year, COUNT(*) AS tracks FROM tracks WHERE album<>'' GROUP BY album, artist").fetchall()
+        analyse = self.credit_analyser(sorted({r['artist'] for r in rows if r['artist']}))
+        groups = defaultdict(lambda: {'tracks': 0, 'year': '', 'names': defaultdict(int), 'credits': set()})
+        for row in rows:
+            primary = fix(analyse(row['artist']).primary) if row['artist'] else ''
+            group = groups[(canonical_key(row['title']), canonical_key(primary), row['title'])]
+            group['tracks'] += row['tracks']
+            group['year'] = max(group['year'] or '', row['year'] or '')
+            group['names'][primary] += row['tracks']
+            group['credits'].add(row['artist'] or '')
+        merged = {}
+        for (album_key, artist_key, _spelling), group in groups.items():        # titles that differ only in case share one entry
+            slot = merged.setdefault((album_key, artist_key), {'year': '', 'tracks': 0, 'credits': set(), 'names': defaultdict(int)})
+            slot['tracks'] += group['tracks']
+            slot['year'] = max(slot['year'], group['year'] or '')
+            slot['credits'] |= group['credits']
+            for name, n in group['names'].items():
+                slot['names'][name] += n
+        results = []
+        for (album_key, artist_key), slot in merged.items():
+            title = next(r['title'] for r in rows if canonical_key(r['title']) == album_key)
+            display = max(slot['names'].items(), key=lambda kv: (kv[1], kv[0]))[0] if slot['names'] else ''
+            results.append({'title': title, 'artist': display, 'year': slot['year'], 'tracks': slot['tracks'], '_credits': slot['credits']})
+        if query:
+            q = query.casefold()
+            results = [r for r in results if q in r['title'].casefold() or q in r['artist'].casefold() or any(q in c.casefold() for c in r['_credits'])]
+        if artist:
+            wanted = canonical_key(fix(artist))
+            results = [r for r in results if canonical_key(r['artist']) == wanted or artist in r['_credits']]
+        sorts = {'tracks': lambda r: (-r['tracks'], r['title'].casefold()), 'title': lambda r: (r['title'].casefold(), r['artist'].casefold()),
+                 'artist': lambda r: (r['artist'].casefold(), r['title'].casefold()), 'year': lambda r: (-(int(str(r['year'])[:4]) if str(r['year'])[:4].isdigit() else 0), r['title'].casefold())}
+        results.sort(key=sorts.get(sort, sorts['tracks']))
+        total = len(results)
+        window = results[offset:offset + min(300, max(1, limit))]
+        for r in window:
+            r.pop('_credits', None)
+        return window, total
 
     def for_recognition(self, limit: int = 50) -> list[dict]:
         """Prioritize unidentified tags across the entire indexed collection."""
