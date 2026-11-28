@@ -4,10 +4,13 @@ Real temporary audio, a real isolated database and the real journaled engine. A 
 next call: the folder rename and the rewrite of every saved path are each idempotent, and nothing is lost or duplicated.
 """
 import os
+import shutil
+import sqlite3
 from types import SimpleNamespace
 
 from audio_fixtures import write_mp3
 from meloshelf.application import organize_api
+from meloshelf.application import organize_service as service_module
 from meloshelf.application.jobs import JobService
 from meloshelf.application.organize_service import OrganizeService
 from meloshelf.domain.organize import LEGACY_REVIEW_FOLDERS, REVIEW_FOLDER
@@ -228,3 +231,57 @@ def test_undo_after_the_rename_puts_each_file_back_under_the_new_name(tmp_path):
     assert tags.get('title', '') == '' and tags.get('artist', '') == '' and tags.get('album', '') == ''
     waiting = [e for e in world['service'].decisions(str(world['dest'] / REVIEW_FOLDER)) if e['name'] == 'r1.mp3']
     assert len(waiting) == 1 and waiting[0]['decision'].status == 'review'
+
+
+def test_a_fresh_scan_of_the_new_folder_then_the_legacy_removal_migrates_cleanly(tmp_path):
+    """Both names were in use: the scan indexed the new folder, the old one was deleted. The migration must not fail on the
+    records that now exist under both spellings, and the list must read the new folder."""
+    world = build(tmp_path)
+    make_legacy(world['db'], world['dest'])
+    legacy, current = world['dest'] / LEGACY, world['dest'] / REVIEW_FOLDER
+    current.mkdir()
+    for name in NAMES:
+        shutil.copy2(legacy / name, current / name)
+    job = world['service'].jobs.start_scan(str(current))
+    assert world['service'].jobs.wait(job['job_id'], 120), 'the scan finished'
+    shutil.rmtree(legacy)
+
+    assert world['service'].migrate_review_folder(str(world['dest'])) == 'already'
+
+    assert len(listing(world['server'])) == 7
+    assert count(world['db'], 'SELECT COUNT(*) AS n FROM tracks WHERE path LIKE ?', f'%{LEGACY}%') == 0
+    assert count(world['db'], "SELECT COUNT(*) AS n FROM file_instances WHERE path LIKE ? AND state='present'",
+                 f'%{LEGACY}%') == 0
+    with world['db'].read() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM file_instances WHERE state='superseded'").fetchone()[0] >= 7
+
+
+def test_a_review_listing_of_a_current_library_writes_nothing(tmp_path, monkeypatch):
+    world = build(tmp_path)
+    writes = []
+    real_write = world['db'].write
+
+    def spy(*args, **kwargs):
+        writes.append(1)
+        return real_write(*args, **kwargs)
+    monkeypatch.setattr(world['db'], 'write', spy)
+
+    status, body = organize_api.get(world['server'], '/api/organize/review', {})
+
+    assert status == 200 and body['counts']['waiting'] == 7
+    assert writes == [], 'nothing is legacy, so the listing opens no write transaction'
+
+
+def test_a_database_error_during_the_rewrite_is_blocked_and_the_next_call_retries(tmp_path, monkeypatch):
+    world = build(tmp_path)
+    make_legacy(world['db'], world['dest'])
+
+    def broken(connection, old_root, new_root):
+        raise sqlite3.OperationalError('database is locked')
+    monkeypatch.setattr(service_module, 'rekey_folder', broken)
+    assert world['service'].migrate_review_folder(str(world['dest'])) == 'blocked'
+    assert isinstance(listing(world['server']), list), 'the list still answers'
+
+    monkeypatch.undo()
+    assert world['service'].migrate_review_folder(str(world['dest'])) == 'already'
+    assert len(listing(world['server'])) == 7

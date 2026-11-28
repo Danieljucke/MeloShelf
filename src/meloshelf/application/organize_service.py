@@ -22,7 +22,7 @@ from meloshelf.domain.models import is_unknown_name
 from meloshelf.domain.organize import LEGACY_REVIEW_FOLDERS, REVIEW_FOLDER, PlanEntry, canonical_spellings, plan_destinations, safe_component
 from meloshelf.infrastructure.match_store import MatchStore
 from meloshelf.infrastructure.organizer import DestinationError, Organizer, WorkItem, check_destination, file_sha256
-from meloshelf.infrastructure.path_registry import rekey_folder, rekey_json_setting
+from meloshelf.infrastructure.path_registry import legacy_records_under, rekey_folder, rekey_json_setting
 from meloshelf.infrastructure.repository import LibraryRepository
 from meloshelf.infrastructure.tag_writer import restore_tags
 from meloshelf.infrastructure.tags import read_tags, read_tags_or_none
@@ -301,8 +301,9 @@ class OrganizeService:
     def migrate_review_folder(self, dest: str) -> str:
         """Bring a library made before the rename up to the current review folder name. Serialised, and the state is read
         again inside the lock, so concurrent callers never rename twice. Idempotent: a stop at any point recovers on the
-        next call. Returns 'renamed' (renamed now), 'already' (renamed earlier; saved paths checked), 'both_present'
-        (nothing changed), 'blocked' (the rename was refused by the system; both folders stay readable) or 'none'."""
+        next call. A library with nothing legacy is only read, never written. Returns 'renamed' (renamed now), 'already'
+        (nothing left to change, or the leftovers were fixed now), 'both_present' (nothing changed), 'blocked' (the rename
+        or the rewrite failed; both folders stay readable and the next call retries) or 'none' (no review folder yet)."""
         root = normalize_folder(dest)
         current = os.path.join(root, REVIEW_FOLDER)
         with self._migrate_lock:
@@ -312,15 +313,36 @@ class OrganizeService:
             if not legacy:
                 if not os.path.isdir(current):
                     return 'none'
-                self._rewrite_review_paths(root)
-                return 'already'
+                if not self._legacy_work_pending(root):
+                    return 'already'
+                return self._rewrite_or_blocked(root, 'already')
             try:
                 os.rename(legacy[0], current)
             except OSError as exc:
                 log.warning('the review folder could not be renamed (%s); it stays readable under its old name', type(exc).__name__)
                 return 'blocked'
+            return self._rewrite_or_blocked(root, 'renamed')
+
+    def _legacy_work_pending(self, root: str) -> bool:
+        """Read only: is any saved record still under a legacy review name?"""
+        with self.database.read() as db:
+            for name in LEGACY_REVIEW_FOLDERS:
+                head = name + '/'
+                if db.execute("""SELECT 1 FROM organize_items i JOIN organize_runs r ON r.id=i.run_id
+                                 WHERE r.dest_root=? AND i.relative >= ? AND i.relative < ? LIMIT 1""",
+                              (root, head, name + '0')).fetchone():
+                    return True
+                if legacy_records_under(db, os.path.join(root, name)):
+                    return True
+            return False
+
+    def _rewrite_or_blocked(self, root: str, outcome: str) -> str:
+        try:
             self._rewrite_review_paths(root)
-            return 'renamed'
+        except Exception as exc:                 # never wedge listing, dismissals or a run on a database error
+            log.error('the saved review paths could not be rewritten (%s); the next call retries', type(exc).__name__)
+            return 'blocked'
+        return outcome
 
     def _rewrite_review_paths(self, root: str) -> None:
         """Every saved path that names a legacy review folder now names the current one: the journal's relative paths, and
