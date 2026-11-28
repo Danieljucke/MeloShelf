@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from meloshelf.application import error_codes as ec
+from meloshelf.application.organize_service import OrganizeBusy
 from meloshelf.domain.outcomes import describe
 from meloshelf.domain.review_groups import group_review_items, is_generic_name
 
@@ -123,11 +124,10 @@ def post(server, path: str, payload: dict) -> tuple[int, dict]:
         result = service.start_review(clean)
         return (202, {'started': True, 'batch_id': result['batch_id']}) if result['started'] else (409, ec.body(result['code']))
     if path == '/api/organize/review/undo':
-        status = service.status()
-        if status.get('running') or status.get('phase') in ('scanning', 'recognizing', 'planning', 'artwork', 'moving'):
-            return 409, ec.body('organize_running')
         try:
             return 200, service.undo_review(str(payload.get('batch_id') or ''))
+        except OrganizeBusy:
+            return 409, ec.body('organize_running')
         except KeyError:
             return 404, ec.body('review_batch_unknown')
     if path == '/api/organize/resolve':
@@ -316,7 +316,7 @@ def consolidation(server, path: str, payload: dict) -> tuple[int, dict]:
     dest = status.get('dest') or ''
     if not dest or not Path(dest).is_dir():
         return 409, ec.body('nothing_organized_yet')
-    if status.get('running') or status.get('phase') in ('scanning', 'recognizing', 'planning', 'artwork', 'moving'):
+    if service.busy():
         return 409, ec.body('organize_running')
     if path.endswith('/preview'):
         return 200, service.consolidation_plan(dest, scan=bool(payload.get('scan')))

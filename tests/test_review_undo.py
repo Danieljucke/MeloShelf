@@ -1,9 +1,10 @@
 """Undo a saved review batch: the files go back to the review folder under their original names, through the same journaled
-engine as the save, and the saved identity is cleared so the songs wait again.
+engine as the save, the saved identity is cleared, and the tags the save wrote are put back so the songs wait again.
 
 Real temporary audio files, an isolated database, and independent filesystem checks.
 """
 import hashlib
+import threading
 from types import SimpleNamespace
 
 import pytest
@@ -11,24 +12,29 @@ import pytest
 from audio_fixtures import write_mp3
 from meloshelf.application import organize_api
 from meloshelf.application.jobs import JobService
-from meloshelf.application.organize_service import OrganizeService
+from meloshelf.application.organize_service import OrganizeBusy, OrganizeService
 from meloshelf.infrastructure.database import Database
 from meloshelf.infrastructure.match_store import MatchStore
+from meloshelf.infrastructure.organizer import Organizer
 from meloshelf.infrastructure.tag_writer import write_tags
+from meloshelf.infrastructure.tags import read_tags
 from test_organize_service import ScriptedRecognition
 
 NAMES = [f'r{i}.mp3' for i in range(1, 8)]
 REVIEW = 'À vérifier'
+ORGANIZED_FIRST = ('Artist One', 'Album One', 'First Song.mp3')
 
 
 def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def build_world(tmp_path, tagger):
+def build_world(tmp_path, tagger, prepare=None):
     source, dest = tmp_path / 'Music', tmp_path / 'Organized'
     for i, name in enumerate(NAMES):
         write_mp3(source / name, seed=40 + i)                     # untagged and unidentifiable: all land in review
+    if prepare:
+        prepare(source)                                          # tags a file must already have when it is scanned
     db = Database(tmp_path / 'lib.sqlite3')
     db.initialize()
     recognition = ScriptedRecognition(MatchStore(db), {})
@@ -45,6 +51,22 @@ def world(tmp_path):
     return build_world(tmp_path, tagger=None)
 
 
+@pytest.fixture
+def held(monkeypatch):
+    """Keeps an organize run inside its move until the test lets it go, so a second request meets a run in progress."""
+    state = {'hold': False, 'entered': threading.Event(), 'release': threading.Event()}
+    real = Organizer.execute
+
+    def execute(self, run_id, **kwargs):
+        if state['hold']:
+            state['entered'].set()
+            state['release'].wait(30)
+        return real(self, run_id, **kwargs)
+
+    monkeypatch.setattr(Organizer, 'execute', execute)
+    return state
+
+
 def edit(world, name, title, artist, album=''):
     return {'path': str(world['review'] / name), 'title': title, 'artist': artist, 'album': album}
 
@@ -57,6 +79,21 @@ def save(world, rows):
     service._thread.join(60)
     assert service.status()['batch']['batch_id'] == started['batch_id']
     return started['batch_id']
+
+
+def resolve_many(world, rows):
+    """The same save, sent as the page sends it: one POST to the route, which answers with the batch id."""
+    server = SimpleNamespace(organizer=world['service'])
+    status, body = organize_api.post(server, '/api/organize/resolve-many', {'items': [edit(world, *r) for r in rows]})
+    assert status == 202 and body['started'] is True
+    world['service']._thread.join(60)
+    return body['batch_id']
+
+
+def track(world, suffix):
+    with world['db'].read() as db:
+        row = db.execute('SELECT title, artist, album FROM tracks WHERE path LIKE ?', (f'%{suffix}',)).fetchone()
+    return dict(row)
 
 
 FIVE = [('r1.mp3', 'First Song', 'Artist One', 'Album One'), ('r2.mp3', 'Second Song', 'Artist One', 'Album One'),
@@ -75,12 +112,14 @@ def test_undo_puts_files_back_in_review_byte_identical(world):
     assert organized == [], 'nothing is left in the organized folders'
 
 
-def test_undo_clears_the_saved_identity_so_the_song_waits_again(world):
+def test_undo_clears_the_saved_identity_and_the_saved_database_tags_so_the_song_waits_again(world):
     batch = save(world, FIVE[:1])
     organized = str(world['dest'] / 'Artist One' / 'Album One' / 'First Song.mp3')
     assert organized in world['service']._manual(None), 'the save keeps the identity with the file it moved'
+    assert track(world, 'First Song.mp3')['artist'] == 'Artist One', 'the save wrote the corrected artist'
     assert world['service'].undo_review(batch) == {'moved_back': 1, 'failed': 0}
     assert world['service']._manual(None) == {}, 'nothing of the identity is left behind'
+    assert track(world, 'r1.mp3') == {'title': '', 'artist': '', 'album': ''}, 'the database tags are the pre-save ones'
     waiting = [e for e in world['service'].decisions(str(world['review'])) if e['name'] == 'r1.mp3']
     assert len(waiting) == 1 and waiting[0]['decision'].status == 'review'
 
@@ -97,6 +136,14 @@ def test_undo_skips_a_file_that_moved_since_and_restores_the_rest(world):
     assert not (world['review'] / 'r1.mp3').exists()
 
 
+def test_an_organized_file_deleted_before_the_undo_is_failed_and_the_rest_come_back(world):
+    batch = save(world, FIVE)
+    (world['dest'] / 'Artist One' / 'Album One' / 'Second Song.mp3').unlink()
+    assert world['service'].undo_review(batch) == {'moved_back': 2, 'failed': 1}
+    names = sorted(p.name for p in world['review'].iterdir())
+    assert 'r1.mp3' in names and 'r3.mp3' in names and 'r2.mp3' not in names
+
+
 def test_undo_twice_moves_nothing_the_second_time(world):
     batch = save(world, FIVE)
     assert world['service'].undo_review(batch) == {'moved_back': 3, 'failed': 0}
@@ -104,21 +151,70 @@ def test_undo_twice_moves_nothing_the_second_time(world):
     assert sorted(p.name for p in world['review'].iterdir()) == sorted(NAMES)
 
 
-def test_undo_reverses_every_batch_of_a_split_quick_fix(world):
-    first = save(world, FIVE[:2])
-    second = save(world, FIVE[2:3] + [('r4.mp3', 'Fourth Song', 'Artist Three', '')])
+def test_undo_reverses_both_batches_of_a_split_quick_fix(world):
+    first = resolve_many(world, FIVE[:2])
+    second = resolve_many(world, FIVE[2:3] + [('r4.mp3', 'Fourth Song', 'Artist Three', '')])
     assert first != second
-    assert world['service'].undo_review(first)['moved_back'] == 2
-    assert world['service'].undo_review(second)['moved_back'] == 2
+    server = SimpleNamespace(organizer=world['service'])
+    assert organize_api.post(server, '/api/organize/review/undo', {'batch_id': first}) == (200, {'moved_back': 2, 'failed': 0})
+    assert organize_api.post(server, '/api/organize/review/undo', {'batch_id': second}) == (200, {'moved_back': 2, 'failed': 0})
     assert sorted(p.name for p in world['review'].iterdir()) == sorted(NAMES)
 
 
-def test_undo_of_a_tagged_save_still_returns_the_file_to_review_under_its_name(tmp_path):
+def test_undo_of_a_tagged_save_puts_the_pre_save_tags_back_and_the_song_waits_again(tmp_path):
     world = build_world(tmp_path, tagger=write_tags)
     batch = save(world, FIVE[:1])
+    assert read_tags(world['dest'] / 'Artist One' / 'Album One' / 'First Song.mp3')['artist'] == 'Artist One'
     assert world['service'].undo_review(batch) == {'moved_back': 1, 'failed': 0}
     back = world['review'] / 'r1.mp3'
-    assert back.is_file() and back.stat().st_size > 0
+    assert back.is_file()
+    tags = read_tags(back)
+    assert tags.get('title', '') == '' and tags.get('artist', '') == '' and tags.get('album', '') == ''
+    waiting = [e for e in world['service'].decisions(str(world['review'])) if e['name'] == 'r1.mp3']
+    assert len(waiting) == 1 and waiting[0]['decision'].status == 'review'
+
+
+def test_undo_restores_the_file_title_the_save_overwrote(tmp_path):
+    world = build_world(tmp_path, tagger=write_tags, prepare=lambda source: write_tags(str(source / 'r1.mp3'), {'title': 'Song X'}))
+    assert track(world, 'r1.mp3')['title'] == 'Song X', 'the file already had a title before it was scanned'
+    batch = save(world, FIVE[:1])
+    assert read_tags(world['dest'] / 'Artist One' / 'Album One' / 'First Song.mp3')['title'] == 'First Song'
+    assert world['service'].undo_review(batch) == {'moved_back': 1, 'failed': 0}
+    tags = read_tags(world['review'] / 'r1.mp3')
+    assert tags.get('title') == 'Song X' and tags.get('artist', '') == '' and tags.get('album', '') == ''
+    waiting = [e for e in world['service'].decisions(str(world['review'])) if e['name'] == 'r1.mp3']
+    assert len(waiting) == 1 and waiting[0]['decision'].status == 'review'
+
+
+def test_a_save_is_refused_while_an_undo_runs_and_an_undo_is_refused_while_a_save_runs(world, held):
+    # undo refused while a save is moving files
+    held['hold'] = True
+    started = world['service'].start_review([edit(world, *FIVE[0])])
+    assert held['entered'].wait(30)
+    assert world['service'].busy() is True
+    with pytest.raises(OrganizeBusy):
+        world['service'].undo_review(started['batch_id'])
+    server = SimpleNamespace(organizer=world['service'])
+    status, body = organize_api.post(server, '/api/organize/review/undo', {'batch_id': started['batch_id']})
+    assert status == 409 and body['code'] == 'organize_running'
+    assert world['service'].start_review([edit(world, *FIVE[1])]) == {'started': False, 'code': 'organize_running'}
+    held['release'].set()
+    world['service']._thread.join(60)
+    assert world['service'].undo_review(started['batch_id']) == {'moved_back': 1, 'failed': 0}
+
+
+def test_a_save_and_an_organize_run_are_refused_while_an_undo_runs(world, held):
+    batch = save(world, FIVE[:1])
+    held['hold'] = True
+    result = {}
+    undo = threading.Thread(target=lambda: result.update(world['service'].undo_review(batch)))
+    undo.start()
+    assert held['entered'].wait(30)
+    assert world['service'].start_review([edit(world, *FIVE[1])]) == {'started': False, 'code': 'organize_running'}
+    assert world['service'].start(str(world['source']), str(world['dest'])) == {'started': False, 'code': 'organize_running'}
+    held['release'].set()
+    undo.join(60)
+    assert result == {'moved_back': 1, 'failed': 0}
 
 
 def test_unknown_batch_is_404(world):

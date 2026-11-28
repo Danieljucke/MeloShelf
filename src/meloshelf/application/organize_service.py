@@ -23,11 +23,19 @@ from meloshelf.domain.organize import REVIEW_FOLDER, PlanEntry, canonical_spelli
 from meloshelf.infrastructure.match_store import MatchStore
 from meloshelf.infrastructure.organizer import DestinationError, Organizer, WorkItem, check_destination, file_sha256
 from meloshelf.infrastructure.repository import LibraryRepository
+from meloshelf.infrastructure.tag_writer import restore_tags
+from meloshelf.infrastructure.tags import read_tags
 
 log = logging.getLogger(__name__)
 SETTING = 'organize_workflow'
 TERMINAL = ('completed', 'completed_with_errors', 'failed', 'cancelled', 'paused', 'interrupted', 'idle')
 APPROVED = ('AUTO_APPROVED', 'USER_APPROVED')
+RUNNING_PHASES = ('scanning', 'recognizing', 'planning', 'artwork', 'moving')
+RESTORED_FIELDS = ('title', 'artist', 'album')
+
+
+class OrganizeBusy(Exception):
+    """Something is already moving or scanning files; nothing else may change them at the same time."""
 
 
 def _batch_key(batch_id: str) -> str:
@@ -79,6 +87,7 @@ class OrganizeService:
         self._lock = threading.RLock()
         self._thread: threading.Thread | None = None
         self._control: str | None = None
+        self._undoing = False                   # an undo is moving files back: no run may start until it finishes
         self._status = self._load()
         if self._status['phase'] not in TERMINAL:                     # the process that was running it is gone
             self._status['phase'] = 'interrupted'
@@ -114,6 +123,14 @@ class OrganizeService:
         status['running'] = bool(self._thread and self._thread.is_alive())
         status['progress'] = self._progress(status)
         return status
+
+    def busy(self) -> bool:
+        """True while a scan, an organize run, a review save or an undo is moving or reading files."""
+        with self._lock:
+            return self._busy_locked()
+
+    def _busy_locked(self) -> bool:
+        return bool((self._thread and self._thread.is_alive()) or self._undoing or self._status['phase'] in RUNNING_PHASES)
 
     def _progress(self, status: dict) -> dict:
         phase = status['phase']
@@ -314,7 +331,7 @@ class OrganizeService:
     def start(self, source: str, dest: str, *, offline: bool = False) -> dict:
         source, dest = normalize_folder(source), normalize_folder(dest)
         with self._lock:
-            if self._thread and self._thread.is_alive():
+            if (self._thread and self._thread.is_alive()) or self._undoing:
                 return {'started': False, 'code': 'organize_running'}
             try:
                 check_destination(source, dest)
@@ -765,7 +782,10 @@ class OrganizeService:
         self._status['run_id'] = run_id
         self._persist()
         if batch_id:
-            before = {i['row']['path']: {k: i['tags'].get(k, '') for k in ('title', 'artist', 'album')} for i in items}
+            before = {i['row']['path']: {
+                'db': {k: i['tags'].get(k, '') for k in RESTORED_FIELDS},
+                'file': {k: v for k, v in read_tags(Path(i['row']['path'])).items() if k in RESTORED_FIELDS},
+            } for i in items}
             self._record_run(batch_id, run_id, before)
         result = organizer.execute(run_id, control=self._signal)
         with self._lock:
@@ -776,7 +796,7 @@ class OrganizeService:
 
     def start_review(self, items: list[dict]) -> dict:
         with self._lock:
-            if self._thread and self._thread.is_alive():
+            if (self._thread and self._thread.is_alive()) or self._undoing:
                 return {'started': False, 'code': 'organize_running'}
             self._control = None
             batch_id = uuid.uuid4().hex[:12]
@@ -802,6 +822,8 @@ class OrganizeService:
         second call moves nothing."""
         key = _batch_key(batch_id)
         with self._lock:
+            if self._busy_locked():
+                raise OrganizeBusy('an organize run is in progress')
             record = self.store.get_setting(key, None) if batch_id else None
             if record is None:
                 raise KeyError(batch_id)
@@ -809,6 +831,14 @@ class OrganizeService:
                 return {'moved_back': 0, 'failed': 0}
             record['undone'] = True                       # marked first: a second request cannot move the same files again
             self.store.set_setting(key, record)
+            self._undoing = True
+        try:
+            return self._move_back(record)
+        finally:
+            with self._lock:
+                self._undoing = False
+
+    def _move_back(self, record: dict) -> dict:
         moved_back, failed = 0, 0
         organizer = self._organizer()
         for run_id in record['runs']:
@@ -825,12 +855,16 @@ class OrganizeService:
                 final = Path(dest, *item['relative'].split('/'))
                 original = item['source_path']
                 relative = os.path.relpath(original, dest).replace(os.sep, '/')
+                saved = record.get('before', {}).get(original)
                 if not self._unchanged_since_move(final, item) or not _inside(original, review) or os.path.lexists(original):
+                    failed += 1
+                    continue
+                if saved and self.tagger and not self._restore_file_tags(str(final), saved['file']):
                     failed += 1
                     continue
                 back.append(WorkItem(source=str(final), relative=relative, kind='review', reason='undo'))
                 # the review path, spelled as the move records it
-                targets.append((original, str(Path(dest, *relative.split('/')))))
+                targets.append((original, str(Path(dest, *relative.split('/'))), saved))
             if not back:
                 continue
             undo_id = organizer.create_run(dest, dest, back, check=False)
@@ -839,13 +873,22 @@ class OrganizeService:
             moved_back += len(done)
             failed += len(targets) - len(done)
             with self.database.write() as db:
-                for original, path in done:
+                for original, path, saved in done:
                     db.execute('DELETE FROM manual_identities WHERE path=?', (path,))
-                    saved = record.get('before', {}).get(original)
                     if saved:
+                        values = saved['db']
                         db.execute('UPDATE tracks SET title=?, artist=?, album=? WHERE path=?',
-                                   (saved['title'], saved['artist'], saved['album'], path))
+                                   (values.get('title', ''), values.get('artist', ''), values.get('album', ''), path))
         return {'moved_back': moved_back, 'failed': failed}
+
+    @staticmethod
+    def _restore_file_tags(path: str, saved: dict) -> bool:
+        """Put the title, artist and album the save overwrote back into the file. Rewrites nothing that already matches."""
+        wanted = {k: saved.get(k, '') for k in RESTORED_FIELDS}
+        current = read_tags(Path(path))
+        if all(current.get(k, '') == wanted[k] for k in RESTORED_FIELDS):
+            return True
+        return restore_tags(path, wanted)
 
     def _record_run(self, batch_id: str, run_id: str, before: dict) -> None:
         """``before`` is each file's title, artist and album as the review folder had them, so an undo can put them back."""
