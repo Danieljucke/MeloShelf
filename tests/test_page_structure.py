@@ -67,11 +67,11 @@ def test_artist_counts_use_singular_and_plural_forms_in_every_language():
 def test_the_confirmation_says_so_and_offers_no_move_when_there_is_nothing_to_move():
     import json
     page = PAGE.read_text(encoding='utf-8')
-    assert "T('org.confirm.none'" in page and '$(\'orgStart\').disabled=' in page
+    assert "T('org.confirm.none'" in page and "$('orgGo').disabled=" in page
     for catalog in sorted((PAGE.parent / 'i18n').glob('*.json')):
         assert json.loads(catalog.read_text(encoding='utf-8')).get('org.confirm.none'), catalog.name
-    block = page[page.index("T('org.confirm.none'"):][:400]
-    assert 'p.total' in block
+    block = page[page.index("T('org.confirm.none'") - 200:page.index("T('org.confirm.none'")]
+    assert 'p.total' in block and 'UI.confirm' not in block
 
 
 def test_a_missing_fpcalc_is_explained_on_the_first_screen_with_the_official_link_and_a_recheck_without_restart():
