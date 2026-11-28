@@ -76,14 +76,11 @@ def seed(server, tracks):
 
 # ── demo data never reaches the real application ─────────────────────────────
 
-def test_packaged_page_contains_demo_data_only_inside_the_marked_block():
+def test_packaged_page_contains_no_sample_data():
     page = PACKAGED_PAGE.read_text(encoding='utf-8')
-    start, end = page.index('<!--DEMO-DATA-->'), page.index('<!--/DEMO-DATA-->')
-    outside = page[:start] + page[end:]
+    assert '<!--DEMO-DATA-->' not in page and 'id="demo-data"' not in page
     for text in DEMO_ONLY_STRINGS:
-        assert text in page[start:end] or text not in page, text
-        assert text not in outside, f'{text!r} is hardcoded outside the demo block'
-
+        assert text not in page, f'{text!r} is sample data in the packaged page'
 
 def test_served_page_has_no_demo_data(tmp_path):
     with running(tmp_path) as (_, base):

@@ -366,3 +366,13 @@ def test_migration_seventeen_adds_the_artwork_tables_and_keeps_existing_data(tmp
         tables = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         assert {'artist_images', 'artwork_decisions'} <= tables
         assert c.execute('SELECT COUNT(*) FROM tracks').fetchone()[0] == 1
+
+
+def test_the_profile_links_are_https_only_open_safely_and_a_broken_image_falls_back_to_initials():
+    from pathlib import Path
+    page = (Path(__file__).resolve().parents[1] / 'src/meloshelf/presentation/web/index.html').read_text(encoding='utf-8')
+    assert r"const httpsUrl=u=>/^https:\/\//.test(u||'')?u:''" in page, 'only https links are written'
+    link = next(line for line in page.splitlines() if 'const link=(u,label)=>' in line)
+    assert 'httpsUrl(u)?' in link and 'rel="noopener noreferrer"' in link and 'target="_blank"' in link
+    fallback = page.split("document.addEventListener('error',e=>{", 1)[1][:900]
+    assert "img.closest('.av.photo')" in fallback, 'a broken photograph falls back to the initials'

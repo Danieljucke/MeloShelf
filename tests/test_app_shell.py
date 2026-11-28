@@ -142,3 +142,22 @@ def test_the_retained_hash_routes_are_still_read_from_the_location():
     script = app_script()
     assert "addEventListener('hashchange'" in script
     assert "h.startsWith('artist/')" in script
+
+
+def test_choosing_a_destination_closes_the_tight_menu_even_when_it_is_already_open_and_returns_focus():
+    script = app_script()
+    start = script.index("querySelectorAll('#mainNav .nav-item')")
+    block = script[start:start + 200]
+    assert 'setMenu(false)' in block and 'menuBtn.focus()' in block
+
+
+def test_the_tight_menu_also_closes_on_resize():
+    assert "addEventListener('resize',()=>setMenu(false))" in app_script()
+
+
+def test_demo_mode_answers_only_the_requests_a_remaining_screen_makes():
+    script = app_script()
+    assert "case '/api/config'" in script
+    for removed in ('/api/activity', '/api/artists', '/api/albums', '/api/tracks', '/api/matches'):
+        assert f"case '{removed}'" not in script, removed
+    assert 'demo-data' not in PAGE and '<!--DEMO-DATA-->' not in PAGE
