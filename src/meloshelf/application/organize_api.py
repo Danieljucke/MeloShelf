@@ -11,6 +11,7 @@ from urllib.parse import quote
 
 from meloshelf.application import error_codes as ec
 from meloshelf.application.organize_service import OrganizeBusy, UnknownReviewBatch
+from meloshelf.infrastructure.organizer import DestinationError
 from meloshelf.domain.outcomes import describe
 from meloshelf.domain.review_groups import group_review_items, is_generic_name
 
@@ -130,6 +131,9 @@ def post(server, path: str, payload: dict) -> tuple[int, dict]:
             return 409, ec.body('organize_running')
         except UnknownReviewBatch:
             return 404, ec.body('review_batch_unknown')
+        except DestinationError as exc:
+            # refused before anything moved: the batch is still undoable once the folder can take the copies
+            return 409, ec.body(exc.code if exc.code in ec.MESSAGES else 'organize_failed')
     if path == '/api/organize/resolve':
         try:
             service.resolve(str(payload.get('path') or ''), title=str(payload.get('title') or ''),

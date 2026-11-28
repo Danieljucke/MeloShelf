@@ -246,6 +246,23 @@ class Organizer:
                             for seq, item, relative, state, size, mtime, final_size, reason, replaced in rows])
         return run_id
 
+    def copy_bytes(self, dest_root: str, work: list) -> int:
+        """Bytes this work will COPY rather than rename, by the rule create_run applies. Writes nothing."""
+        total = 0
+        for item in work:
+            try:
+                size = os.stat(item.source).st_size
+            except OSError:
+                size = 0
+            if self.mode != 'move' or not self.same_volume(item.source, str(Path(dest_root, *item.relative.split('/')).parent)):
+                total += size
+        return total
+
+    def check_room(self, dest_root: str, needed: int) -> None:
+        """Refuse up front when the copies would not fit, with the same margin create_run uses. Changes nothing."""
+        if needed and self.free_space(_nearest_existing(dest_root)) < needed + SPACE_MARGIN:
+            raise DestinationError('not_enough_space', f'{needed} bytes needed')
+
     # ── reading ─────────────────────────────────────────────────────────────────
 
     def run(self, run_id: str) -> dict | None:

@@ -859,54 +859,85 @@ class OrganizeService:
                 raise UnknownReviewBatch(batch_id)
             if record.get('undone'):
                 return {'moved_back': 0, 'failed': 0, 'tags_kept': 0}
-            record['undone'] = True                       # marked first: a second request cannot move the same files again
-            self.store.set_setting(key, record)
             self._undoing = True
         try:
-            return self._move_back(record)
+            plans, failed = self._plan_undo(record)     # every refusal happens here, before the batch is marked undone
+            with self._lock:
+                record['undone'] = True                 # marked before any file moves: a second request moves nothing
+                self.store.set_setting(key, record)
+            return self._execute_undo(plans, failed)
         finally:
             with self._lock:
                 self._undoing = False
 
-    def _move_back(self, record: dict) -> dict:
-        """Move each file back through the journaled engine. A file whose pre-save tags were rewritten by the save gets them
-        restored on the verified copy, inside the move: a failed restore leaves the organized original where it is. A file
-        whose pre-save tags could not be read is moved back with the tags it has (tags_kept), never guessed at."""
-        moved_back = failed = kept = 0
-        for run_id in record['runs']:
-            organizer = self._organizer()
-            run = organizer.run(run_id)
-            if run is None:
-                continue
-            dest = run['dest_root']
-            organizer.adopt_unfinished(dest)
-            review = self.review_root(dest)
-            back, targets = [], []
-            for item in organizer.items(run_id):
-                if item['state'] != 'done':
+    def _plan_undo(self, record: dict) -> tuple[list[dict], int]:
+        """Decide everything an undo can refuse, before any file moves or the batch is marked undone. Checks the copies the
+        whole batch needs against free space, then journals one undo run per save run. If any refusal happens, the runs
+        journaled so far are removed, so the batch stays exactly as it was and can be undone later."""
+        plans, failed = [], 0
+        try:
+            for run_id in record['runs']:
+                organizer = self._organizer()
+                run = organizer.run(run_id)
+                if run is None:
                     continue
-                final = Path(dest, *item['relative'].split('/'))
-                original = item['source_path']
-                relative = os.path.relpath(original, dest).replace(os.sep, '/')
-                saved = record.get('before', {}).get(original) or {}
-                if not self._unchanged_since_move(final, item) or not _inside(original, review) or os.path.lexists(original):
-                    failed += 1
+                dest = run['dest_root']
+                organizer.adopt_unfinished(dest)
+                review = self.review_root(dest)
+                back, targets = [], []
+                for item in organizer.items(run_id):
+                    if item['state'] != 'done':
+                        continue
+                    final = Path(dest, *item['relative'].split('/'))
+                    original = item['source_path']
+                    relative = os.path.relpath(original, dest).replace(os.sep, '/')
+                    saved = record.get('before', {}).get(original) or {}
+                    if not self._unchanged_since_move(final, item) or not _inside(original, review) or os.path.lexists(original):
+                        failed += 1
+                        continue
+                    baseline = saved.get('file')
+                    tags = {}
+                    if baseline is not None and self.tagger:
+                        wanted = {k: baseline.get(k, '') for k in RESTORED_FIELDS}
+                        current = read_tags(final)
+                        if any(current.get(k, '') != wanted[k] for k in RESTORED_FIELDS):
+                            tags = wanted
+                    back.append(WorkItem(source=str(final), relative=relative, kind='review', reason='undo', tags=tags))
+                    # the review path, spelled as the move records it
+                    targets.append((original, str(Path(dest, *relative.split('/'))), saved, baseline is None))
+                if not back:
                     continue
-                baseline = saved.get('file')
-                tags = {}
-                if baseline is not None and self.tagger:
-                    wanted = {k: baseline.get(k, '') for k in RESTORED_FIELDS}
-                    current = read_tags(final)
-                    if any(current.get(k, '') != wanted[k] for k in RESTORED_FIELDS):
-                        tags = wanted
-                back.append(WorkItem(source=str(final), relative=relative, kind='review', reason='undo', tags=tags))
-                # the review path, spelled as the move records it
-                targets.append((original, str(Path(dest, *relative.split('/'))), saved, baseline is None))
-            if not back:
-                continue
-            if any(w.tags for w in back):
-                organizer = self._organizer(restore=True)
-            undo_id = organizer.create_run(dest, dest, back, check=False)
+                if any(w.tags for w in back):
+                    organizer = self._organizer(restore=True)     # restored tags go through a verified copy: every byte is copied
+                plans.append({'organizer': organizer, 'dest': dest, 'back': back, 'targets': targets})
+            needed: dict[str, int] = {}
+            for plan in plans:
+                needed[plan['dest']] = needed.get(plan['dest'], 0) + plan['organizer'].copy_bytes(plan['dest'], plan['back'])
+            for dest, bytes_needed in needed.items():
+                self._organizer().check_room(dest, bytes_needed)
+            for plan in plans:
+                plan['undo_id'] = plan['organizer'].create_run(plan['dest'], plan['dest'], plan['back'], check=False)
+        except BaseException:
+            self._discard_runs([p['undo_id'] for p in plans if 'undo_id' in p])
+            raise
+        return plans, failed
+
+    def _discard_runs(self, run_ids: list[str]) -> None:
+        """Remove undo runs that were journaled but never executed. Nothing was moved under them."""
+        if not run_ids:
+            return
+        with self.database.write() as db:
+            for run_id in run_ids:
+                db.execute('DELETE FROM organize_items WHERE run_id=?', (run_id,))
+                db.execute('DELETE FROM organize_runs WHERE id=?', (run_id,))
+
+    def _execute_undo(self, plans: list[dict], failed: int) -> dict:
+        """Move each planned file back through the journaled engine. A file whose pre-save tags were rewritten by the save
+        gets them restored on the verified copy, inside the move: a failed restore leaves the organized original where it is.
+        A file whose pre-save tags could not be read is moved back with the tags it has (tags_kept), never guessed at."""
+        moved_back = kept = 0
+        for plan in plans:
+            organizer, undo_id, targets = plan['organizer'], plan['undo_id'], plan['targets']
             organizer.execute(undo_id)
             done = [t for t, i in zip(targets, organizer.items(undo_id)) if i['state'] == 'done']
             moved_back += len(done)

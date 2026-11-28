@@ -16,7 +16,7 @@ from meloshelf.application.jobs import JobService
 from meloshelf.application.organize_service import OrganizeBusy, OrganizeService, UnknownReviewBatch
 from meloshelf.infrastructure.database import Database
 from meloshelf.infrastructure.match_store import MatchStore
-from meloshelf.infrastructure.organizer import Organizer
+from meloshelf.infrastructure.organizer import DestinationError, Organizer
 from meloshelf.infrastructure.tag_writer import write_tags
 from meloshelf.infrastructure.tags import read_tags
 from test_organize_service import ScriptedRecognition
@@ -30,7 +30,7 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def build_world(tmp_path, tagger, prepare=None):
+def build_world(tmp_path, tagger, prepare=None, room=None):
     source, dest = tmp_path / 'Music', tmp_path / 'Organized'
     for i, name in enumerate(NAMES):
         write_mp3(source / name, seed=40 + i)                     # untagged and unidentifiable: all land in review
@@ -40,7 +40,8 @@ def build_world(tmp_path, tagger, prepare=None):
     db.initialize()
     recognition = ScriptedRecognition(MatchStore(db), {})
     jobs = JobService(db, recognition_factory=lambda offline, should_cancel: recognition)
-    service = OrganizeService(db, jobs, tagger=tagger, free_space=lambda path: 10**12)
+    room = room if room is not None else {'bytes': 10**12}          # free bytes on the organized drive, changeable by a test
+    service = OrganizeService(db, jobs, tagger=tagger, free_space=lambda path: room['bytes'])
     first = service.run(str(source), str(dest))
     assert first['review'] == 7 and first['moved'] == 7
     return {'tmp': tmp_path, 'source': source, 'dest': dest, 'db': db, 'service': service, 'review': dest / REVIEW}
@@ -273,5 +274,42 @@ def test_a_file_whose_tags_could_not_be_read_before_the_save_keeps_its_current_t
 def test_the_undo_route_answers_200_with_the_result(world):
     batch = save(world, FIVE[:1])
     server = SimpleNamespace(organizer=world['service'])
+    status, body = organize_api.post(server, '/api/organize/review/undo', {'batch_id': batch})
+    assert status == 200 and body == {'moved_back': 1, 'failed': 0, 'tags_kept': 0}
+
+
+def _journal_rows(world):
+    with world['db'].read() as db:
+        return db.execute('SELECT COUNT(*) AS n FROM organize_runs').fetchone()['n']
+
+
+def test_an_undo_without_room_is_refused_before_anything_moves_and_stays_undoable(tmp_path):
+    room = {'bytes': 10**12}
+    world = build_world(tmp_path, tagger=write_tags, room=room)
+    batch = save(world, FIVE)
+    runs_before = _journal_rows(world)
+    room['bytes'] = 0
+    with pytest.raises(DestinationError) as refused:
+        world['service'].undo_review(batch)
+    assert refused.value.code == 'not_enough_space'
+    organized = [world['dest'] / 'Artist One' / 'Album One' / 'First Song.mp3', world['dest'] / 'Artist One' / 'Album One' / 'Second Song.mp3',
+                 world['dest'] / 'Artist Two' / 'Album Two' / 'Third Song.mp3']
+    assert all(p.is_file() for p in organized), 'nothing moved'
+    assert _journal_rows(world) == runs_before, 'no undo run was left journaled'
+    assert world['service'].store.get_setting(f'review_batch:{batch}')['undone'] is False, 'the batch is still undoable'
+    room['bytes'] = 10**12
+    assert world['service'].undo_review(batch) == {'moved_back': 3, 'failed': 0, 'tags_kept': 0}
+    assert sorted(p.name for p in world['review'].iterdir()) == sorted(NAMES)
+
+
+def test_the_undo_route_answers_409_not_enough_space_and_then_200_once_room_is_back(tmp_path):
+    room = {'bytes': 10**12}
+    world = build_world(tmp_path, tagger=write_tags, room=room)
+    batch = save(world, FIVE[:1])
+    server = SimpleNamespace(organizer=world['service'])
+    room['bytes'] = 0
+    status, body = organize_api.post(server, '/api/organize/review/undo', {'batch_id': batch})
+    assert status == 409 and body['code'] == 'not_enough_space'
+    room['bytes'] = 10**12
     status, body = organize_api.post(server, '/api/organize/review/undo', {'batch_id': batch})
     assert status == 200 and body == {'moved_back': 1, 'failed': 0, 'tags_kept': 0}
