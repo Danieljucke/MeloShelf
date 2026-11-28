@@ -99,6 +99,7 @@ def test_the_organized_library_lists_what_was_copied_by_artist_and_album(app):
     status, library_view = call(app, 'GET', '/api/organize/library')
     assert status == 200 and library_view['dest'] == str(app['dest'])
     artists = {a['name']: a for a in library_view['artists']}
+    assert artists and all(a['added'] > 0 for a in artists.values()), 'each artist says when it was organized'
     assert set(artists) == {'Duo', 'Lecrae', 'Queen'}
     assert [t['file'] for t in {a['name']: a for a in artists['Lecrae']['albums']}['Anomaly']['tracks']] == [
         '01 - Give In.mp3', '02 - Fear.mp3', '03 - Broken.mp3']

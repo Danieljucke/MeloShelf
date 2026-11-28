@@ -55,13 +55,13 @@ def test_artist_counts_use_singular_and_plural_forms_in_every_language():
     import json
     web = PAGE.parent
     page = PAGE.read_text(encoding='utf-8')
-    for key in ('prof.stat.albums', 'prof.stat.singles', 'prof.stat.collabs'):
+    for key in ('lib.card.albums', 'lib.card.songs'):
         assert f"TN('{key}'" in page, f'{key} must be pluralised (a profile with one album must not say "1 albums")'
         for catalog in sorted((web / 'i18n').glob('*.json')):
             data = json.loads(catalog.read_text(encoding='utf-8'))
             assert key + '.one' in data and key + '.other' in data and key not in data, (catalog.name, key)
     english = json.loads((web / 'i18n' / 'en.json').read_text(encoding='utf-8'))
-    assert english['prof.stat.collabs.one'] == '{n} collaboration' and english['prof.stat.albums.one'] == '{n} album'
+    assert english['lib.card.songs.one'] == '1 song' and english['lib.card.albums.one'] == '1 album'
 
 
 def test_the_confirmation_says_so_and_offers_no_move_when_there_is_nothing_to_move():

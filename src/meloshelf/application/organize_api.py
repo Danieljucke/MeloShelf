@@ -310,6 +310,7 @@ def library(server) -> dict:
         return {'dest': '', 'artists': [], 'review_count': 0, 'organized_count': 0}
     known = server.organizer._organizer().known_outputs(dest)
     artists: dict[str, dict[str, list]] = {}
+    added: dict[str, float] = {}                       # when MeloShelf last organized into each artist
     root = Path(dest)
     review = organized = 0
     for entry in sorted(known.values(), key=lambda e: e['relative'].lower()):
@@ -318,10 +319,12 @@ def library(server) -> dict:
             review += 1 if entry['kind'] == 'review' else 0
             continue
         organized += 1
+        added[parts[0]] = max(added.get(parts[0], 0.0), float(entry.get('created_at') or 0.0))
         artists.setdefault(parts[0], {}).setdefault(parts[1], []).append({'file': parts[-1], 'relative': entry['relative']})
     return {'dest': dest, 'review_count': review, 'organized_count': organized,
-            'artists': [{'name': name, 'albums': [{'name': album, 'tracks': tracks, 'art': album_art(server, root, name, album, tracks)}
-                                                  for album, tracks in albums.items()]}
+            'artists': [{'name': name, 'added': added.get(name, 0.0),
+                         'albums': [{'name': album, 'tracks': tracks, 'art': album_art(server, root, name, album, tracks)}
+                                    for album, tracks in albums.items()]}
                         for name, albums in artists.items()]}
 
 

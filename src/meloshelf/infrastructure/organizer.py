@@ -184,7 +184,7 @@ class Organizer:
         this destination whose copy is still in place (the latest copy of each source)."""
         dest = str(dest_root)
         with self.database.read() as db:
-            rows = db.execute("""SELECT i.source_path, i.relative, i.size, i.mtime_ns, i.final_size, i.final_sha, i.kind
+            rows = db.execute("""SELECT i.source_path, i.relative, i.size, i.mtime_ns, i.final_size, i.final_sha, i.kind, r.created_at
                                  FROM organize_items i JOIN organize_runs r ON r.id=i.run_id
                                  WHERE r.dest_root=? AND i.state IN ('done','skipped') ORDER BY r.created_at, i.seq""",
                               (dest,)).fetchall()
