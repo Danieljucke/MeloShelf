@@ -3,6 +3,8 @@
 Usage (every path is an argument; nothing is fetched here):
   python -I scripts/build_assets.py --lucide <lucide-static icons dir> --soundwave Assets/MeloShelf-logo.svg \
       --html src/meloshelf/presentation/web/index.html --brand-dir src/meloshelf/presentation/web/brand
+  python -I scripts/build_assets.py --html src/meloshelf/presentation/web/index.html \
+      --i18n-dir src/meloshelf/presentation/web/i18n    (re-embeds the translations; no icon sources needed)
 
 Sources are treated as untrusted data: only plain drawing elements are copied, anything else aborts the build.
 Lucide icons (ISC) are copied path-for-path into <symbol> elements; the Soundwave SVG gets prefixed ids so it cannot
@@ -129,25 +131,36 @@ def build_i18n(directory: Path) -> str:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument('--lucide', required=True, type=Path)
-    parser.add_argument('--soundwave', required=True, type=Path)
+    parser.add_argument('--lucide', type=Path, help='lucide-static icons folder; needs --soundwave')
+    parser.add_argument('--soundwave', type=Path, help='Soundwave SVG; needs --lucide')
     parser.add_argument('--html', required=True, type=Path)
-    parser.add_argument('--brand-dir', required=True, type=Path)
+    parser.add_argument('--brand-dir', type=Path, help='folder that receives a copy of the Soundwave SVG; needs --soundwave')
     parser.add_argument('--i18n-dir', type=Path, help='folder holding en.json, fr.json, ... for the eight languages')
     args = parser.parse_args(argv)
-    sprite = build_sprite(args.lucide, args.soundwave)
+    if (args.lucide is None) != (args.soundwave is None):
+        parser.error('--lucide and --soundwave must be given together')
+    if args.brand_dir is not None and args.soundwave is None:
+        parser.error('--brand-dir needs --lucide and --soundwave')
+    if args.lucide is None and args.i18n_dir is None:
+        parser.error('nothing to build: give --i18n-dir, or --lucide and --soundwave')
     page = args.html.read_text(encoding='utf-8')
-    page = replace_block(page, '<!-- icons:start -->', '<!-- icons:end -->', sprite, '<body>')
-    svg_text = args.soundwave.read_text(encoding='utf-8')
-    favicon = f'<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,{quote(svg_text, safe="")}">'
-    page = replace_block(page, '<!-- favicon:start -->', '<!-- favicon:end -->', favicon, '</head>', before=True)
+    if args.lucide is not None:
+        sprite = build_sprite(args.lucide, args.soundwave)
+        page = replace_block(page, '<!-- icons:start -->', '<!-- icons:end -->', sprite, '<body>')
+        svg_text = args.soundwave.read_text(encoding='utf-8')
+        favicon = f'<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,{quote(svg_text, safe="")}">'
+        page = replace_block(page, '<!-- favicon:start -->', '<!-- favicon:end -->', favicon, '</head>', before=True)
     if args.i18n_dir is not None:
         page = replace_block(page, '<!-- i18n:start -->', '<!-- i18n:end -->', build_i18n(args.i18n_dir),
                              '<script id="meloshelf-app">', before=True)
     args.html.write_text(page, encoding='utf-8')
-    args.brand_dir.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(args.soundwave, args.brand_dir / 'MeloShelf-Soundwave.svg')
-    print(f'sprite {len(sprite):,} bytes, favicon {len(favicon):,} bytes, {len(ICONS)} Lucide icons')
+    if args.brand_dir is not None:
+        args.brand_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(args.soundwave, args.brand_dir / 'MeloShelf-Soundwave.svg')
+    if args.lucide is not None:
+        print(f'sprite {len(sprite):,} bytes, favicon {len(favicon):,} bytes, {len(ICONS)} Lucide icons')
+    if args.i18n_dir is not None:
+        print(f'i18n embedded from {args.i18n_dir}')
     return 0
 
 

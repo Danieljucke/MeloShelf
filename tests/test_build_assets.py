@@ -1,6 +1,8 @@
 """The asset build treats its sources as untrusted: it refuses entity declarations, scripts, external references and
 non-drawing elements, and it prefixes the brand ids so they cannot collide with other markup."""
 import importlib.util
+import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -59,3 +61,38 @@ def test_the_block_is_replaced_between_its_markers_and_the_build_is_repeatable()
     once = build.replace_block(page, '<!-- icons:start -->', '<!-- icons:end -->', 'NEW', '<body>')
     twice = build.replace_block(once, '<!-- icons:start -->', '<!-- icons:end -->', 'NEW', '<body>')
     assert once == twice and 'old' not in once and 'NEW' in once
+
+
+WEB = Path(__file__).resolve().parents[1] / 'src' / 'meloshelf' / 'presentation' / 'web'
+
+
+def icon_block(text: str) -> str:
+    return text[text.index('<!-- icons:start -->'):text.index('<!-- icons:end -->')]
+
+
+def test_i18n_only_rebuild_needs_no_icon_sources(tmp_path):
+    page = tmp_path / 'index.html'
+    shutil.copyfile(WEB / 'index.html', page)
+    i18n = tmp_path / 'i18n'
+    shutil.copytree(WEB / 'i18n', i18n)
+    catalog = i18n / 'en.json'
+    data = json.loads(catalog.read_text(encoding='utf-8'))
+    data[next(iter(data))] = 'Rebuilt sentinel text'
+    catalog.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
+    sprite_before = icon_block(page.read_text(encoding='utf-8'))
+
+    assert build.main(['--html', str(page), '--i18n-dir', str(i18n)]) == 0
+
+    text = page.read_text(encoding='utf-8')
+    embedded = text[text.index('<script type="application/json" id="i18n-data">'):]
+    assert 'Rebuilt sentinel text' in embedded
+    assert icon_block(text) == sprite_before
+
+
+def test_nothing_to_build_is_an_error(tmp_path, capsys):
+    page = tmp_path / 'index.html'
+    shutil.copyfile(WEB / 'index.html', page)
+    with pytest.raises(SystemExit) as exc:
+        build.main(['--html', str(page)])
+    assert exc.value.code != 0
+    assert 'nothing to build' in capsys.readouterr().err
