@@ -1080,5 +1080,6 @@
   "ui.undo": "실행 취소",
   "ui.play": "재생",
   "ui.seek": "재생 위치",
-  "ui.add": "\"{name}\" 추가"
+  "ui.add": "\"{name}\" 추가",
+  "err.audio_unplayable": "이 곡을 재생할 수 없습니다."
 }

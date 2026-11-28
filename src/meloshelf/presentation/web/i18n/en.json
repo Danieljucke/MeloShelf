@@ -1080,5 +1080,6 @@
   "ui.undo": "Undo",
   "ui.play": "Play",
   "ui.seek": "Seek",
-  "ui.add": "Add \"{name}\""
+  "ui.add": "Add \"{name}\"",
+  "err.audio_unplayable": "This song could not be played."
 }

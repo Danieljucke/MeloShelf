@@ -1080,5 +1080,6 @@
   "ui.undo": "Annuler",
   "ui.play": "Lire",
   "ui.seek": "Position",
-  "ui.add": "Ajouter « {name} »"
+  "ui.add": "Ajouter « {name} »",
+  "err.audio_unplayable": "Ce morceau n'a pas pu être lu."
 }

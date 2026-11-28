@@ -20,7 +20,7 @@ SPACE_EXCEPTIONS = ('calc(var(--s2) + 20px + var(--s1))', '72px')
 
 
 def ms_blocks():
-    return re.findall(r'<style id="(ms-[a-z]+)">(.*?)</style>', PAGE, re.S)
+    return re.findall(r'<style id="(ms-[^"]+)"[^>]*>(.*?)</style>', PAGE, re.S)
 
 
 def ms_css():
@@ -48,6 +48,8 @@ def test_spacing_values_use_only_the_scale():
     css = ms_css()
     declarations = re.findall(r'(?<![-\w])((?:margin|padding|gap|row-gap|column-gap)(?:-[a-z]+)?)\s*:\s*([^;}]+)', css)
     assert declarations, 'the component styles must declare some spacing'
+    for name, css_block in ms_blocks():
+        assert re.search(r'(?<![-\w])(?:margin|padding|gap)(?:-[a-z]+)?\s*:', css_block), f'{name} declares no spacing'
     for prop, value in declarations:
         rest = value.strip()
         for exception in SPACE_EXCEPTIONS:
@@ -80,6 +82,14 @@ def test_light_system_dark_and_explicit_dark_define_the_same_tokens():
 def test_popover_width_is_taken_from_its_trigger():
     script = app_script()
     assert re.search(r'pop\.style\.width\s*=\s*\w+\.getBoundingClientRect\(\)\.width', script)
+
+
+def test_the_shared_controls_get_the_translator_from_the_app_and_never_reach_for_it_directly():
+    script = app_script()
+    assert 'UI.init({t:T});' in script
+    assert script.index('const T=') < script.index('UI.init({t:T});'), 'UI.init must run after T is defined'
+    ui = script[script.index('const UI=(()=>{'):script.index('return {init:', script.index('const UI=(()=>{'))]
+    assert not re.search(r'(?<![\w.])T\(', ui), 'UI must use the injected translator, not the app-scoped T'
 
 
 def test_the_shared_controls_are_exposed_on_one_ui_object():

@@ -1080,5 +1080,6 @@
   "ui.undo": "Deshacer",
   "ui.play": "Reproducir",
   "ui.seek": "Posición",
-  "ui.add": "Añadir \"{name}\""
+  "ui.add": "Añadir \"{name}\"",
+  "err.audio_unplayable": "No se pudo reproducir esta canción."
 }

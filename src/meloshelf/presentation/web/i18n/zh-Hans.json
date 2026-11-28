@@ -1080,5 +1080,6 @@
   "ui.undo": "撤销",
   "ui.play": "播放",
   "ui.seek": "播放位置",
-  "ui.add": "添加\"{name}\""
+  "ui.add": "添加\"{name}\"",
+  "err.audio_unplayable": "无法播放这首歌。"
 }

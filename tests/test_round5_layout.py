@@ -44,7 +44,8 @@ def test_text_colours_meet_the_normal_text_contrast_in_both_themes():
         for text, surface in (('text', 'bg'), ('text', 'surface'), ('text-2', 'bg'), ('text-2', 'surface'),
                               ('text-2', 'surface-2'), ('accent', 'bg'), ('accent', 'surface'), ('success', 'surface'),
                               ('success', 'success-soft'), ('danger', 'danger-soft'), ('warn', 'warn-soft'),
-                              ('accent', 'accent-soft')):
+                              ('accent', 'accent-soft'), ('text-3', 'bg'), ('text-3', 'surface'),
+                              ('text-3', 'surface-2'), ('text-3', 'surface-3'), ('text-3', 'accent-soft')):
             ratio = contrast(t[text], t[surface])
             assert ratio >= 4.5, f'{name}: {text} on {surface} is {ratio:.2f}:1'
 

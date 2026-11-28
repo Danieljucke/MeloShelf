@@ -1080,5 +1080,6 @@
   "ui.undo": "元に戻す",
   "ui.play": "再生",
   "ui.seek": "再生位置",
-  "ui.add": "「{name}」を追加"
+  "ui.add": "「{name}」を追加",
+  "err.audio_unplayable": "この曲は再生できませんでした。"
 }
