@@ -155,3 +155,46 @@ def test_every_needs_key_exists_in_all_eight_catalogs():
                 assert key + '.one' in data and key + '.other' in data, (name, key)
             else:
                 assert data.get(key), (name, key)
+
+
+def test_a_folder_fix_gives_untitled_songs_their_file_name_as_title():
+    apply = block('function needApplyFolder(')
+    assert 'needStem(p)' in apply and 'd.title' in apply
+    assert "const needStem" in PAGE
+
+
+def test_leave_reloads_before_it_computes_the_rest():
+    run = block('async function needRun(')
+    assert run.index('needSortInto(') < run.index('await loadNeeds()') < run.index('const rest=')
+
+
+def test_a_failed_sort_shows_its_error_inline_and_never_silently():
+    run = block('async function needRun(')
+    assert 'failure' in run and 'needSetNotice(' in run
+    assert 'id="needNotice"' in needs_section()
+
+
+def test_conflicts_offer_a_replace_switch_sent_only_with_the_next_sort():
+    rows = block('function needRenderRows(')
+    assert 'role="switch"' in rows and 'data-overwrite' in rows and 'conflict_existing_decision' in rows
+    assert 'overwrite:!!needOverwrite[it.path]' in block('async function needSortInto(')
+    assert "delete needOverwrite[x.path]" in block('async function needSortInto(')
+    for name, data in CATALOGS.items():
+        assert data.get('need.overwrite'), name
+
+
+def test_a_applied_quick_fix_shows_a_done_line_with_undo():
+    fixes = block('function needRenderFixes(')
+    assert 'fix-done' in fixes and 'data-act="undo"' in fixes
+    assert 'needUndoFix(' in PAGE
+
+
+def test_the_toast_sits_above_the_action_bar_on_this_screen():
+    assert 'body[data-route="needs"] .toast' in PAGE
+    assert '--need-bar-h' in PAGE
+
+
+def test_the_eyebrow_is_gone_from_needs_and_its_key_too():
+    assert 'need.eyebrow' not in needs_section()
+    for name, data in CATALOGS.items():
+        assert 'need.eyebrow' not in data, name
