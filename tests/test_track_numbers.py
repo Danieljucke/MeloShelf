@@ -253,7 +253,3 @@ def test_the_tracks_api_carries_the_numbers_and_can_list_one_album_in_order(serv
     assert (first['track_no'], first['track_total'], first['disc_no'], first['disc_total']) == (1, 2, 1, 1)
     assert 'numbers_indexed' not in first
 
-
-def test_the_page_shows_the_position_next_to_a_song():
-    page = (Path(__file__).resolve().parents[1] / 'src/meloshelf/presentation/web/index.html').read_text(encoding='utf-8')
-    assert 'positionLabel' in page

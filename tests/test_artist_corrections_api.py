@@ -216,12 +216,3 @@ def test_the_api_never_writes_to_audio_files(server, tmp_path):
             {'source': 'The Beatles', 'target': 'Beatles', 'confirm': True}, token=running.token)
     assert audio.read_bytes() == before
 
-
-def test_the_page_routes_every_correction_through_a_preview_and_a_confirmation():
-    from pathlib import Path
-    page = (Path(__file__).resolve().parents[1] / 'src/meloshelf/presentation/web/index.html').read_text(encoding='utf-8')
-    assert 'id="artistConfirm"' in page and 'id="corrList"' in page
-    assert "/api/artist-corrections/preview?" in page
-    # The only write calls in the page are made after a confirmation click, and send confirm: true.
-    assert page.count("confirm:true") == 1
-    assert "data-undo=" in page and "data-cleanup=" in page

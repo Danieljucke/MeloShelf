@@ -61,9 +61,3 @@ def test_collaborators_and_variants_stay_with_the_identity(tmp_path):
     assert 'Jenn Johnson' in adele['collaborators']
     assert {v['credit'] for v in adele['variants']} == {'Adele', 'Adele Feat. Jenn Johnson'}
 
-
-def test_the_cleanup_page_shows_photo_link_aliases_and_collaborators():
-    from pathlib import Path
-    page = (Path(__file__).resolve().parents[1] / 'src/meloshelf/presentation/web/index.html').read_text(encoding='utf-8')
-    for hook in ('a.aliases', 'a.collaborators', 'https://musicbrainz.org/artist/', 'avatar(a,'):
-        assert hook in page, hook

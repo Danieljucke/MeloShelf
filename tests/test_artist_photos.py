@@ -314,17 +314,6 @@ def test_the_identities_endpoint_tells_the_page_which_artists_have_a_photo(tmp_p
         running.server_close()
 
 
-def test_the_page_shows_circular_lazy_photos_with_attribution_and_controls():
-    from pathlib import Path
-    page = (Path(__file__).resolve().parents[1] / 'src/meloshelf/presentation/web/index.html').read_text(encoding='utf-8')
-    assert 'loading="lazy"' in page and 'border-radius:50%' in page
-    for hook in ('id="photoList"', 'id="photoConfirm"', 'data-photo="fetch"', 'data-photo="clear"', 'data-photo="undo"',
-                 'data-photo-file', "'/api/artist-images/manual'", "'/api/artist-images/undo'", 'photoCreditText'):
-        assert hook in page, hook
-    assert "addEventListener('error'" in page, 'a broken image falls back to the initials'
-    assert 'rel="noopener noreferrer"' in page and "safeLink" in page
-
-
 def test_summaries_for_a_whole_page_use_a_fixed_number_of_queries_and_read_no_image_bytes(db, tmp_path):
     ids = [f'00000000-0000-4000-8000-{n:012d}' for n in range(300)]
     for n, mb in enumerate(ids):

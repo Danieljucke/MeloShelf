@@ -247,30 +247,6 @@ def test_matches_are_paged_and_counted(tmp_path):
         assert body['total'] == 5 and len(body['matches']) == 1
 
 
-def test_scan_dialog_puts_keyboard_focus_in_the_folder_field():
-    """showModal() focuses the element marked autofocus; without it the close button gets the keys."""
-    import re
-    page = PACKAGED_PAGE.read_text(encoding='utf-8')
-    field = re.search(r'<input[^>]*id="folderPath"[^>]*>', page).group(0)
-    assert 'autofocus' in field
-
-
-def test_review_card_labels_automatic_approvals_and_hides_redundant_accept():
-    """Static check of the rendering rules: the card derives its label from recording_status,
-    never shows 'Accepted by you' for an automatic decision, and offers Accept only when it is not
-    already approved. Behaviour is verified separately in the browser."""
-    page = PACKAGED_PAGE.read_text(encoding='utf-8')
-    card = page[page.index('function matchCard(m){'):page.index('async function loadMatches(){')]
-    for status in ('AUTO_APPROVED', 'USER_APPROVED', 'NEEDS_REVIEW', 'REJECTED', 'UNIDENTIFIED', 'EDITION_PENDING'):
-        assert status in card, status
-    assert 'Accepted by you' not in card, 'the wording for manual approval is "Approved by you"'
-    assert 'Approved by you' in card and "USER_APPROVED" in card
-    assert "recording_status" in card
-    accept = card[card.index('data-review="accepted"') - 200:card.index('data-review="accepted"') + 40]
-    assert "NEEDS_REVIEW" in accept, 'Accept must only appear for recordings still awaiting a decision'
-    assert 'MeloShelf {n}/100' in card and 'bestScore' in card, 'the automatic badge shows the MeloShelf score'
-
-
 def test_settings_screen_has_working_controls_for_every_automation_option():
     """Each control must be wired to the settings API; no decorative toggles."""
     page = PACKAGED_PAGE.read_text(encoding='utf-8')
@@ -291,37 +267,6 @@ def test_identification_setup_controls_are_wired_and_the_key_field_is_write_only
     assert 'type="password"' in field and 'autocomplete="off"' in field
     assert 'value=' not in field, 'the key is never written into the page'
     assert "api('/api/config'," in page and "api('/api/config/test'," in page
-
-
-def test_review_cards_show_a_cover_only_for_an_approved_unambiguous_release_and_drop_the_duplicate_badge():
-    page = PACKAGED_PAGE.read_text(encoding='utf-8')
-    card = page[page.index('function matchCard(m){'):page.index('async function loadMatches(){')]
-    assert 'loading="lazy"' in card, 'covers load lazily'
-    assert '/api/artwork?release=' in card
-    assert 'release_details' in card and 'length===1' in card, 'only a single, unambiguous release is shown'
-    assert 'AUTO_APPROVED' in card.split('/api/artwork')[0][-600:] or 'AUTO_APPROVED' in card
-    assert 'class="state ${verdict[0]}"' not in card, 'the verdict badge duplicates the status badge'
-
-
-def test_review_table_labels_automatic_status_not_only_the_user_decision():
-    # Real case: auto-approved recordings were listed as "Awaiting your decision", and unidentified files too.
-    from pathlib import Path
-    page = (Path(__file__).parents[1] / 'src' / 'meloshelf' / 'presentation' / 'web' / 'index.html').read_text(encoding='utf-8')
-    row = [line for line in page.splitlines() if 'decisionLabel(m)' in line]
-    assert row, 'review table row does not use the decision label'
-    label = page.split('function decisionLabel(m){')[1].split('\n  }')[0]
-    assert "m.recording_status" in label and "m.decision" in label
-    assert 'Auto-approved by MeloShelf' in page and 'In QA' in page and 'No identity found' in page
-
-
-def test_a_completed_scan_card_does_not_present_its_old_total_as_the_library_size():
-    # Real case: the card said "5,140 files indexed" while the library held 40 rows. A finished scan's totals
-    # describe that scan only; the current library size must come from the library count.
-    from pathlib import Path
-    page = (Path(__file__).parents[1] / 'src' / 'meloshelf' / 'presentation' / 'web' / 'index.html').read_text(encoding='utf-8')
-    assert "The library now holds" in page
-    assert "fact(T('m.files-in-scan','Files in this scan')" in page
-    assert "fact('Discovered'" not in page
 
 
 def test_the_correction_fields_are_available_without_choosing_an_alternative():

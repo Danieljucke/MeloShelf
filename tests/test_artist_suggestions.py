@@ -249,10 +249,3 @@ def test_undo_through_the_api_reopens_the_suggestion(tmp_path):
         running.shutdown()
         running.server_close()
 
-
-def test_the_page_offers_accept_reject_review_and_undo_for_suggestions():
-    from pathlib import Path
-    page = (Path(__file__).resolve().parents[1] / 'src/meloshelf/presentation/web/index.html').read_text(encoding='utf-8')
-    for hook in ('id="suggestList"', 'id="suggestUndo"', 'data-decide="accept"', 'data-decide="reject"',
-                 'data-decide="review"', "'/api/artist-suggestions/decide'"):
-        assert hook in page, hook

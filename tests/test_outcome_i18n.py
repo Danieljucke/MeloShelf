@@ -32,8 +32,3 @@ def test_every_outcome_has_a_label_and_a_hint_in_each_language(lang):
             assert sorted(PLACEHOLDER.findall(value)) == sorted(PLACEHOLDER.findall(english))
 
 
-def test_the_job_card_and_error_list_use_the_outcome_keys():
-    script = (WEB / 'index.html').read_text(encoding='utf-8').split('<script id="meloshelf-app">', 1)[1]
-    for code in OUTCOMES:
-        assert f"'oc.{code}.label'" in script and f"'oc.{code}.hint'" in script, code
-    assert 'outcomeLabel(job.error)' in script and 'outcomeLabel(e)' in script

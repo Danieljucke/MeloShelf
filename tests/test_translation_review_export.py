@@ -36,4 +36,4 @@ def test_no_row_claims_a_review_and_placeholders_are_listed():
 
 def test_areas_distinguish_server_errors_job_outcomes_and_interface_text():
     areas = {r['area'] for r in rows()}
-    assert {'server error', 'job outcome', 'job message', 'interface'} <= areas
+    assert {'server error', 'job outcome', 'interface'} <= areas

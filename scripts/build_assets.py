@@ -21,10 +21,7 @@ from urllib.parse import quote
 
 ICONS = ['house', 'library', 'list-checks', 'settings', 'folder', 'arrow-down', 'arrow-right', 'arrow-left',
          'chevron-down', 'check', 'play', 'pause', 'search', 'undo-2', 'triangle-alert', 'text', 'inbox',
-         'audio-lines', 'external-link', 'eye', 'lock', 'menu', 'x',
-         # still used by the pre-redesign markup; Task 7 prunes these
-         'users', 'disc-3', 'music', 'tags', 'scan-search', 'badge-check', 'shield-check', 'sun', 'moon',
-         'panel-left-close', 'panel-left-open', 'languages', 'folder-plus']
+         'audio-lines', 'external-link', 'eye', 'lock', 'menu', 'x']
 DRAWING = {'path', 'circle', 'rect', 'line', 'polyline', 'polygon', 'ellipse'}
 LUCIDE_VERSION = 'v1.71.0'
 SVG_NS = '{http://www.w3.org/2000/svg}'
