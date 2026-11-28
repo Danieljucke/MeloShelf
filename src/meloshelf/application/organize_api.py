@@ -18,6 +18,26 @@ from meloshelf.domain.review_groups import group_review_items, is_generic_name
 _STATUS = {'organize_running': 409, 'folder_not_found': 400}
 DISMISSED_SETTING = 'review_dismissed'
 DISMISS_LIMIT = 5000
+SOURCE_SETTING = 'organize_source'
+DEST_SETTING = 'organize_dest'
+DEFAULT_DEST_NAME = 'Organized music'
+
+
+def default_folders(home: Path) -> tuple[str, str]:
+    """First-run pair: the Music folder when there is one, else the profile folder. The organized folder is ``Organized music``
+    in the profile; when the profile itself is the source, the existing destination rule refuses that pair."""
+    music = home / 'Music'
+    source = music if music.is_dir() else home
+    return str(source), str(home / DEFAULT_DEST_NAME)
+
+
+def remembered_folders(server) -> dict:
+    source = server.store.get_setting(SOURCE_SETTING, None)
+    dest = server.store.get_setting(DEST_SETTING, None)
+    if isinstance(source, str) and isinstance(dest, str) and source and dest:
+        return {'source': source, 'dest': dest, 'remembered': True}
+    source, dest = default_folders(Path.home())
+    return {'source': source, 'dest': dest, 'remembered': False}
 
 
 def open_in_explorer(path: str) -> None:
@@ -85,6 +105,8 @@ def get(server, route: str, query: dict) -> tuple[int, dict]:
         return 200, {'items': items, 'groups': group_review_items(waiting, known), 'counts': _review_counts(items)}
     if route == '/api/organize/library':
         return 200, library(server)
+    if route == '/api/organize/folders':
+        return 200, remembered_folders(server)
     return 404, ec.body('not_found')
 
 
@@ -95,7 +117,11 @@ def post(server, path: str, payload: dict) -> tuple[int, dict]:
         if folders is None:
             return 400, ec.body('folder_not_found')
         result = service.preview(*folders, scan=bool(payload.get('scan')))
-        return (200, result) if result['ok'] else (400, ec.body(result['code']))
+        if not result['ok']:
+            return 400, ec.body(result['code'])
+        server.store.set_setting(SOURCE_SETTING, folders[0])
+        server.store.set_setting(DEST_SETTING, folders[1])
+        return 200, result
     if path == '/api/organize/start':
         folders = _folders(payload)
         if folders is None:
