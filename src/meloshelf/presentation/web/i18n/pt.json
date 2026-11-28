@@ -1076,5 +1076,9 @@
   "org.confirm.none": "Nada para mover: não foram encontrados ficheiros de áudio nesta pasta.",
   "org.setup.recheck": "Verificar novamente",
   "org.setup.download": "Obter o Chromaprint",
-  "org.setup.fpcalc_help": "O Chromaprint é uma ferramenta gratuita que ouve uma música para a identificar. Sem ele, o MeloShelf continua a organizar a música com etiquetas fiáveis; o resto vai para revisão. Transfira o zip do Windows da página oficial, descompacte-o em C:\\Tools\\chromaprint e escolha Verificar novamente: não é preciso reiniciar."
+  "org.setup.fpcalc_help": "O Chromaprint é uma ferramenta gratuita que ouve uma música para a identificar. Sem ele, o MeloShelf continua a organizar a música com etiquetas fiáveis; o resto vai para revisão. Transfira o zip do Windows da página oficial, descompacte-o em C:\\Tools\\chromaprint e escolha Verificar novamente: não é preciso reiniciar.",
+  "ui.undo": "Desfazer",
+  "ui.play": "Reproduzir",
+  "ui.seek": "Posição",
+  "ui.add": "Adicionar \"{name}\""
 }

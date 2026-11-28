@@ -1076,5 +1076,9 @@
   "org.confirm.none": "Nothing to move: no audio files were found in this folder.",
   "org.setup.recheck": "Check again",
   "org.setup.download": "Get Chromaprint",
-  "org.setup.fpcalc_help": "Chromaprint is a free tool that listens to a song to identify it. Without it MeloShelf still organizes music whose tags are reliable; everything else goes to review. Download the Windows zip from the official page, unzip it into C:\\Tools\\chromaprint, then choose Check again: no restart needed."
+  "org.setup.fpcalc_help": "Chromaprint is a free tool that listens to a song to identify it. Without it MeloShelf still organizes music whose tags are reliable; everything else goes to review. Download the Windows zip from the official page, unzip it into C:\\Tools\\chromaprint, then choose Check again: no restart needed.",
+  "ui.undo": "Undo",
+  "ui.play": "Play",
+  "ui.seek": "Seek",
+  "ui.add": "Add \"{name}\""
 }

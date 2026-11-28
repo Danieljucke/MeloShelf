@@ -1076,5 +1076,9 @@
   "org.confirm.none": "이동할 파일이 없습니다. 이 폴더에서 오디오 파일을 찾지 못했습니다.",
   "org.setup.recheck": "다시 확인",
   "org.setup.download": "Chromaprint 받기",
-  "org.setup.fpcalc_help": "Chromaprint는 노래를 들려 식별하는 무료 도구입니다. 없어도 태그가 믿을 만한 음악은 MeloShelf가 정리하며, 나머지는 확인 대기로 갑니다. 공식 페이지에서 Windows zip을 받아 C:\\Tools\\chromaprint에 풀고 “다시 확인”을 누르세요. 다시 시작할 필요는 없습니다."
+  "org.setup.fpcalc_help": "Chromaprint는 노래를 들려 식별하는 무료 도구입니다. 없어도 태그가 믿을 만한 음악은 MeloShelf가 정리하며, 나머지는 확인 대기로 갑니다. 공식 페이지에서 Windows zip을 받아 C:\\Tools\\chromaprint에 풀고 “다시 확인”을 누르세요. 다시 시작할 필요는 없습니다.",
+  "ui.undo": "실행 취소",
+  "ui.play": "재생",
+  "ui.seek": "재생 위치",
+  "ui.add": "\"{name}\" 추가"
 }

@@ -19,9 +19,12 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from urllib.parse import quote
 
-ICONS = ['house', 'users', 'disc-3', 'music', 'tags', 'scan-search', 'list-checks', 'badge-check', 'shield-check',
-         'settings', 'sun', 'moon', 'panel-left-close', 'panel-left-open', 'languages', 'check', 'chevron-down',
-         'folder-plus', 'search', 'x', 'info', 'triangle-alert']
+ICONS = ['house', 'library', 'list-checks', 'settings', 'folder', 'arrow-down', 'arrow-right', 'arrow-left',
+         'chevron-down', 'check', 'play', 'pause', 'search', 'undo-2', 'triangle-alert', 'text', 'inbox',
+         'audio-lines', 'external-link', 'eye', 'lock', 'menu', 'x',
+         # still used by the pre-redesign markup; Task 7 prunes these
+         'users', 'disc-3', 'music', 'tags', 'scan-search', 'badge-check', 'shield-check', 'sun', 'moon',
+         'panel-left-close', 'panel-left-open', 'languages', 'folder-plus']
 DRAWING = {'path', 'circle', 'rect', 'line', 'polyline', 'polygon', 'ellipse'}
 LUCIDE_VERSION = 'v1.71.0'
 SVG_NS = '{http://www.w3.org/2000/svg}'

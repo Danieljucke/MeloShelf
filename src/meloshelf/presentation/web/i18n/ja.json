@@ -1076,5 +1076,9 @@
   "org.confirm.none": "移動するものはありません。このフォルダーに音声ファイルが見つかりませんでした。",
   "org.setup.recheck": "もう一度確認",
   "org.setup.download": "Chromaprint を入手",
-  "org.setup.fpcalc_help": "Chromaprint は曲を聴いて識別する無料のツールです。なくても、タグが信頼できる曲は MeloShelf が整理します。それ以外は確認待ちになります。公式ページから Windows 用 zip をダウンロードし、C:\\Tools\\chromaprint に展開して「もう一度確認」を選んでください。再起動は不要です。"
+  "org.setup.fpcalc_help": "Chromaprint は曲を聴いて識別する無料のツールです。なくても、タグが信頼できる曲は MeloShelf が整理します。それ以外は確認待ちになります。公式ページから Windows 用 zip をダウンロードし、C:\\Tools\\chromaprint に展開して「もう一度確認」を選んでください。再起動は不要です。",
+  "ui.undo": "元に戻す",
+  "ui.play": "再生",
+  "ui.seek": "再生位置",
+  "ui.add": "「{name}」を追加"
 }

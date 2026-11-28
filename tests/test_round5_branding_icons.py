@@ -11,9 +11,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGE = (ROOT / 'src/meloshelf/presentation/web/index.html').read_text(encoding='utf-8')
-REQUIRED_ICONS = {'house', 'users', 'disc-3', 'music', 'tags', 'scan-search', 'list-checks', 'badge-check', 'shield-check',
-                  'settings', 'sun', 'moon', 'panel-left-close', 'panel-left-open', 'languages', 'check', 'chevron-down',
-                  'folder-plus'}
+REQUIRED_ICONS = {'house', 'library', 'list-checks', 'settings', 'folder', 'arrow-down', 'arrow-right', 'arrow-left',
+                  'chevron-down', 'check', 'play', 'pause', 'search', 'undo-2', 'triangle-alert', 'text', 'inbox',
+                  'audio-lines', 'external-link', 'eye', 'lock', 'menu', 'x'}
 
 
 def sprite():

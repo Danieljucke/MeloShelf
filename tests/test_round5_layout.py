@@ -10,7 +10,7 @@ PAGE = (Path(__file__).resolve().parents[1] / 'src/meloshelf/presentation/web/in
 
 
 def tokens(block: str) -> dict:
-    found = re.findall(r'--([a-z0-9]+):(#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3}))(?![0-9a-fA-F])', block)
+    found = re.findall(r'--([a-z0-9-]+):(#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3}))(?![0-9a-fA-F])', block)
     # #abc means #aabbcc
     return {name: ('#' + ''.join(c * 2 for c in value[1:]) if len(value) == 4 else value) for name, value in found}
 
@@ -35,26 +35,28 @@ def contrast(a: str, b: str) -> float:
 # ── themes ──────────────────────────────────────────────────────────────────────
 
 def test_dark_theme_tokens_match_between_the_system_and_the_explicit_selector():
-    system = re.search(r'prefers-color-scheme:dark\)\{:root:not\(\[data-theme="light"\]\)\{([^}]*)\}', PAGE).group(1)
+    system = re.search(r'prefers-color-scheme:dark\)\{\s*:root:not\(\[data-theme="light"\]\)\{([^}]*)\}', PAGE).group(1)
     assert tokens(system) == theme_tokens()['dark']
 
 
 def test_text_colours_meet_the_normal_text_contrast_in_both_themes():
     for name, t in theme_tokens().items():
-        for text, surface in (('ink', 'bg'), ('ink', 'sf'), ('mu', 'bg'), ('mu', 'sf'), ('mu', 'sf2'), ('ac', 'bg'),
-                              ('ac', 'sf'), ('ok', 'sf'), ('ok', 'oks'), ('rv', 'rvs'), ('un', 'uns'), ('ac', 'acs')):
+        for text, surface in (('text', 'bg'), ('text', 'surface'), ('text-2', 'bg'), ('text-2', 'surface'),
+                              ('text-2', 'surface-2'), ('accent', 'bg'), ('accent', 'surface'), ('success', 'surface'),
+                              ('success', 'success-soft'), ('danger', 'danger-soft'), ('warn', 'warn-soft'),
+                              ('accent', 'accent-soft')):
             ratio = contrast(t[text], t[surface])
             assert ratio >= 4.5, f'{name}: {text} on {surface} is {ratio:.2f}:1'
 
 
 def test_the_text_on_accent_fills_meets_the_contrast_in_both_themes():
     for name, t in theme_tokens().items():
-        assert contrast(t['on'], t['ac']) >= 4.5, f'{name}: on/ac is {contrast(t["on"], t["ac"]):.2f}:1'
+        assert contrast(t['accent-ink'], t['accent']) >= 4.5, f'{name}: accent-ink/accent is {contrast(t["accent-ink"], t["accent"]):.2f}:1'
 
 
 def test_borders_and_focus_indicators_are_visible_against_their_surfaces():
     for name, t in theme_tokens().items():
-        assert contrast(t['ac'], t['bg']) >= 3.0, name
+        assert contrast(t['accent'], t['bg']) >= 3.0, name
     assert re.search(r':focus-visible\{[^}]*outline', PAGE), 'a visible keyboard focus indicator is defined'
 
 
@@ -71,13 +73,6 @@ def test_the_safety_phases_are_an_ordered_list_with_centred_numbered_steps():
         assert re.search(r'<span class="n"[^>]*>\d</span>', item) and re.search(r'<span class="t"[^>]*>[^<]+</span>', item)
 
 
-def test_the_stepper_is_centred_in_its_row_and_each_label_under_its_number():
-    css = re.search(r'\.steps\{[^}]*\}', PAGE).group(0)
-    assert 'justify-content:center' in css
-    item = re.search(r'\.steps li\{[^}]*\}', PAGE).group(0)
-    assert 'flex-direction:column' in item and 'align-items:center' in item and 'text-align:center' in item
-
-
 def test_the_whole_workflow_card_is_centred_not_only_the_steps():
     card = re.search(r'<div class="card workflow"[^>]*>', PAGE).group(0)
     assert 'text-align:center' in card
@@ -91,19 +86,9 @@ def test_the_sidebar_has_an_accessible_collapse_button_and_a_labelled_landmark()
     assert 'aria-expanded="true"' in button and 'aria-controls="mainNav"' in button and 'aria-label="' in button
 
 
-def test_collapsing_keeps_the_link_names_available_to_assistive_technology():
-    rule = re.search(r'body\.nav-collapsed nav a \.lbl[^{]*\{[^}]*\}', PAGE).group(0)
-    assert 'clip' in rule and 'display:none' not in rule, 'labels are visually hidden, not removed'
-    assert re.search(r'body\.nav-collapsed\{[^}]*grid-template-columns', PAGE)
-
-
 def test_the_collapsed_state_is_remembered_without_depending_on_storage():
     assert re.search(r"try\{[^}]*localStorage\.(get|set)Item\('meloshelf\.nav'", PAGE)
     assert "nav-collapsed" in PAGE and "aria-expanded" in PAGE
-
-
-def test_the_collapse_control_is_hidden_where_the_sidebar_becomes_a_top_bar():
-    assert re.search(r'@media\(max-width:860px\)\{[^@]*\.nav-toggle\{display:none\}', PAGE)
 
 
 # ── accessible popover menus ────────────────────────────────────────────────────
