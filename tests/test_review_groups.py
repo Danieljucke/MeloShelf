@@ -44,13 +44,14 @@ def test_groups_are_exclusive_and_ordered():
     paths = [p for g in groups for p in g['paths']]
     assert len(paths) == len(set(paths)), 'no path is in two groups'
     assert '/Organized/À vérifier/Windfall.mp3' not in paths, 'the leftover song is in no group'
-    assert groups[1]['key'] == 'WhatsApp Audio'
+    assert [g['key'] for g in groups] == ['artist_title', 'WhatsApp Audio', 'no_name']
 
 
 def test_artist_title_example_uses_the_library_spelling():
     items = [item('Quiet Orchard - Late Bloom.mp3', 'Singles', [reading('Late Bloom', 'Quiet Orchard')])]
     group = group_review_items(items, ['The Quiet Orchard'])[0]
-    assert group['examples'] == [{'name': 'Quiet Orchard - Late Bloom.mp3', 'title': 'Late Bloom',
+    assert group['key'] == 'artist_title'
+    assert group['examples'] ==[{'name': 'Quiet Orchard - Late Bloom.mp3', 'title': 'Late Bloom',
                                   'artist': 'The Quiet Orchard', 'matched': True}]
 
 

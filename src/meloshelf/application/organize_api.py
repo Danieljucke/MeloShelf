@@ -79,7 +79,7 @@ def get(server, route: str, query: dict) -> tuple[int, dict]:
     if route == '/api/organize/review':
         items = review_items(server)
         waiting = [item for item in items if not item['dismissed']]
-        known = [artist['name'] for artist in library(server)['artists']]
+        known = _artist_names(server)
         return 200, {'items': items, 'groups': group_review_items(waiting, known), 'counts': _review_counts(items)}
     if route == '/api/organize/library':
         return 200, library(server)
@@ -179,6 +179,16 @@ def review_items(server) -> list[dict]:
     return items
 
 
+def _artist_names(server) -> list[str]:
+    """Artist folders already in the organized library, read from the journal only (no tags, no cover lookups)."""
+    dest = server.organizer.status().get('dest') or ''
+    if not dest:
+        return []
+    known = server.organizer._organizer().known_outputs(dest)
+    return sorted({entry['relative'].split('/')[0] for entry in known.values()
+                   if entry['kind'] == 'organize' and len(entry['relative'].split('/')) >= 3})
+
+
 def _path_key(path: str) -> str:
     return os.path.normcase(os.path.normpath(path))
 
@@ -219,6 +229,10 @@ def dismiss_review(server, payload: dict) -> tuple[int, dict]:
     if not isinstance(paths, list) or not 1 <= len(paths) <= DISMISS_LIMIT \
             or not all(isinstance(path, str) and path.strip() for path in paths):
         return 400, ec.body('paths_required')
+    dest = server.organizer.status().get('dest') or ''
+    review = server.organizer.review_root(dest) if dest else ''
+    if not review or not Path(review).is_dir():
+        return 409, ec.body('nothing_organized_yet')       # the review set is unknown: keep the saved choices untouched
     current = {_path_key(item['path']): item['path'] for item in review_items(server)}
     wanted = {_path_key(path) for path in paths}
     dismissed = _dismissed_keys(server)

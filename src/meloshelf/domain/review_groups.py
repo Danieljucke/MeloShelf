@@ -85,9 +85,9 @@ def group_review_items(items: list[dict], known_artists: Iterable[str]) -> list[
 
     groups = []
     if artist_title:
-        groups.append(_group('artist_title', '', artist_title, _artist_title_reading, index))
+        groups.append(_group('artist_title', 'artist_title', artist_title, _artist_title_reading, index))
     for folder, members in folders:
         groups.append(_group('folder', folder, members, _first_filename_reading, index))
     if generic:
-        groups.append(_group('no_name', '', generic, _first_filename_reading, index))
+        groups.append(_group('no_name', 'no_name', generic, _first_filename_reading, index))
     return groups

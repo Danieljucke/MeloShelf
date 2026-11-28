@@ -3,6 +3,7 @@
 Real temporary audio files and an isolated database; the files on disk must stay byte-identical.
 """
 import hashlib
+import os
 from types import SimpleNamespace
 
 import pytest
@@ -18,6 +19,11 @@ NAMES = [f'r{i}.mp3' for i in range(1, 8)]
 class FakeArt:
     def lookup(self, *args, **kwargs):
         return {'state': 'missing'}
+
+
+class RaisingArt:
+    def lookup(self, *args, **kwargs):
+        raise AssertionError('the review list must not look up album covers')
 
 
 def sha(path):
@@ -82,6 +88,29 @@ def test_dismiss_then_undo_changes_only_counts(world):
     status, body = organize_api.post(world['server'], '/api/organize/review/dismiss', {'paths': paths, 'undo': True})
     assert status == 200 and body == {'counts': {'waiting': 7, 'dismissed': 0}}
     assert {n: sha(review / n) for n in NAMES} == before, 'dismissing changes no file'
+
+
+def test_the_review_list_does_not_look_up_album_covers(world):
+    world['server'].album_art = RaisingArt()
+    status, body = organize_api.get(world['server'], '/api/organize/review', {})
+    assert status == 200 and body['counts'] == {'waiting': 7, 'dismissed': 0}
+
+
+def test_dismissals_survive_a_missing_review_folder(world):
+    review = world['review']
+    paths = [str(review / 'r1.mp3'), str(review / 'r2.mp3')]
+    assert organize_api.post(world['server'], '/api/organize/review/dismiss', {'paths': paths})[0] == 200
+    moved = review.with_name('moved away')
+    os.rename(review, moved)
+    try:
+        status, body = organize_api.post(world['server'], '/api/organize/review/dismiss',
+                                         {'paths': [str(review / 'r3.mp3')]})
+        assert status == 409 and body['code'] == 'nothing_organized_yet'
+    finally:
+        os.rename(moved, review)
+    assert len(world['server'].store.get_setting('review_dismissed', [])) == 2, 'the saved choices were not pruned'
+    _, body = organize_api.get(world['server'], '/api/organize/review', {})
+    assert body['counts'] == {'waiting': 5, 'dismissed': 2}
 
 
 def test_dismissing_a_path_that_is_not_in_review_is_ignored(world):
