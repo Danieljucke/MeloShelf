@@ -2,7 +2,7 @@
 
 Layout:  Destination/Artist/Album/NN - Title.ext
          Destination/Artist/Unknown Album/Title.ext   (recording known, album not: never an invented release)
-         Destination/À vérifier/<original file name>  (identity not reliable: original name, no speculative tags)
+         Destination/Songs to check/<original file name>  (identity not reliable: original name, no speculative tags)
 
 Names are made safe for Windows (reserved device names, illegal characters, trailing dots and spaces, path length)
 and two different files never share a destination (comparison ignores letter case, as Windows does).
@@ -15,7 +15,8 @@ from dataclasses import dataclass
 
 from meloshelf.domain.artists import canonical_key, parse_credit
 
-REVIEW_FOLDER = 'À vérifier'
+REVIEW_FOLDER = 'Songs to check'
+LEGACY_REVIEW_FOLDERS = ('À vérifier',)     # the French name older libraries have; renamed on first use
 UNKNOWN_ALBUM = 'Unknown Album'
 MAX_PATH_LENGTH = 240          # below Windows' 260 so a ".meloshelf-tmp" sibling and a collision suffix still fit
 _RESERVED = {'CON', 'PRN', 'AUX', 'NUL', *(f'COM{i}' for i in range(1, 10)), *(f'LPT{i}' for i in range(1, 10))}

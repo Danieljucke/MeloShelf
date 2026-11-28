@@ -10,13 +10,12 @@ from pathlib import Path
 from urllib.parse import quote
 
 from meloshelf.application import error_codes as ec
-from meloshelf.application.organize_service import OrganizeBusy, UnknownReviewBatch
+from meloshelf.application.organize_service import DISMISSED_SETTING, OrganizeBusy, UnknownReviewBatch
 from meloshelf.infrastructure.organizer import DestinationError
 from meloshelf.domain.outcomes import describe
 from meloshelf.domain.review_groups import group_review_items, is_generic_name
 
 _STATUS = {'organize_running': 409, 'folder_not_found': 400}
-DISMISSED_SETTING = 'review_dismissed'
 DISMISS_LIMIT = 5000
 SOURCE_SETTING = 'organize_source'
 DEST_SETTING = 'organize_dest'
@@ -191,13 +190,16 @@ def post(server, path: str, payload: dict) -> tuple[int, dict]:
 
 def review_items(server) -> list[dict]:
     dest = server.organizer.status().get('dest') or ''
-    review = server.organizer.review_root(dest) if dest else ''
-    if not review or not Path(review).is_dir():
+    if not dest:
+        return []
+    server.organizer.migrate_review_folder(dest)
+    reviews = server.organizer.review_roots(dest)
+    if not reviews:
         return []
     origins = _origin_folders(server, dest)
     dismissed = _dismissed_keys(server)
     items = []
-    for entry in server.organizer.decisions(review):
+    for entry in (e for review in reviews for e in server.organizer.decisions(review)):
         decision = entry['decision']
         if decision.status != 'review':
             continue
@@ -268,8 +270,9 @@ def dismiss_review(server, payload: dict) -> tuple[int, dict]:
             or not all(isinstance(path, str) and path.strip() for path in paths):
         return 400, ec.body('paths_required')
     dest = server.organizer.status().get('dest') or ''
-    review = server.organizer.review_root(dest) if dest else ''
-    if not review or not Path(review).is_dir():
+    if dest:
+        server.organizer.migrate_review_folder(dest)
+    if not dest or not server.organizer.review_roots(dest):
         return 409, ec.body('nothing_organized_yet')       # the review set is unknown: keep the saved choices untouched
     current = {_path_key(item['path']): item['path'] for item in review_items(server)}
     wanted = {_path_key(path) for path in paths}

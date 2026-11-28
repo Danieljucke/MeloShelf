@@ -1,4 +1,5 @@
 """Needs Review: generic file names, known-artist matching and the grouping of waiting songs. Pure functions, no files."""
+from meloshelf.domain.organize import REVIEW_FOLDER
 from meloshelf.domain.review_groups import group_review_items, is_generic_name, match_known_artist
 
 
@@ -7,7 +8,7 @@ def reading(title, artist):
 
 
 def item(name, folder='', candidates=()):
-    return {'path': f'/Organized/À vérifier/{name}', 'name': name, 'origin_folder': folder, 'candidates': list(candidates)}
+    return {'path': f'/Organized/{REVIEW_FOLDER}/{name}', 'name': name, 'origin_folder': folder, 'candidates': list(candidates)}
 
 
 def test_generic_names():
@@ -43,7 +44,7 @@ def test_groups_are_exclusive_and_ordered():
     assert [g['size'] for g in groups] == [3, 4, 2]
     paths = [p for g in groups for p in g['paths']]
     assert len(paths) == len(set(paths)), 'no path is in two groups'
-    assert '/Organized/À vérifier/Windfall.mp3' not in paths, 'the leftover song is in no group'
+    assert f'/Organized/{REVIEW_FOLDER}/Windfall.mp3' not in paths, 'the leftover song is in no group'
     assert [g['key'] for g in groups] == ['artist_title', 'WhatsApp Audio', 'no_name']
 
 

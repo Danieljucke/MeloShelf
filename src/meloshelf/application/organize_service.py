@@ -19,7 +19,7 @@ from meloshelf.domain.artists import canonical_key
 from meloshelf.domain.classify import Recognized, decide, fields_to_write, needs_recognition
 from meloshelf.domain.filename_order import OrderHints, recurring_sides
 from meloshelf.domain.models import is_unknown_name
-from meloshelf.domain.organize import REVIEW_FOLDER, PlanEntry, canonical_spellings, plan_destinations, safe_component
+from meloshelf.domain.organize import LEGACY_REVIEW_FOLDERS, REVIEW_FOLDER, PlanEntry, canonical_spellings, plan_destinations, safe_component
 from meloshelf.infrastructure.match_store import MatchStore
 from meloshelf.infrastructure.organizer import DestinationError, Organizer, WorkItem, check_destination, file_sha256
 from meloshelf.infrastructure.repository import LibraryRepository
@@ -28,6 +28,7 @@ from meloshelf.infrastructure.tags import read_tags, read_tags_or_none
 
 log = logging.getLogger(__name__)
 SETTING = 'organize_workflow'
+DISMISSED_SETTING = 'review_dismissed'      # full paths of review songs the person chose to leave as they are
 TERMINAL = ('completed', 'completed_with_errors', 'failed', 'cancelled', 'paused', 'interrupted', 'idle')
 APPROVED = ('AUTO_APPROVED', 'USER_APPROVED')
 RUNNING_PHASES = ('scanning', 'recognizing', 'planning', 'artwork', 'moving')
@@ -71,6 +72,15 @@ def _batch_key(batch_id: str) -> str:
 
 def _inside(path: str, folder: str) -> bool:
     return os.path.normcase(os.path.abspath(path)).startswith(os.path.normcase(os.path.abspath(folder)) + os.sep)
+
+
+def _renamed_review_path(path: str, root: str) -> str:
+    """A review path recorded under a legacy folder name, spelled under the current review folder."""
+    for name in LEGACY_REVIEW_FOLDERS:
+        legacy = os.path.join(root, name)
+        if _inside(path, legacy):
+            return os.path.join(root, REVIEW_FOLDER, os.path.relpath(path, legacy))
+    return path
 
 
 def normalize_folder(path: str) -> str:
@@ -269,11 +279,56 @@ class OrganizeService:
     def review_root(dest: str) -> str:
         return os.path.join(normalize_folder(dest), REVIEW_FOLDER)
 
+    @staticmethod
+    def review_roots(dest: str) -> list[str]:
+        """The review folders that exist under this destination: the current one, and a legacy one not yet renamed."""
+        root = normalize_folder(dest)
+        paths = [os.path.join(root, name) for name in (REVIEW_FOLDER, *LEGACY_REVIEW_FOLDERS)]
+        return [path for path in paths if os.path.isdir(path)]
+
+    def migrate_review_folder(self, dest: str) -> str:
+        """Bring a library made before the rename up to the current review folder name. Idempotent: a stop at any point
+        recovers on the next call, because the rename and the rewrite of the saved paths repeat safely. Returns
+        'renamed' (folder renamed now), 'already' (renamed earlier; paths checked), 'both_present' (nothing changed; both
+        folders are listed) or 'none' (no review folder yet)."""
+        root = normalize_folder(dest)
+        current = os.path.join(root, REVIEW_FOLDER)
+        legacy = [os.path.join(root, name) for name in LEGACY_REVIEW_FOLDERS if os.path.isdir(os.path.join(root, name))]
+        if legacy and os.path.isdir(current):
+            return 'both_present'
+        if not legacy:
+            if not os.path.isdir(current):
+                return 'none'
+            self._rewrite_review_paths(root)
+            return 'already'
+        os.rename(legacy[0], current)
+        self._rewrite_review_paths(root)
+        return 'renamed'
+
+    def _rewrite_review_paths(self, root: str) -> None:
+        """Journal rows, saved identities and dismissed choices that name a legacy review folder now name the current one.
+        One transaction. Running it again finds nothing left to change."""
+        with self.database.write() as db:
+            for name in LEGACY_REVIEW_FOLDERS:
+                head = name + '/'
+                db.execute("""UPDATE organize_items SET relative = ? || substr(relative, ?)
+                              WHERE substr(relative, 1, ?) = ? AND run_id IN (SELECT id FROM organize_runs WHERE dest_root = ?)""",
+                           (REVIEW_FOLDER + '/', len(head) + 1, len(head), head, root))
+                old = os.path.join(root, name) + os.sep
+                db.execute("""UPDATE manual_identities SET path = ? || substr(path, ?) WHERE substr(path, 1, ?) = ?""",
+                           (os.path.join(root, REVIEW_FOLDER) + os.sep, len(old) + 1, len(old), old))
+            raw = db.execute('SELECT value FROM app_settings WHERE key=?', (DISMISSED_SETTING,)).fetchone()
+            stored = json.loads(raw['value']) if raw else None
+            if isinstance(stored, list):
+                moved = [_renamed_review_path(p, root) if isinstance(p, str) else p for p in stored]
+                if moved != stored:
+                    db.execute('UPDATE app_settings SET value=? WHERE key=?', (json.dumps(moved), DISMISSED_SETTING))
+
     def all_decisions(self, source: str, dest: str) -> list[dict]:
         """What is waiting in the source, plus what is already sitting in the review folder (so a corrected file can move)."""
         items = self.decisions(source)
-        if dest and os.path.isdir(self.review_root(dest)):
-            items += self.decisions(self.review_root(dest))
+        for review in self.review_roots(dest) if dest else []:
+            items += self.decisions(review)
         return items
 
     def _existing(self, dest: str) -> set[str]:
@@ -424,11 +479,12 @@ class OrganizeService:
             if not self._status['started_at']:
                 self._status['started_at'] = self.clock()
         check_destination(source, dest)
+        self.migrate_review_folder(dest)              # a library made before the rename: before anything is planned
         self._organizer().adopt_unfinished(dest)      # settle what an interrupted run left, before anything is planned
 
         self._cover_cache = {}
         self._phase('scanning')
-        for root in [source] + ([self.review_root(dest)] if os.path.isdir(self.review_root(dest)) else []):
+        for root in [source] + self.review_roots(dest):
             started = self.jobs.start_scan(root)
             if not started.get('job_id'):
                 self._fail('folder_not_found')
@@ -702,10 +758,10 @@ class OrganizeService:
     # ── a person identifies several files at once ───────────────────────────────
 
     def _review_entries(self, dest: str) -> dict:
-        review = self.review_root(dest)
-        if not os.path.isdir(review):
-            return {}
-        return {os.path.normcase(e['row']['path']): e for e in self.decisions(review) if os.path.isfile(e['row']['path'])}
+        entries = {}
+        for review in self.review_roots(dest):
+            entries.update({os.path.normcase(e['row']['path']): e for e in self.decisions(review) if os.path.isfile(e['row']['path'])})
+        return entries
 
     def validate_review(self, items: list[dict]) -> dict:
         """What saving these edits would do, per file. Changes nothing."""
@@ -882,6 +938,7 @@ class OrganizeService:
                 if run is None:
                     continue
                 dest = run['dest_root']
+                self.migrate_review_folder(dest)              # the journal must name the current review folder
                 organizer.adopt_unfinished(dest)
                 review = self.review_root(dest)
                 back, targets = [], []
@@ -889,9 +946,11 @@ class OrganizeService:
                     if item['state'] != 'done':
                         continue
                     final = Path(dest, *item['relative'].split('/'))
-                    original = item['source_path']
+                    recorded = item['source_path']
+                    original = _renamed_review_path(recorded, normalize_folder(dest))
                     relative = os.path.relpath(original, dest).replace(os.sep, '/')
-                    saved = record.get('before', {}).get(original) or {}
+                    before = record.get('before', {})
+                    saved = before.get(recorded) or before.get(original) or {}
                     if not self._unchanged_since_move(final, item) or not _inside(original, review) or os.path.lexists(original):
                         failed += 1
                         continue

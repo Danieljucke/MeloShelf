@@ -11,6 +11,7 @@ from types import SimpleNamespace
 import pytest
 
 from audio_fixtures import write_mp3
+from meloshelf.domain.organize import REVIEW_FOLDER
 from meloshelf.application import organize_api, organize_service
 from meloshelf.application.jobs import JobService
 from meloshelf.application.organize_service import OrganizeBusy, OrganizeService, UnknownReviewBatch
@@ -22,7 +23,7 @@ from meloshelf.infrastructure.tags import read_tags
 from test_organize_service import ScriptedRecognition
 
 NAMES = [f'r{i}.mp3' for i in range(1, 8)]
-REVIEW = 'À vérifier'
+REVIEW = REVIEW_FOLDER
 ORGANIZED_FIRST = ('Artist One', 'Album One', 'First Song.mp3')
 
 

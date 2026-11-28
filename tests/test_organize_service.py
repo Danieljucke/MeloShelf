@@ -10,6 +10,7 @@ import pytest
 from mutagen.easyid3 import EasyID3
 
 from audio_fixtures import write_mp3
+from meloshelf.domain.organize import REVIEW_FOLDER
 from meloshelf.application.jobs import JobService
 from meloshelf.application.organize_service import OrganizeService
 from meloshelf.application.recognition import RecognitionReport, RecognitionStatus
@@ -162,7 +163,7 @@ def test_mixed_music_is_moved_by_artist_and_album_and_the_originals_are_gone(wor
         'Lecrae/Anomaly/01 - Give In.mp3', 'Lecrae/Anomaly/02 - Fear.mp3', 'Lecrae/Anomaly/03 - Broken.mp3']
     assert 'Queen/Greatest Hits/Restored Song.mp3' in files, 'the recognised song is named and filed from its recognition'
     assert 'Duo/Pair/Same Name.mp3' in files and 'Duo/Pair/Same Name (2).mp3' in files, 'no collision overwrites'
-    assert sorted(f for f in files if f.startswith('À vérifier/')) == ['À vérifier/0043.mp3', 'À vérifier/0044.mp3']
+    assert sorted(f for f in files if f.startswith(f'{REVIEW_FOLDER}/')) == [f'{REVIEW_FOLDER}/0043.mp3', f'{REVIEW_FOLDER}/0044.mp3']
     assert audio_files(world['source']) == [], 'every original location is empty after a successful move'
     untouched = {h for name, h in before.items() if not name.endswith('0042.mp3')}
     assert untouched <= set(hashes(world['dest']).values()) | {h for h in before.values()}, 'audio travelled intact'
@@ -178,7 +179,7 @@ def test_unresolved_files_keep_their_original_names_and_carry_no_speculative_met
     before = {n: (world['source'] / 'Downloads' / n).read_bytes() for n in ('0043.mp3', '0044.mp3')}
     organize(world)
     for name, data in before.items():
-        assert (world['dest'] / 'À vérifier' / name).read_bytes() == data, 'untouched, tags and all'
+        assert (world['dest'] / REVIEW_FOLDER / name).read_bytes() == data, 'untouched, tags and all'
 
 
 def test_only_files_that_need_it_are_sent_to_recognition(world):
@@ -247,17 +248,17 @@ def test_a_crash_right_after_a_file_was_published_does_not_duplicate_it_on_the_n
     assert files == ['Duo/Pair/Same Name (2).mp3', 'Duo/Pair/Same Name.mp3', 'Lecrae/Anomaly/01 - Give In.mp3',
                      'Lecrae/Anomaly/02 - Fear.mp3', 'Lecrae/Anomaly/03 - Broken.mp3',
                      'Queen/A Night at the Opera/11 - Bohemian Rhapsody.mp3', 'Queen/Greatest Hits/Restored Song.mp3',
-                     'À vérifier/0043.mp3', 'À vérifier/0044.mp3'], files
+                     f'{REVIEW_FOLDER}/0043.mp3', f'{REVIEW_FOLDER}/0044.mp3'], files
     assert audio_files(world['source']) == []
 
 
 def test_a_person_can_resolve_a_review_file_and_it_moves_into_the_library(world):
     organize(world)
-    review_copy = world['dest'] / 'À vérifier' / '0043.mp3'
+    review_copy = world['dest'] / REVIEW_FOLDER / '0043.mp3'
     world['service'].resolve(str(review_copy), title='Known Now', artist='Someone', album='Their Album')
     again = organize(world)
     files = listing(world['dest'])
-    assert 'Someone/Their Album/Known Now.mp3' in files and 'À vérifier/0043.mp3' not in files
+    assert 'Someone/Their Album/Known Now.mp3' in files and f'{REVIEW_FOLDER}/0043.mp3' not in files
     assert again['moved'] == 1 and again['review'] == 1 and again['state'] == 'completed'
     assert EasyID3(world['dest'] / 'Someone' / 'Their Album' / 'Known Now.mp3')['title'] == ['Known Now']
     with world['db'].read() as db:
@@ -352,6 +353,6 @@ def test_a_cover_confirmed_after_the_run_is_added_to_the_moved_files_in_place(tm
 
 def test_a_file_the_person_identified_is_counted_as_their_correction_not_as_automatic_recognition(world):
     organize(world)
-    world['service'].resolve(str(world['dest'] / 'À vérifier' / '0043.mp3'), title='Known Now', artist='Someone', album='Their Album')
+    world['service'].resolve(str(world['dest'] / REVIEW_FOLDER / '0043.mp3'), title='Known Now', artist='Someone', album='Their Album')
     again = organize(world)
     assert again['moved'] == 1 and again['by_you'] == 1 and again['recognized'] == 0 and again['organized_from_tags'] == 0

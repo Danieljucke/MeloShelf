@@ -155,7 +155,7 @@ Click **Open organized folder**, or open **Organized Library** to browse the res
 
 ### 8. Correct unidentified tracks with Needs Review and Save all
 
-Tracks that could not be identified were moved, with their original names, to a folder named `À vérifier` inside the
+Tracks that could not be identified were moved, with their original names, to a folder named `Songs to check` inside the
 destination. The folder name is fixed and in French. **Needs Review** lists each of them with a player. Type the title,
 artist and album, or pick a suggested candidate. The edits are kept as drafts, so you can move between screens or reload
 the page. Then click **Save all changes and organize**, check the preview, and confirm with **Apply and move**.
@@ -192,7 +192,7 @@ Library/
   The Quiet Orchard/
     Late Bloom/
       01 - Windfall.mp3
-  À vérifier/
+  Songs to check/
     track07.mp3                  (waiting in Needs Review)
 ```
 
@@ -284,7 +284,7 @@ Commits follow Conventional Commits, and the branches are `main`, `dev`, `test`,
 - Chromaprint is not bundled. You install it yourself.
 - The seven non-English interface languages are machine drafts that native speakers have not reviewed.
 - Recognition accuracy has not been measured against human-labelled data.
-- The review folder name `À vérifier` is fixed and in French.
+- The review folder name `Songs to check` is fixed in English, so it never changes with the interface language.
 - Several artists in one tag are split reliably only on commas, semicolons, `feat.`, `&`-style joiners and, between
   multi-word names, the ID3 slash. A hyphen-joined credit stays whole and can be merged later.
 - The page requests its fonts from Google Fonts and falls back to system fonts when offline.
