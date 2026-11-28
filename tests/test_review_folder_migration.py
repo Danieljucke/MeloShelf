@@ -256,8 +256,9 @@ def test_a_fresh_scan_of_the_new_folder_then_the_legacy_removal_migrates_cleanly
         assert conn.execute("SELECT COUNT(*) FROM file_instances WHERE state='superseded'").fetchone()[0] >= 7
 
 
-def test_a_review_listing_of_a_current_library_writes_nothing(tmp_path, monkeypatch):
+def test_a_review_listing_of_a_current_library_writes_nothing_once_it_is_checked(tmp_path, monkeypatch):
     world = build(tmp_path)
+    organize_api.get(world['server'], '/api/organize/review', {})               # the first check records the migration
     writes = []
     real_write = world['db'].write
 
@@ -269,7 +270,7 @@ def test_a_review_listing_of_a_current_library_writes_nothing(tmp_path, monkeypa
     status, body = organize_api.get(world['server'], '/api/organize/review', {})
 
     assert status == 200 and body['counts']['waiting'] == 7
-    assert writes == [], 'nothing is legacy, so the listing opens no write transaction'
+    assert writes == [], 'a checked library is listed without opening a write transaction'
 
 
 def test_a_database_error_during_the_rewrite_is_blocked_and_the_next_call_retries(tmp_path, monkeypatch):
@@ -285,3 +286,39 @@ def test_a_database_error_during_the_rewrite_is_blocked_and_the_next_call_retrie
     monkeypatch.undo()
     assert world['service'].migrate_review_folder(str(world['dest'])) == 'already'
     assert len(listing(world['server'])) == 7
+
+def test_a_legacy_dismissal_alone_is_moved_by_the_next_dismiss(tmp_path):
+    """The only legacy record is a dismissed choice. The migration must still rewrite it, so a later dismissal keeps it."""
+    world = build(tmp_path)
+    review = world['dest'] / REVIEW_FOLDER
+    world['store'].set_setting(DISMISSED, [str(world['dest'] / LEGACY / 'r1.mp3')])
+
+    assert listing(world['server'])                                              # migrates: the setting is the only legacy record
+    assert world['store'].get_setting(DISMISSED, []) == [str(review / 'r1.mp3')]
+    assert organize_api.post(world['server'], '/api/organize/review/dismiss',
+                             {'paths': [str(review / 'r2.mp3')]})[0] == 200
+    assert sorted(world['store'].get_setting(DISMISSED, [])) == sorted(str(review / n) for n in ('r1.mp3', 'r2.mp3'))
+
+
+def test_a_finished_migration_is_not_checked_again_until_a_legacy_folder_reappears(tmp_path, monkeypatch):
+    world = build(tmp_path)
+    make_legacy(world['db'], world['dest'])
+    assert len(listing(world['server'])) == 7                                    # the migration finishes here
+
+    probes, writes = [], []
+    real_probe = world['service']._legacy_work_pending
+    real_write = world['db'].write
+    monkeypatch.setattr(world['service'], '_legacy_work_pending', lambda root: probes.append(root) or real_probe(root))
+    monkeypatch.setattr(world['db'], 'write', lambda *a, **k: writes.append(1) or real_write(*a, **k))
+
+    assert len(listing(world['server'])) == 7
+    assert len(listing(world['server'])) == 7
+    assert probes == [], 'a finished migration runs no probe query'
+    assert writes == [], 'and opens no write transaction'
+    monkeypatch.undo()
+
+    make_legacy(world['db'], world['dest'])                                      # the old folder reappears
+    assert len(listing(world['server'])) == 7
+    assert (world['dest'] / REVIEW_FOLDER).is_dir() and not (world['dest'] / LEGACY).exists()
+    with world['db'].read() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM tracks WHERE path LIKE ?", (f'%{LEGACY}%',)).fetchone()[0] == 0

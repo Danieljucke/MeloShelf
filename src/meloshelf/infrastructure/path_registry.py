@@ -18,6 +18,8 @@ _FOLDER_KEYED = (('tracks', True), ('match_results', True), ('fallback_results',
                  ('human_version_labels', True), ('manual_identities', True), ('file_instances', False),
                  ('file_instance_history', False))
 _FOLDER_LISTS = (('metadata_decisions', 'paths'), ('artist_link_decisions', 'tracks'))
+# Derived tables are recomputed from the files, so a legacy duplicate may be dropped. User-authored tables never lose a row.
+_DERIVED = ('tracks', 'match_results', 'fallback_results')
 
 
 def _json_forms(text: str) -> tuple[str, ...]:
@@ -142,9 +144,12 @@ def rekey_folder(connection, old_root: str, new_root: str) -> int:
                         log.warning('a file already indexed at its new place; %d legacy instance(s) superseded', retired)
                         moved += retired
             elif unique and connection.execute(f'SELECT 1 FROM {table} WHERE path=?', (new,)).fetchone():
-                removed = connection.execute(f'DELETE FROM {table} WHERE path=?', (old,)).rowcount
-                log.warning('%s already had a record at the new place; %d legacy duplicate(s) removed', table, removed)
-                moved += removed
+                if table in _DERIVED:
+                    removed = connection.execute(f'DELETE FROM {table} WHERE path=?', (old,)).rowcount
+                    log.warning('%s already had a record at the new place; %d legacy duplicate(s) removed', table, removed)
+                    moved += removed
+                else:
+                    log.warning('%s already has a record at the new place; the legacy user record is kept untouched', table)
                 continue
             moved += connection.execute(f'UPDATE {table} SET path=? WHERE path=?', (new, old)).rowcount
     for table, column in _FOLDER_LISTS:
@@ -158,6 +163,13 @@ def rekey_folder(connection, old_root: str, new_root: str) -> int:
                                    (json.dumps(values, ensure_ascii=False), row['rid']))
                 moved += 1
     return moved
+
+
+def json_setting_names_under(connection, key: str, old_root: str) -> bool:
+    """True when the JSON list setting ``key`` holds a path under ``old_root``."""
+    row = connection.execute('SELECT value FROM app_settings WHERE key=?', (key,)).fetchone()
+    values = _parsed_list(row['value']) if row else None
+    return bool(values) and any(_respelled(v, old_root, old_root) is not None for v in values)
 
 
 def rekey_json_setting(connection, key: str, old_root: str, new_root: str) -> bool:

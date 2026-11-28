@@ -22,7 +22,7 @@ from meloshelf.domain.models import is_unknown_name
 from meloshelf.domain.organize import LEGACY_REVIEW_FOLDERS, REVIEW_FOLDER, PlanEntry, canonical_spellings, plan_destinations, safe_component
 from meloshelf.infrastructure.match_store import MatchStore
 from meloshelf.infrastructure.organizer import DestinationError, Organizer, WorkItem, check_destination, file_sha256
-from meloshelf.infrastructure.path_registry import legacy_records_under, rekey_folder, rekey_json_setting
+from meloshelf.infrastructure.path_registry import json_setting_names_under, legacy_records_under, rekey_folder, rekey_json_setting
 from meloshelf.infrastructure.repository import LibraryRepository
 from meloshelf.infrastructure.tag_writer import restore_tags
 from meloshelf.infrastructure.tags import read_tags, read_tags_or_none
@@ -298,22 +298,36 @@ class OrganizeService:
         paths = [os.path.join(root, name) for name in (REVIEW_FOLDER, *LEGACY_REVIEW_FOLDERS)]
         return [path for path in paths if os.path.isdir(path)]
 
+    @staticmethod
+    def _migrated_key(root: str) -> str:
+        return f'review_folder_migrated:{root}'
+
+    def _is_migrated(self, root: str) -> bool:
+        with self.database.read() as db:
+            return db.execute('SELECT 1 FROM app_settings WHERE key=?', (self._migrated_key(root),)).fetchone() is not None
+
     def migrate_review_folder(self, dest: str) -> str:
         """Bring a library made before the rename up to the current review folder name. Serialised, and the state is read
         again inside the lock, so concurrent callers never rename twice. Idempotent: a stop at any point recovers on the
-        next call. A library with nothing legacy is only read, never written. Returns 'renamed' (renamed now), 'already'
+        next call. Once a migration has finished, the destination is marked and later calls return at once, without
+        checking the records again, until a legacy folder reappears on disk. Returns 'renamed' (renamed now), 'already'
         (nothing left to change, or the leftovers were fixed now), 'both_present' (nothing changed), 'blocked' (the rename
         or the rewrite failed; both folders stay readable and the next call retries) or 'none' (no review folder yet)."""
         root = normalize_folder(dest)
         current = os.path.join(root, REVIEW_FOLDER)
         with self._migrate_lock:
             legacy = [os.path.join(root, name) for name in LEGACY_REVIEW_FOLDERS if os.path.isdir(os.path.join(root, name))]
+            if legacy:
+                self._forget_migrated(root)                  # the old folder is back: its records are checked again
             if legacy and os.path.isdir(current):
                 return 'both_present'
             if not legacy:
                 if not os.path.isdir(current):
                     return 'none'
+                if self._is_migrated(root):
+                    return 'already'
                 if not self._legacy_work_pending(root):
+                    self._record_migrated(root)
                     return 'already'
                 return self._rewrite_or_blocked(root, 'already')
             try:
@@ -323,8 +337,16 @@ class OrganizeService:
                 return 'blocked'
             return self._rewrite_or_blocked(root, 'renamed')
 
+    def _forget_migrated(self, root: str) -> None:
+        with self.database.write() as db:
+            db.execute('DELETE FROM app_settings WHERE key=?', (self._migrated_key(root),))
+
+    def _record_migrated(self, root: str) -> None:
+        with self.database.write() as db:
+            db.execute('INSERT OR REPLACE INTO app_settings(key,value) VALUES(?,?)', (self._migrated_key(root), 'true'))
+
     def _legacy_work_pending(self, root: str) -> bool:
-        """Read only: is any saved record still under a legacy review name?"""
+        """Read only: is any saved record still under a legacy review name, or a dismissed choice?"""
         with self.database.read() as db:
             for name in LEGACY_REVIEW_FOLDERS:
                 head = name + '/'
@@ -332,7 +354,8 @@ class OrganizeService:
                                  WHERE r.dest_root=? AND i.relative >= ? AND i.relative < ? LIMIT 1""",
                               (root, head, name + '0')).fetchone():
                     return True
-                if legacy_records_under(db, os.path.join(root, name)):
+                legacy = os.path.join(root, name)
+                if legacy_records_under(db, legacy) or json_setting_names_under(db, DISMISSED_SETTING, legacy):
                     return True
             return False
 
@@ -346,8 +369,8 @@ class OrganizeService:
 
     def _rewrite_review_paths(self, root: str) -> None:
         """Every saved path that names a legacy review folder now names the current one: the journal's relative paths, and
-        the path-keyed records and dismissed choices (through the path registry). One transaction; running it again finds
-        nothing left to change."""
+        the path-keyed records and dismissed choices (through the path registry). One transaction, which also marks the
+        destination as migrated; running it again finds nothing left to change."""
         current = os.path.join(root, REVIEW_FOLDER)
         with self.database.write() as db:
             for name in LEGACY_REVIEW_FOLDERS:
@@ -358,6 +381,7 @@ class OrganizeService:
                 legacy = os.path.join(root, name)
                 rekey_folder(db, legacy, current)
                 rekey_json_setting(db, DISMISSED_SETTING, legacy, current)
+            db.execute('INSERT OR REPLACE INTO app_settings(key,value) VALUES(?,?)', (self._migrated_key(root), 'true'))
 
     def all_decisions(self, source: str, dest: str) -> list[dict]:
         """What is waiting in the source, plus what is already sitting in the review folder (so a corrected file can move)."""

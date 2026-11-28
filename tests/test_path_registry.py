@@ -72,25 +72,30 @@ def test_rekey_path_moves_one_file_inside_json_lists_with_backslashes(tmp_path):
     assert stored(db, 'SELECT tracks FROM artist_link_decisions WHERE credit_key=?', 'credit') == [new_file]
 
 
-def test_a_record_already_at_the_new_place_is_kept_and_the_legacy_duplicate_removed(tmp_path):
+def test_a_derived_duplicate_is_replaced_and_user_records_are_never_lost_on_a_collision(tmp_path):
     db = database(tmp_path)
+    legacy_file, current_file = OLD + chr(92) + 'a.mp3', NEW + chr(92) + 'a.mp3'
     with db.write() as conn:
-        for path, title in ((OLD + '\\a.mp3', 'legacy'), (NEW + '\\a.mp3', 'current')):
-            conn.execute("INSERT INTO tracks(path,extension,size,mtime_ns,title,artist,album,status) VALUES(?,?,?,?,?,?,?,'tagged')",
-                         (path, '.mp3', 1, 1, title, '', ''))
+        for path, title in ((legacy_file, 'legacy'), (current_file, 'current')):
+            conn.execute("INSERT INTO tracks(path,extension,size,mtime_ns,title,artist,album,status) "
+                         "VALUES(?,?,?,?,?,?,?,'tagged')", (path, '.mp3', 1, 1, title, '', ''))
             conn.execute('INSERT INTO manual_identities(path,size,mtime_ns,title,artist,album,created_at) VALUES(?,?,?,?,?,?,?)',
                          (path, 1, 1, title, 'A', '', 1.0))
+            conn.execute("INSERT INTO human_labels(path,label,labeled_at,corrected_title) VALUES(?,'correct',1.0,?)",
+                         (path, title))
         conn.execute("INSERT INTO file_instances(instance_id,path,size,mtime_ns,state,first_seen,last_seen) "
-                     "VALUES('old',?,1,1,'present',1,1)", (OLD + '\\a.mp3',))
+                     "VALUES('old',?,1,1,'present',1,1)", (legacy_file,))
         conn.execute("INSERT INTO file_instances(instance_id,path,size,mtime_ns,state,first_seen,last_seen) "
-                     "VALUES('new',?,1,1,'present',1,1)", (NEW + '\\a.mp3',))
+                     "VALUES('new',?,1,1,'present',1,1)", (current_file,))
 
     with db.write() as conn:
         rekey_folder(conn, OLD, NEW)
 
     with db.read() as conn:
-        assert [r['title'] for r in conn.execute('SELECT title FROM tracks')] == ['current']
-        assert conn.execute("SELECT COUNT(*) FROM manual_identities").fetchone()[0] == 1
+        assert [r['title'] for r in conn.execute('SELECT title FROM tracks')] == ['current'], 'a derived duplicate goes'
+        assert conn.execute('SELECT COUNT(*) FROM manual_identities WHERE path=?', (legacy_file,)).fetchone()[0] == 1,             'the legacy manual identity is kept'
+        assert conn.execute('SELECT COUNT(*) FROM manual_identities').fetchone()[0] == 2
+        assert conn.execute('SELECT COUNT(*) FROM human_labels WHERE path=?', (legacy_file,)).fetchone()[0] == 1,             'the legacy human label is kept'
         assert conn.execute("SELECT instance_id FROM file_instances WHERE state='present'").fetchall()[0][0] == 'new'
         assert conn.execute("SELECT state FROM file_instances WHERE instance_id='old'").fetchone()[0] == 'superseded'
-        assert legacy_records_under(conn, OLD) is False
+        assert legacy_records_under(conn, OLD) is True, 'the kept user records still name the legacy path'
