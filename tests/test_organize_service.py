@@ -356,3 +356,11 @@ def test_a_file_the_person_identified_is_counted_as_their_correction_not_as_auto
     world['service'].resolve(str(world['dest'] / REVIEW_FOLDER / '0043.mp3'), title='Known Now', artist='Someone', album='Their Album')
     again = organize(world)
     assert again['moved'] == 1 and again['by_you'] == 1 and again['recognized'] == 0 and again['organized_from_tags'] == 0
+
+
+@pytest.mark.parametrize('phase', ['paused', 'interrupted'])
+def test_a_stop_on_a_paused_or_interrupted_run_ends_it_as_stopped(world, phase):
+    service = world['service']
+    service._phase(phase)
+    service.cancel()
+    assert service.status()['phase'] == 'cancelled'

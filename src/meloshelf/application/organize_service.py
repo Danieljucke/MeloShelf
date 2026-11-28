@@ -496,7 +496,12 @@ class OrganizeService:
         self._control = 'pause'
 
     def cancel(self) -> None:
-        self._control = 'cancel'
+        with self._lock:
+            idle = not (self._thread and self._thread.is_alive()) and self._status['phase'] in ('paused', 'interrupted')
+            if not idle:
+                self._control = 'cancel'
+        if idle:                  # no worker is left to see the signal: a stop on a paused run ends it here
+            self._phase('cancelled')
 
     def _signal(self):
         return self._control
