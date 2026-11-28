@@ -1,0 +1,97 @@
+"""Needs Review over the API: origin folders, generic-name suggestions, groups, counts and dismissal.
+
+Real temporary audio files and an isolated database; the files on disk must stay byte-identical.
+"""
+import hashlib
+from types import SimpleNamespace
+
+import pytest
+
+from audio_fixtures import write_mp3
+from meloshelf.application import organize_api
+from meloshelf.infrastructure.match_store import MatchStore
+from test_review_batch import REVIEW, build
+
+NAMES = [f'r{i}.mp3' for i in range(1, 8)]
+
+
+class FakeArt:
+    def lookup(self, *args, **kwargs):
+        return {'state': 'missing'}
+
+
+def sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def server_for(db, service):
+    return SimpleNamespace(organizer=service, store=MatchStore(db), album_art=FakeArt())
+
+
+@pytest.fixture
+def world(tmp_path):
+    source, dest = tmp_path / 'Music', tmp_path / 'Organized'
+    for i, name in enumerate(NAMES):
+        write_mp3(source / name, seed=40 + i)
+    db, service = build(tmp_path)
+    first = service.run(str(source), str(dest))
+    assert first['review'] == 7
+    return {'source': source, 'dest': dest, 'review': dest / REVIEW, 'server': server_for(db, service)}
+
+
+def test_review_items_carry_their_origin_folder(tmp_path):
+    source, dest = tmp_path / 'Music', tmp_path / 'Organized'
+    write_mp3(source / 'Mixtape Dump' / 'r1.mp3', seed=1)
+    write_mp3(source / 'loose.mp3', seed=2)
+    db, service = build(tmp_path)
+    report = service.run(str(source), str(dest))
+    assert report['review'] == 2
+    items = {i['name']: i for i in organize_api.review_items(server_for(db, service))}
+    assert items['r1.mp3']['origin_folder'] == 'Mixtape Dump'
+    assert items['loose.mp3']['origin_folder'] == ''
+
+
+def test_generic_file_names_get_no_filename_suggestion(tmp_path):
+    source, dest = tmp_path / 'Music', tmp_path / 'Organized'
+    write_mp3(source / 'AUD-20240101-WA0003.mp3', seed=3)
+    db, service = build(tmp_path)
+    service.run(str(source), str(dest))
+    items = organize_api.review_items(server_for(db, service))
+    assert len(items) == 1
+    assert [c for c in items[0]['candidates'] if c['source'] == 'filename'] == []
+
+
+def test_review_response_has_groups_and_counts(world):
+    status, body = organize_api.get(world['server'], '/api/organize/review', {})
+    assert status == 200
+    assert set(body) == {'items', 'groups', 'counts'}
+    assert isinstance(body['groups'], list)
+    assert body['counts'] == {'waiting': 7, 'dismissed': 0}
+    assert all(i['dismissed'] is False and i['origin_folder'] == '' for i in body['items'])
+
+
+def test_dismiss_then_undo_changes_only_counts(world):
+    review = world['review']
+    before = {n: sha(review / n) for n in NAMES}
+    paths = [str(review / 'r1.mp3'), str(review / 'r2.mp3')]
+    status, body = organize_api.post(world['server'], '/api/organize/review/dismiss', {'paths': paths})
+    assert status == 200 and body == {'counts': {'waiting': 5, 'dismissed': 2}}
+    _, review_body = organize_api.get(world['server'], '/api/organize/review', {})
+    assert sorted(i['name'] for i in review_body['items'] if i['dismissed']) == ['r1.mp3', 'r2.mp3']
+    assert review_body['counts'] == {'waiting': 5, 'dismissed': 2}
+    status, body = organize_api.post(world['server'], '/api/organize/review/dismiss', {'paths': paths, 'undo': True})
+    assert status == 200 and body == {'counts': {'waiting': 7, 'dismissed': 0}}
+    assert {n: sha(review / n) for n in NAMES} == before, 'dismissing changes no file'
+
+
+def test_dismissing_a_path_that_is_not_in_review_is_ignored(world):
+    status, body = organize_api.post(world['server'], '/api/organize/review/dismiss',
+                                     {'paths': [str(world['source'] / 'elsewhere.mp3')]})
+    assert status == 200 and body == {'counts': {'waiting': 7, 'dismissed': 0}}
+    assert world['server'].store.get_setting('review_dismissed', []) == []
+
+
+@pytest.mark.parametrize('payload', [{}, {'paths': []}, {'paths': ['x'] * 5001}, {'paths': [5]}, {'paths': 'r1.mp3'}])
+def test_dismiss_rejects_a_missing_or_oversized_path_list(world, payload):
+    status, body = organize_api.post(world['server'], '/api/organize/review/dismiss', payload)
+    assert status == 400 and body['code'] == 'paths_required'

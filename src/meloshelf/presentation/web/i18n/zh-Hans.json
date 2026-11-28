@@ -967,6 +967,7 @@
   "org.breakdown": "已移动 {moved} 个文件：{organized} 个已整理（{tags} 个沿用原有标签，{auto} 个自动识别，{you} 个由您更正），{review} 个在“À vérifier”中等待检查。",
   "org.counts": "此文件夹：发现 {scanned} 个音频文件。识别：已分析 {analysed} 个，建议 {proposed} 个，未知 {unknown} 个。",
   "err.items_required": "请至少提交一首已编辑的歌曲。",
+  "err.paths_required": "请提交 1 到 5000 个文件路径。",
   "need.bar.modified.one": "1 首已修改",
   "need.bar.modified.other": "{n} 首已修改",
   "need.bar.ready": "{n} 首可整理",

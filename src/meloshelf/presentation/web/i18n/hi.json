@@ -967,6 +967,7 @@
   "org.breakdown": "{moved} फ़ाइलें स्थानांतरित: {organized} व्यवस्थित ({tags} ने अपने टैग रखे, {auto} स्वतः पहचानी गईं, {you} आपके द्वारा सुधारी गईं) और {review} “À vérifier” में समीक्षा की प्रतीक्षा में।",
   "org.counts": "यह फ़ोल्डर: {scanned} ऑडियो फ़ाइलें मिलीं। पहचान: {analysed} विश्लेषित, {proposed} प्रस्तावित, {unknown} अज्ञात।",
   "err.items_required": "कम से कम एक संपादित गीत भेजें।",
+  "err.paths_required": "1 से 5,000 फ़ाइल पथ भेजें।",
   "need.bar.modified.one": "1 गीत संशोधित",
   "need.bar.modified.other": "{n} गीत संशोधित",
   "need.bar.ready": "{n} व्यवस्थित करने को तैयार",

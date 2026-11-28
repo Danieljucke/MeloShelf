@@ -967,6 +967,7 @@
   "org.breakdown": "{moved} archivos movidos: {organized} organizados ({tags} conservaron sus etiquetas, {auto} identificados automáticamente, {you} corregidos por ti) y {review} pendientes de revisión en À vérifier.",
   "org.counts": "Esta carpeta: {scanned} archivos de audio encontrados. Identificación: {analysed} analizados, {proposed} propuestos, {unknown} desconocidos.",
   "err.items_required": "Envía al menos una canción editada.",
+  "err.paths_required": "Envía entre 1 y 5000 rutas de archivo.",
   "need.bar.modified.one": "1 canción modificada",
   "need.bar.modified.other": "{n} canciones modificadas",
   "need.bar.ready": "{n} listas para organizar",

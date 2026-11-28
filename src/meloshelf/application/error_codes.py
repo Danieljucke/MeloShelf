@@ -141,6 +141,7 @@ MESSAGES = {
     'disk_full': 'The disk is full. Free some space and run again; nothing was lost.',
     'identity_required': 'A title and an artist are required.',
     'items_required': 'Send at least one edited song.',
+    'paths_required': 'Send between 1 and 5,000 file paths.',
     'album_enrichment_running': 'Album covers are already being looked up.',
     'photo_batch_running': 'Artist photographs are already being looked up.',
     'confirmation_required': 'This changes where your files are. Confirm it explicitly to continue.',

@@ -967,6 +967,7 @@
   "org.breakdown": "파일 {moved}개 이동: {organized}개 정리됨(기존 태그 유지 {tags}개, 자동 식별 {auto}개, 직접 수정 {you}개), {review}개는 “À vérifier”에서 확인 대기 중.",
   "org.counts": "이 폴더: 오디오 파일 {scanned}개 발견. 식별: {analysed}개 분석, {proposed}개 제안, {unknown}개 알 수 없음.",
   "err.items_required": "수정한 곡을 하나 이상 보내세요.",
+  "err.paths_required": "파일 경로를 1개 이상 5,000개 이하로 보내세요.",
   "need.bar.modified.one": "수정한 곡 1개",
   "need.bar.modified.other": "수정한 곡 {n}개",
   "need.bar.ready": "{n}개 정리 준비 완료",

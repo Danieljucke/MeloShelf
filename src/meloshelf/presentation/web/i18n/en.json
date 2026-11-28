@@ -967,6 +967,7 @@
   "org.breakdown": "{moved} files moved: {organized} organized ({tags} kept their own tags, {auto} identified automatically, {you} corrected by you) and {review} awaiting review in À vérifier.",
   "org.counts": "This folder: {scanned} audio files found. Identification: {analysed} analysed, {proposed} proposed, {unknown} unknown.",
   "err.items_required": "Send at least one edited song.",
+  "err.paths_required": "Send between 1 and 5,000 file paths.",
   "need.bar.modified.one": "1 modified song",
   "need.bar.modified.other": "{n} modified songs",
   "need.bar.ready": "{n} ready to organize",

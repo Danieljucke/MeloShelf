@@ -967,6 +967,7 @@
   "org.breakdown": "{moved} fichiers déplacés : {organized} organisés ({tags} ont gardé leurs propres étiquettes, {auto} identifiés automatiquement, {you} corrigés par vous) et {review} en attente de vérification dans À vérifier.",
   "org.counts": "Ce dossier : {scanned} fichiers audio trouvés. Identification : {analysed} analysés, {proposed} proposés, {unknown} inconnus.",
   "err.items_required": "Envoyez au moins un morceau modifié.",
+  "err.paths_required": "Envoyez entre 1 et 5 000 chemins de fichiers.",
   "need.bar.modified.one": "1 morceau modifié",
   "need.bar.modified.other": "{n} morceaux modifiés",
   "need.bar.ready": "{n} prêts à organiser",

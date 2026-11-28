@@ -11,8 +11,11 @@ from urllib.parse import quote
 
 from meloshelf.application import error_codes as ec
 from meloshelf.domain.outcomes import describe
+from meloshelf.domain.review_groups import group_review_items, is_generic_name
 
 _STATUS = {'organize_running': 409, 'folder_not_found': 400}
+DISMISSED_SETTING = 'review_dismissed'
+DISMISS_LIMIT = 5000
 
 
 def open_in_explorer(path: str) -> None:
@@ -74,7 +77,10 @@ def get(server, route: str, query: dict) -> tuple[int, dict]:
             status['blocker'] = {'code': status['recognition_blocker'], 'label': outcome.label, 'hint': outcome.hint}
         return 200, status
     if route == '/api/organize/review':
-        return 200, {'items': review_items(server)}
+        items = review_items(server)
+        waiting = [item for item in items if not item['dismissed']]
+        known = [artist['name'] for artist in library(server)['artists']]
+        return 200, {'items': items, 'groups': group_review_items(waiting, known), 'counts': _review_counts(items)}
     if route == '/api/organize/library':
         return 200, library(server)
     return 404, ec.body('not_found')
@@ -104,6 +110,8 @@ def post(server, path: str, payload: dict) -> tuple[int, dict]:
         return 200, {'ok': True}
     if path in ('/api/organize/consolidate/preview', '/api/organize/consolidate/apply', '/api/organize/consolidate/undo'):
         return consolidation(server, path, payload)
+    if path == '/api/organize/review/dismiss':
+        return dismiss_review(server, payload)
     if path == '/api/organize/resolve-many':
         items = payload.get('items')
         if not isinstance(items, list) or not items or len(items) > 500 or not all(isinstance(i, dict) for i in items):
@@ -148,16 +156,79 @@ def review_items(server) -> list[dict]:
     review = server.organizer.review_root(dest) if dest else ''
     if not review or not Path(review).is_dir():
         return []
+    origins = _origin_folders(server, dest)
+    dismissed = _dismissed_keys(server)
     items = []
     for entry in server.organizer.decisions(review):
         decision = entry['decision']
         if decision.status != 'review':
             continue
         path = entry['row']['path']
+        stem = os.path.splitext(entry['name'])[0]
+        candidates = []
+        for candidate in decision.candidates:
+            candidate = dict(candidate)
+            if candidate.get('source') == 'filename' and is_generic_name(stem):
+                continue                                    # "Title: AUD-20240101-WA0003" is not a suggestion
+            candidates.append(candidate)
+        relative = os.path.relpath(path, dest).replace(os.sep, '/')
         items.append({'path': path, 'name': entry['name'], 'reason_code': decision.reason_code, 'reason': decision.reason,
-                      'candidates': [dict(c) for c in decision.candidates], 'size': entry['row']['size'],
-                      'audio_url': '/api/audio?path=' + quote(path, safe='')})
+                      'candidates': candidates, 'size': entry['row']['size'],
+                      'audio_url': '/api/audio?path=' + quote(path, safe=''),
+                      'origin_folder': origins.get(relative, ''), 'dismissed': _path_key(path) in dismissed})
     return items
+
+
+def _path_key(path: str) -> str:
+    return os.path.normcase(os.path.normpath(path))
+
+
+def _origin_folders(server, dest: str) -> dict:
+    """{destination-relative path: the song's folder under its run's source root}. The latest run wins."""
+    with server.organizer.database.read() as db:
+        rows = db.execute("""SELECT i.relative, i.source_path, r.source_root FROM organize_items i
+                             JOIN organize_runs r ON r.id=i.run_id
+                             WHERE r.dest_root=? AND i.state IN ('done','skipped') ORDER BY r.created_at, i.seq""",
+                          (str(dest),)).fetchall()
+    return {row['relative']: _relative_folder(row['source_root'], row['source_path']) for row in rows}
+
+
+def _relative_folder(source_root: str, source_path: str) -> str:
+    try:
+        folder = os.path.relpath(os.path.dirname(source_path), source_root)
+    except ValueError:
+        return ''
+    return '' if folder == '.' else folder.replace(os.sep, '/')
+
+
+def _dismissed_keys(server) -> set[str]:
+    stored = server.store.get_setting(DISMISSED_SETTING, [])
+    if not isinstance(stored, list):
+        return set()
+    return {_path_key(path) for path in stored if isinstance(path, str)}
+
+
+def _review_counts(items: list[dict]) -> dict:
+    dismissed = sum(1 for item in items if item['dismissed'])
+    return {'waiting': len(items) - dismissed, 'dismissed': dismissed}
+
+
+def dismiss_review(server, payload: dict) -> tuple[int, dict]:
+    """Hide songs from the waiting list (or show them again with ``undo``). Changes no file; a path not in review is ignored."""
+    paths = payload.get('paths')
+    if not isinstance(paths, list) or not 1 <= len(paths) <= DISMISS_LIMIT \
+            or not all(isinstance(path, str) and path.strip() for path in paths):
+        return 400, ec.body('paths_required')
+    current = {_path_key(item['path']): item['path'] for item in review_items(server)}
+    wanted = {_path_key(path) for path in paths}
+    dismissed = _dismissed_keys(server)
+    if payload.get('undo'):
+        dismissed -= wanted
+    else:
+        dismissed |= wanted
+    kept = sorted(path for key, path in current.items() if key in dismissed)
+    server.store.set_setting(DISMISSED_SETTING, kept)
+    return 200, {'counts': {'waiting': len(current) - len(kept), 'dismissed': len(kept)}}
 
 
 def library(server) -> dict:
