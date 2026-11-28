@@ -90,10 +90,18 @@ def test_dismiss_then_undo_changes_only_counts(world):
     assert {n: sha(review / n) for n in NAMES} == before, 'dismissing changes no file'
 
 
-def test_the_review_list_does_not_look_up_album_covers(world):
-    world['server'].album_art = RaisingArt()
-    status, body = organize_api.get(world['server'], '/api/organize/review', {})
-    assert status == 200 and body['counts'] == {'waiting': 7, 'dismissed': 0}
+def test_the_review_list_does_not_look_up_album_covers(tmp_path):
+    source, dest = tmp_path / 'Music', tmp_path / 'Organized'
+    write_mp3(source / 'Tagged.mp3', seed=70, tags={'title': 'First Song', 'artist': 'Artist One', 'album': 'Album One'})
+    write_mp3(source / 'r1.mp3', seed=71)
+    db, service = build(tmp_path)
+    service.run(str(source), str(dest))
+    organized = [e for e in service._organizer().known_outputs(str(dest)).values() if e['kind'] == 'organize']
+    assert len(organized) == 1, 'the destination must hold an organized album, or the old path never looks up covers'
+    server = server_for(db, service)
+    server.album_art = RaisingArt()
+    status, body = organize_api.get(server, '/api/organize/review', {})
+    assert status == 200 and body['counts'] == {'waiting': 1, 'dismissed': 0}
 
 
 def test_dismissals_survive_a_missing_review_folder(world):
