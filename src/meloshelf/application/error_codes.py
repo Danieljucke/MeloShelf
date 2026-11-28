@@ -148,6 +148,7 @@ MESSAGES = {
     'art_key_invalid': 'The image-source key has the wrong length or contains characters that are not allowed.',
     'art_sources_invalid': 'Image sources must be true or false for fanart and theaudiodb.',
     'consolidation_run_unknown': 'That consolidation is not in the journal.',
+    'review_batch_unknown': 'That review save is not in the journal.',
     'artist_not_found': 'No artist with this name is in the library.',
     'nothing_organized_yet': 'Nothing has been organized yet.',
     'folder_pick_unavailable': 'The folder chooser is not available. Type the folder path instead.',

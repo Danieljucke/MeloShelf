@@ -1006,6 +1006,7 @@
   "err.photo_batch_running": "正在查找艺术家照片。",
   "err.artist_not_found": "音乐库中没有此名称的艺术家。",
   "err.consolidation_run_unknown": "日志中没有该合并记录。",
+  "err.review_batch_unknown": "日志中没有该次审阅保存记录。",
   "prof.eyebrow": "艺术家",
   "prof.back": "所有艺术家",
   "prof.albums": "专辑",

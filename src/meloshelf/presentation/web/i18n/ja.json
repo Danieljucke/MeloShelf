@@ -1006,6 +1006,7 @@
   "err.photo_batch_running": "アーティスト写真はすでに検索中です。",
   "err.artist_not_found": "この名前のアーティストはライブラリにありません。",
   "err.consolidation_run_unknown": "その統合はジャーナルにありません。",
+  "err.review_batch_unknown": "その見直しの保存はジャーナルにありません。",
   "prof.eyebrow": "アーティスト",
   "prof.back": "すべてのアーティスト",
   "prof.albums": "アルバム",

@@ -1006,6 +1006,7 @@
   "err.photo_batch_running": "Ya se están buscando las fotos de artistas.",
   "err.artist_not_found": "Ningún artista con este nombre está en la biblioteca.",
   "err.consolidation_run_unknown": "Esa consolidación no está en el registro.",
+  "err.review_batch_unknown": "Ese guardado de revisión no está en el registro.",
   "prof.eyebrow": "ARTISTA",
   "prof.back": "Todos los artistas",
   "prof.albums": "Álbumes",

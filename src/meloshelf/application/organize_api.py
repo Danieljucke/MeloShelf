@@ -121,7 +121,15 @@ def post(server, path: str, payload: dict) -> tuple[int, dict]:
         if payload.get('dry_run'):
             return 200, service.validate_review(clean)
         result = service.start_review(clean)
-        return (202, {'started': True}) if result['started'] else (409, ec.body(result['code']))
+        return (202, {'started': True, 'batch_id': result['batch_id']}) if result['started'] else (409, ec.body(result['code']))
+    if path == '/api/organize/review/undo':
+        status = service.status()
+        if status.get('running') or status.get('phase') in ('scanning', 'recognizing', 'planning', 'artwork', 'moving'):
+            return 409, ec.body('organize_running')
+        try:
+            return 200, service.undo_review(str(payload.get('batch_id') or ''))
+        except KeyError:
+            return 404, ec.body('review_batch_unknown')
     if path == '/api/organize/resolve':
         try:
             service.resolve(str(payload.get('path') or ''), title=str(payload.get('title') or ''),

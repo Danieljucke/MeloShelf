@@ -1006,6 +1006,7 @@
   "err.photo_batch_running": "कलाकारों की तस्वीरें पहले से खोजी जा रही हैं।",
   "err.artist_not_found": "इस नाम का कोई कलाकार लाइब्रेरी में नहीं है।",
   "err.consolidation_run_unknown": "वह समेकन जर्नल में नहीं है।",
+  "err.review_batch_unknown": "वह समीक्षा सहेजना जर्नल में नहीं है।",
   "prof.eyebrow": "कलाकार",
   "prof.back": "सभी कलाकार",
   "prof.albums": "एल्बम",

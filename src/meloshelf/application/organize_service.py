@@ -12,6 +12,7 @@ from dataclasses import replace
 import os
 import threading
 import time
+import uuid
 from pathlib import Path
 
 from meloshelf.domain.artists import canonical_key
@@ -20,13 +21,21 @@ from meloshelf.domain.filename_order import OrderHints, recurring_sides
 from meloshelf.domain.models import is_unknown_name
 from meloshelf.domain.organize import REVIEW_FOLDER, PlanEntry, canonical_spellings, plan_destinations, safe_component
 from meloshelf.infrastructure.match_store import MatchStore
-from meloshelf.infrastructure.organizer import DestinationError, Organizer, WorkItem, check_destination
+from meloshelf.infrastructure.organizer import DestinationError, Organizer, WorkItem, check_destination, file_sha256
 from meloshelf.infrastructure.repository import LibraryRepository
 
 log = logging.getLogger(__name__)
 SETTING = 'organize_workflow'
 TERMINAL = ('completed', 'completed_with_errors', 'failed', 'cancelled', 'paused', 'interrupted', 'idle')
 APPROVED = ('AUTO_APPROVED', 'USER_APPROVED')
+
+
+def _batch_key(batch_id: str) -> str:
+    return f'review_batch:{batch_id}'
+
+
+def _inside(path: str, folder: str) -> bool:
+    return os.path.normcase(os.path.abspath(path)).startswith(os.path.normcase(os.path.abspath(folder)) + os.sep)
 
 
 def normalize_folder(path: str) -> str:
@@ -696,7 +705,7 @@ class OrganizeService:
                                                original_name=entry['name'])], destination_root=dest)
         return os.path.join(dest, *planned[0].relative.split('/'))
 
-    def apply_review(self, items: list[dict]) -> dict:
+    def apply_review(self, items: list[dict], batch_id: str = '') -> dict:
         """Save every valid edit, then move exactly those files through the journaled engine. Partial success is normal:
         files that fail keep their saved decision and stay in the review folder for a safe retry."""
         validation = self.validate_review(items)
@@ -705,7 +714,7 @@ class OrganizeService:
         moved, failed = 0, []
         if usable:
             self._save_identities(usable)
-            outcome = self._run_review({r['path'] for r in usable})
+            outcome = self._run_review({r['path'] for r in usable}, batch_id)
             for entry in outcome:
                 if entry['state'] == 'done':
                     moved += 1
@@ -717,7 +726,8 @@ class OrganizeService:
         report = {'saved': len(usable), 'moved': moved, 'skipped': skipped, 'failed': failed,
                   'modified': validation['modified'], 'validation': validation}
         with self._lock:
-            self._status['batch'] = {k: report[k] for k in ('saved', 'moved', 'skipped', 'failed', 'modified')}
+            self._status['batch'] = {**{k: report[k] for k in ('saved', 'moved', 'skipped', 'failed', 'modified')},
+                                     'batch_id': batch_id}
             self._persist()
         return report
 
@@ -731,7 +741,7 @@ class OrganizeService:
                               artist=excluded.artist, album=excluded.album, created_at=excluded.created_at""",
                            (r['path'], stat.st_size, stat.st_mtime_ns, r['title'], r['artist'], r['album'], now))
 
-    def _run_review(self, only: set) -> list[dict]:
+    def _run_review(self, only: set, batch_id: str = '') -> list[dict]:
         """Move just these review files. No library scan and no recognition: the corrected identity is the evidence."""
         status = self.status()
         source, dest = status.get('source') or '', status.get('dest') or ''
@@ -754,6 +764,9 @@ class OrganizeService:
         run_id = organizer.create_run(source, dest, work)
         self._status['run_id'] = run_id
         self._persist()
+        if batch_id:
+            before = {i['row']['path']: {k: i['tags'].get(k, '') for k in ('title', 'artist', 'album')} for i in items}
+            self._record_run(batch_id, run_id, before)
         result = organizer.execute(run_id, control=self._signal)
         with self._lock:
             self._status['summary'] = self.summary(run_id)
@@ -766,18 +779,90 @@ class OrganizeService:
             if self._thread and self._thread.is_alive():
                 return {'started': False, 'code': 'organize_running'}
             self._control = None
+            batch_id = uuid.uuid4().hex[:12]
+            self.store.set_setting(_batch_key(batch_id), {'runs': [], 'undone': False})
             self._status['batch'] = {}
-            self._thread = threading.Thread(target=self._guarded_review, args=(items,), name='organize-review', daemon=True)
+            self._thread = threading.Thread(target=self._guarded_review, args=(items, batch_id), name='organize-review',
+                                            daemon=True)
             self._thread.start()
-        return {'started': True}
+        return {'started': True, 'batch_id': batch_id}
 
-    def _guarded_review(self, items: list[dict]) -> None:
+    def _guarded_review(self, items: list[dict], batch_id: str = '') -> None:
         try:
-            self.apply_review(items)
+            self.apply_review(items, batch_id)
         except Exception as exc:
             log.exception('review batch failed')
             self._fail('organize_failed')
             self._status['warnings'].append(type(exc).__name__)
+
+    def undo_review(self, batch_id: str) -> dict:
+        """Put back in the review folder, under their original names, every file a saved batch moved. Each file is checked
+        first: it must still be at its organized place and unchanged since the move, and its review name must be free. The
+        saved identity of the files that go back is cleared, so they wait in review again. A batch can be undone once; a
+        second call moves nothing."""
+        key = _batch_key(batch_id)
+        with self._lock:
+            record = self.store.get_setting(key, None) if batch_id else None
+            if record is None:
+                raise KeyError(batch_id)
+            if record.get('undone'):
+                return {'moved_back': 0, 'failed': 0}
+            record['undone'] = True                       # marked first: a second request cannot move the same files again
+            self.store.set_setting(key, record)
+        moved_back, failed = 0, 0
+        organizer = self._organizer()
+        for run_id in record['runs']:
+            run = organizer.run(run_id)
+            if run is None:
+                continue
+            dest = run['dest_root']
+            organizer.adopt_unfinished(dest)
+            review = self.review_root(dest)
+            back, targets = [], []
+            for item in organizer.items(run_id):
+                if item['state'] != 'done':
+                    continue
+                final = Path(dest, *item['relative'].split('/'))
+                original = item['source_path']
+                relative = os.path.relpath(original, dest).replace(os.sep, '/')
+                if not self._unchanged_since_move(final, item) or not _inside(original, review) or os.path.lexists(original):
+                    failed += 1
+                    continue
+                back.append(WorkItem(source=str(final), relative=relative, kind='review', reason='undo'))
+                # the review path, spelled as the move records it
+                targets.append((original, str(Path(dest, *relative.split('/')))))
+            if not back:
+                continue
+            undo_id = organizer.create_run(dest, dest, back, check=False)
+            organizer.execute(undo_id)
+            done = [t for t, i in zip(targets, organizer.items(undo_id)) if i['state'] == 'done']
+            moved_back += len(done)
+            failed += len(targets) - len(done)
+            with self.database.write() as db:
+                for original, path in done:
+                    db.execute('DELETE FROM manual_identities WHERE path=?', (path,))
+                    saved = record.get('before', {}).get(original)
+                    if saved:
+                        db.execute('UPDATE tracks SET title=?, artist=?, album=? WHERE path=?',
+                                   (saved['title'], saved['artist'], saved['album'], path))
+        return {'moved_back': moved_back, 'failed': failed}
+
+    def _record_run(self, batch_id: str, run_id: str, before: dict) -> None:
+        """``before`` is each file's title, artist and album as the review folder had them, so an undo can put them back."""
+        with self._lock:
+            key = _batch_key(batch_id)
+            record = self.store.get_setting(key, None) or {'runs': [], 'undone': False, 'before': {}}
+            self.store.set_setting(key, {**record, 'runs': [*record['runs'], run_id],
+                                         'before': {**record.get('before', {}), **before}})
+
+    @staticmethod
+    def _unchanged_since_move(final: Path, item: dict) -> bool:
+        """The organized file is still exactly the bytes the move published (the journal's size and checksum)."""
+        try:
+            return (final.is_file() and final.stat().st_size == item['final_size']
+                    and file_sha256(str(final)) == item['final_sha'])
+        except OSError:
+            return False
 
     # ── a person identifies a file ───────────────────────────────────────────────
 

@@ -1006,6 +1006,7 @@
   "err.photo_batch_running": "Artist photographs are already being looked up.",
   "err.artist_not_found": "No artist with this name is in the library.",
   "err.consolidation_run_unknown": "That consolidation is not in the journal.",
+  "err.review_batch_unknown": "That review save is not in the journal.",
   "prof.eyebrow": "ARTIST",
   "prof.back": "All artists",
   "prof.albums": "Albums",
