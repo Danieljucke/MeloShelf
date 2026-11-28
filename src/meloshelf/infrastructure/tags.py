@@ -2,11 +2,14 @@
 from pathlib import Path
 
 
-def read_tags(path: Path) -> dict[str, str]:
+def read_tags_or_none(path: Path) -> dict[str, str] | None:
+    """The file's tags: {} when it has none, None when it could not be read at all (unknown, not empty)."""
     try:
         from mutagen import File as MutagenFile
         audio = MutagenFile(str(path), easy=True)
-        if audio is None or not getattr(audio, 'tags', None):
+        if audio is None:
+            return None
+        if not getattr(audio, 'tags', None):
             return {}
         result = {}
         for tag in ('title', 'artist', 'album', 'date', 'tracknumber', 'discnumber'):
@@ -14,9 +17,13 @@ def read_tags(path: Path) -> dict[str, str]:
             if values:
                 result[tag] = str(values[0]).strip()
         return result
-    except (OSError, ValueError, TypeError, Exception):
+    except Exception:
         # Read-only inspection must tolerate malformed and unsupported files.
-        return {}
+        return None
+
+
+def read_tags(path: Path) -> dict[str, str]:
+    return read_tags_or_none(path) or {}
 
 
 def has_picture_frame(path: Path) -> bool:

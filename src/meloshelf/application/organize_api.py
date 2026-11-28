@@ -10,7 +10,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from meloshelf.application import error_codes as ec
-from meloshelf.application.organize_service import OrganizeBusy
+from meloshelf.application.organize_service import OrganizeBusy, UnknownReviewBatch
 from meloshelf.domain.outcomes import describe
 from meloshelf.domain.review_groups import group_review_items, is_generic_name
 
@@ -128,7 +128,7 @@ def post(server, path: str, payload: dict) -> tuple[int, dict]:
             return 200, service.undo_review(str(payload.get('batch_id') or ''))
         except OrganizeBusy:
             return 409, ec.body('organize_running')
-        except KeyError:
+        except UnknownReviewBatch:
             return 404, ec.body('review_batch_unknown')
     if path == '/api/organize/resolve':
         try:

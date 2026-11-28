@@ -24,7 +24,7 @@ from meloshelf.infrastructure.match_store import MatchStore
 from meloshelf.infrastructure.organizer import DestinationError, Organizer, WorkItem, check_destination, file_sha256
 from meloshelf.infrastructure.repository import LibraryRepository
 from meloshelf.infrastructure.tag_writer import restore_tags
-from meloshelf.infrastructure.tags import read_tags
+from meloshelf.infrastructure.tags import read_tags, read_tags_or_none
 
 log = logging.getLogger(__name__)
 SETTING = 'organize_workflow'
@@ -36,6 +36,33 @@ RESTORED_FIELDS = ('title', 'artist', 'album')
 
 class OrganizeBusy(Exception):
     """Something is already moving or scanning files; nothing else may change them at the same time."""
+
+
+class UnknownReviewBatch(Exception):
+    """No saved review batch has this id."""
+
+
+def _restore_for_undo(path: str, tags: dict, cover: str = '') -> bool:
+    """The undo's tagger, run by the engine on the verified copy only. A failure raises OSError, which makes the engine
+    drop the copy and leave the organized original exactly where it is."""
+    try:
+        restored = restore_tags(path, tags)
+    except Exception as exc:
+        raise OSError(f'tags could not be restored ({type(exc).__name__})') from exc
+    if not restored:
+        raise OSError('tags could not be restored')
+    return True
+
+
+def _baseline(path: str) -> dict | None:
+    """The file's title, artist and album before a save touches it; None when the file cannot be read (unknown, not empty)."""
+    tags = read_tags_or_none(Path(path))
+    return None if tags is None else {k: v for k, v in tags.items() if k in RESTORED_FIELDS}
+
+
+def _never_same_volume(source: str, folder: str) -> bool:
+    """Undo copies and verifies instead of renaming, so the original is never the copy that gets its tags rewritten."""
+    return False
 
 
 def _batch_key(batch_id: str) -> str:
@@ -113,7 +140,10 @@ class OrganizeService:
                 self._status['phases_seen'].append(phase)
             self._persist()
 
-    def _organizer(self) -> Organizer:
+    def _organizer(self, *, restore: bool = False) -> Organizer:
+        if restore:
+            return Organizer(self.database, tagger=_restore_for_undo, free_space=self.free_space, hooks=self.hooks,
+                             mode=self.mode, same_volume=_never_same_volume)
         return Organizer(self.database, tagger=self.tagger, free_space=self.free_space, hooks=self.hooks,
                          mode=self.mode, same_volume=self.same_volume)
 
@@ -784,7 +814,7 @@ class OrganizeService:
         if batch_id:
             before = {i['row']['path']: {
                 'db': {k: i['tags'].get(k, '') for k in RESTORED_FIELDS},
-                'file': {k: v for k, v in read_tags(Path(i['row']['path'])).items() if k in RESTORED_FIELDS},
+                'file': _baseline(i['row']['path']),
             } for i in items}
             self._record_run(batch_id, run_id, before)
         result = organizer.execute(run_id, control=self._signal)
@@ -826,9 +856,9 @@ class OrganizeService:
                 raise OrganizeBusy('an organize run is in progress')
             record = self.store.get_setting(key, None) if batch_id else None
             if record is None:
-                raise KeyError(batch_id)
+                raise UnknownReviewBatch(batch_id)
             if record.get('undone'):
-                return {'moved_back': 0, 'failed': 0}
+                return {'moved_back': 0, 'failed': 0, 'tags_kept': 0}
             record['undone'] = True                       # marked first: a second request cannot move the same files again
             self.store.set_setting(key, record)
             self._undoing = True
@@ -839,9 +869,12 @@ class OrganizeService:
                 self._undoing = False
 
     def _move_back(self, record: dict) -> dict:
-        moved_back, failed = 0, 0
-        organizer = self._organizer()
+        """Move each file back through the journaled engine. A file whose pre-save tags were rewritten by the save gets them
+        restored on the verified copy, inside the move: a failed restore leaves the organized original where it is. A file
+        whose pre-save tags could not be read is moved back with the tags it has (tags_kept), never guessed at."""
+        moved_back = failed = kept = 0
         for run_id in record['runs']:
+            organizer = self._organizer()
             run = organizer.run(run_id)
             if run is None:
                 continue
@@ -855,40 +888,39 @@ class OrganizeService:
                 final = Path(dest, *item['relative'].split('/'))
                 original = item['source_path']
                 relative = os.path.relpath(original, dest).replace(os.sep, '/')
-                saved = record.get('before', {}).get(original)
+                saved = record.get('before', {}).get(original) or {}
                 if not self._unchanged_since_move(final, item) or not _inside(original, review) or os.path.lexists(original):
                     failed += 1
                     continue
-                if saved and self.tagger and not self._restore_file_tags(str(final), saved['file']):
-                    failed += 1
-                    continue
-                back.append(WorkItem(source=str(final), relative=relative, kind='review', reason='undo'))
+                baseline = saved.get('file')
+                tags = {}
+                if baseline is not None and self.tagger:
+                    wanted = {k: baseline.get(k, '') for k in RESTORED_FIELDS}
+                    current = read_tags(final)
+                    if any(current.get(k, '') != wanted[k] for k in RESTORED_FIELDS):
+                        tags = wanted
+                back.append(WorkItem(source=str(final), relative=relative, kind='review', reason='undo', tags=tags))
                 # the review path, spelled as the move records it
-                targets.append((original, str(Path(dest, *relative.split('/'))), saved))
+                targets.append((original, str(Path(dest, *relative.split('/'))), saved, baseline is None))
             if not back:
                 continue
+            if any(w.tags for w in back):
+                organizer = self._organizer(restore=True)
             undo_id = organizer.create_run(dest, dest, back, check=False)
             organizer.execute(undo_id)
             done = [t for t, i in zip(targets, organizer.items(undo_id)) if i['state'] == 'done']
             moved_back += len(done)
             failed += len(targets) - len(done)
             with self.database.write() as db:
-                for original, path, saved in done:
+                for original, path, saved, unknown in done:
                     db.execute('DELETE FROM manual_identities WHERE path=?', (path,))
-                    if saved:
+                    if unknown:
+                        kept += 1
+                    elif saved:
                         values = saved['db']
                         db.execute('UPDATE tracks SET title=?, artist=?, album=? WHERE path=?',
                                    (values.get('title', ''), values.get('artist', ''), values.get('album', ''), path))
-        return {'moved_back': moved_back, 'failed': failed}
-
-    @staticmethod
-    def _restore_file_tags(path: str, saved: dict) -> bool:
-        """Put the title, artist and album the save overwrote back into the file. Rewrites nothing that already matches."""
-        wanted = {k: saved.get(k, '') for k in RESTORED_FIELDS}
-        current = read_tags(Path(path))
-        if all(current.get(k, '') == wanted[k] for k in RESTORED_FIELDS):
-            return True
-        return restore_tags(path, wanted)
+        return {'moved_back': moved_back, 'failed': failed, 'tags_kept': kept}
 
     def _record_run(self, batch_id: str, run_id: str, before: dict) -> None:
         """``before`` is each file's title, artist and album as the review folder had them, so an undo can put them back."""
