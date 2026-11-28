@@ -858,6 +858,7 @@
   "m.library-holds.other": "The library now holds {n} indexed files.",
   "m.now-file": "Now: {file}",
   "err.organize_running": "An organization is already running.",
+  "err.review_folder_locked": "The review folder is in use by another program. Close it and try again.",
   "err.destination_is_source": "The organized folder cannot be the music folder.",
   "err.destination_inside_source": "The organized folder cannot be inside the music folder.",
   "err.source_inside_destination": "The music folder cannot be inside the organized folder.",

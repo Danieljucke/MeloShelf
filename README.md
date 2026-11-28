@@ -156,7 +156,7 @@ Click **Open organized folder**, or open **Organized Library** to browse the res
 ### 8. Correct unidentified tracks with Needs Review and Save all
 
 Tracks that could not be identified were moved, with their original names, to a folder named `Songs to check` inside the
-destination. The folder name is fixed and in French. **Needs Review** lists each of them with a player. Type the title,
+destination. The folder name is fixed and in English. **Needs Review** lists each of them with a player. Type the title,
 artist and album, or pick a suggested candidate. The edits are kept as drafts, so you can move between screens or reload
 the page. Then click **Save all changes and organize**, check the preview, and confirm with **Apply and move**.
 A title and an artist are required. The album may stay empty. A decision you made earlier is never replaced without

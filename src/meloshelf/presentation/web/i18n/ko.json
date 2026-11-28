@@ -858,6 +858,7 @@
   "m.library-holds.other": "라이브러리에 이제 색인된 파일 {n}개가 있습니다.",
   "m.now-file": "현재: {file}",
   "err.organize_running": "이미 정리가 진행 중입니다.",
+  "err.review_folder_locked": "검토 폴더를 다른 프로그램이 사용 중입니다. 닫은 뒤 다시 시도하세요.",
   "err.destination_is_source": "정리된 폴더는 음악 폴더와 같을 수 없습니다.",
   "err.destination_inside_source": "정리된 폴더는 음악 폴더 안에 있을 수 없습니다.",
   "err.source_inside_destination": "음악 폴더는 정리된 폴더 안에 있을 수 없습니다.",

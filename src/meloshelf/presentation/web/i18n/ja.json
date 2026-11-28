@@ -858,6 +858,7 @@
   "m.library-holds.other": "ライブラリには現在 {n} 件のファイルが登録されています。",
   "m.now-file": "処理中: {file}",
   "err.organize_running": "整理はすでに実行中です。",
+  "err.review_folder_locked": "レビュー用フォルダーを別のプログラムが使用中です。閉じてから、もう一度お試しください。",
   "err.destination_is_source": "整理先フォルダーを音楽フォルダーと同じにすることはできません。",
   "err.destination_inside_source": "整理先フォルダーを音楽フォルダーの中に置くことはできません。",
   "err.source_inside_destination": "音楽フォルダーを整理先フォルダーの中に置くことはできません。",

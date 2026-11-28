@@ -858,6 +858,7 @@
   "m.library-holds.other": "音乐库现在有 {n} 个已索引文件。",
   "m.now-file": "当前：{file}",
   "err.organize_running": "已有整理任务正在运行。",
+  "err.review_folder_locked": "审核文件夹正被其他程序使用。请关闭后重试。",
   "err.destination_is_source": "整理后的文件夹不能是音乐文件夹。",
   "err.destination_inside_source": "整理后的文件夹不能位于音乐文件夹内。",
   "err.source_inside_destination": "音乐文件夹不能位于整理后的文件夹内。",

@@ -131,6 +131,7 @@ MESSAGES = {
     'photo_fetch_failed': 'The photograph could not be fetched. Check the connection and try again.',
     # organizing
     'organize_running': 'An organization is already running.',
+    'review_folder_locked': 'The review folder is in use by another program. Close it and try again.',
     'destination_is_source': 'The organized folder cannot be the music folder.',
     'destination_inside_source': 'The organized folder cannot be inside the music folder.',
     'source_inside_destination': 'The music folder cannot be inside the organized folder.',

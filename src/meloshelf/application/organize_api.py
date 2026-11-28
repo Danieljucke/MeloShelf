@@ -10,7 +10,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from meloshelf.application import error_codes as ec
-from meloshelf.application.organize_service import DISMISSED_SETTING, OrganizeBusy, UnknownReviewBatch
+from meloshelf.application.organize_service import DISMISSED_SETTING, OrganizeBusy, ReviewFolderLocked, UnknownReviewBatch
 from meloshelf.infrastructure.organizer import DestinationError
 from meloshelf.domain.outcomes import describe
 from meloshelf.domain.review_groups import group_review_items, is_generic_name
@@ -156,6 +156,8 @@ def post(server, path: str, payload: dict) -> tuple[int, dict]:
             return 409, ec.body('organize_running')
         except UnknownReviewBatch:
             return 404, ec.body('review_batch_unknown')
+        except ReviewFolderLocked:
+            return 409, ec.body('review_folder_locked')
         except DestinationError as exc:
             # refused before anything moved: the batch is still undoable once the folder can take the copies
             return 409, ec.body(exc.code if exc.code in ec.MESSAGES else 'organize_failed')
@@ -275,15 +277,30 @@ def dismiss_review(server, payload: dict) -> tuple[int, dict]:
     if not dest or not server.organizer.review_roots(dest):
         return 409, ec.body('nothing_organized_yet')       # the review set is unknown: keep the saved choices untouched
     current = {_path_key(item['path']): item['path'] for item in review_items(server)}
-    wanted = {_path_key(path) for path in paths}
-    dismissed = _dismissed_keys(server)
+    saved = _saved_dismissals(server)
     if payload.get('undo'):
-        dismissed -= wanted
+        for path in paths:
+            saved.pop(_path_key(path), None)
     else:
-        dismissed |= wanted
-    kept = sorted(path for key, path in current.items() if key in dismissed)
-    server.store.set_setting(DISMISSED_SETTING, kept)
-    return 200, {'counts': {'waiting': len(current) - len(kept), 'dismissed': len(kept)}}
+        for path in paths:
+            key = _path_key(path)
+            if key in current:                       # only songs that are waiting now can be dismissed
+                saved[key] = current[key]
+    # A saved choice is dropped only when its file has left review; a short or empty listing never drops one.
+    roots = [_path_key(root) + os.sep for root in server.organizer.review_roots(dest)]
+    kept = {key: path for key, path in saved.items()
+            if os.path.isfile(path) and any(key.startswith(root) for root in roots)}
+    server.store.set_setting(DISMISSED_SETTING, sorted(kept.values()))
+    dismissed = sum(1 for key in current if key in kept)
+    return 200, {'counts': {'waiting': len(current) - dismissed, 'dismissed': dismissed}}
+
+
+def _saved_dismissals(server) -> dict:
+    """{normalised path: path as saved} for every dismissal stored."""
+    stored = server.store.get_setting(DISMISSED_SETTING, [])
+    if not isinstance(stored, list):
+        return {}
+    return {_path_key(path): path for path in stored if isinstance(path, str)}
 
 
 def library(server) -> dict:

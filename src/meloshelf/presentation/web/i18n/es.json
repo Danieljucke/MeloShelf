@@ -858,6 +858,7 @@
   "m.library-holds.other": "La biblioteca contiene ahora {n} archivos indexados.",
   "m.now-file": "Ahora: {file}",
   "err.organize_running": "Ya hay una organización en curso.",
+  "err.review_folder_locked": "Otro programa está usando la carpeta de revisión. Ciérrala e inténtalo de nuevo.",
   "err.destination_is_source": "La carpeta organizada no puede ser la carpeta de música.",
   "err.destination_inside_source": "La carpeta organizada no puede estar dentro de la carpeta de música.",
   "err.source_inside_destination": "La carpeta de música no puede estar dentro de la carpeta organizada.",
