@@ -24,11 +24,11 @@ DEFAULT_DEST_NAME = 'Organized music'
 
 
 def default_folders(home: Path) -> tuple[str, str]:
-    """First-run pair: the Music folder when there is one, else the profile folder. The organized folder is ``Organized music``
-    in the profile; when the profile itself is the source, the existing destination rule refuses that pair."""
+    """First-run pair. The source is the Music folder when there is one; otherwise it is left empty so the person chooses it.
+    The destination is ``Organized music`` in the profile and is never nested in the source."""
     music = home / 'Music'
-    source = music if music.is_dir() else home
-    return str(source), str(home / DEFAULT_DEST_NAME)
+    source = str(music) if music.is_dir() else ''
+    return source, str(home / DEFAULT_DEST_NAME)
 
 
 def remembered_folders(server) -> dict:

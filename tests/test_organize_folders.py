@@ -7,16 +7,23 @@ from test_organize_api import app, call  # noqa: F401  (fixture and helper)
 from test_organize_service import library  # noqa: F401  (fixture used by the app fixture)
 
 
+def _inside(child: str, parent: str) -> bool:
+    child, parent = Path(child).resolve(), Path(parent).resolve()
+    return child != parent and parent in child.parents
+
+
 def test_defaults_with_a_music_folder(tmp_path):
     (tmp_path / 'Music').mkdir()
     source, dest = default_folders(tmp_path)
     assert source == str(tmp_path / 'Music')
     assert dest == str(tmp_path / 'Organized music')
+    assert not _inside(dest, source) and not _inside(source, dest)
 
 
-def test_defaults_without_a_music_folder_use_the_profile_and_a_sibling_destination(tmp_path):
+def test_defaults_without_a_music_folder_leave_the_source_empty_and_never_nest(tmp_path):
     source, dest = default_folders(tmp_path)
-    assert source == str(tmp_path)
+    assert source == ''
+    assert not _inside(dest, str(tmp_path / 'Music'))
     assert dest == str(tmp_path / 'Organized music')
 
 
