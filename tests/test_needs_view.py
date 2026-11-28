@@ -1,0 +1,157 @@
+"""Needs Review: quick fixes that settle whole groups, a 20-per-page list, a sort in batches of 500 and Undo.
+The screen is checked on the page source; its behaviour runs in the browser."""
+import json
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / 'src' / 'meloshelf' / 'presentation' / 'web'
+PAGE = (WEB / 'index.html').read_text(encoding='utf-8')
+CATALOGS = {path.stem: json.loads(path.read_text(encoding='utf-8')) for path in sorted((WEB / 'i18n').glob('*.json'))}
+REMOVED_KEYS = ('need.save', 'need.save_all', 'need.preview.title', 'need.preview.apply', 'need.preview.back',
+                'need.preview.overwrite', 'need.preview.counts', 'need.bar.modified', 'need.bar.modified.one',
+                'need.bar.modified.other', 'need.bar.incomplete', 'need.report.title', 'need.report.moved',
+                'need.report.skipped', 'need.report.failed', 'need.report.retry', 'need.running', 'need.cand.because',
+                'need.cand.filename', 'need.use', 'need.order.ask', 'need.empty', 'need.why.tag', 'need.why.folder',
+                'need.why.recurring', 'need.why.known_artist')
+
+
+def needs_section() -> str:
+    start = PAGE.index('<section data-v="needs"')
+    return PAGE[start:PAGE.index('</section>', start)]
+
+
+def block(start_marker: str) -> str:
+    """The text of one function or const block, from its marker to the matching closing brace."""
+    start = PAGE.index(start_marker)
+    depth = 0
+    for index in range(start, len(PAGE)):
+        char = PAGE[index]
+        if char == '{':
+            depth += 1
+        elif char == '}':
+            depth -= 1
+            if depth == 0:
+                return PAGE[start:index + 1]
+    raise AssertionError(f'no end for {start_marker}')
+
+
+def test_review_view_renders_groups_before_the_list():
+    section = needs_section()
+    assert section.index('id="needFixes"') < section.index('id="needRows"')
+    assert section.index('id="needRows"') < section.index('id="needPager"')
+
+
+def test_resolve_many_is_chunked_at_500():
+    assert re.search(r'const NEED_CHUNK\s*=\s*500\b', PAGE)
+    sort = block('async function needSortInto(')
+    assert 'NEED_CHUNK' in sort and 'i+=NEED_CHUNK' in sort
+    assert "api('/api/organize/resolve-many'" in sort
+    assert 'needWaitBatch(' in sort, 'each chunk is waited for before the next one starts'
+    wait = block('async function needWaitBatch(')
+    assert "api('/api/organize/status')" in wait and 'st.running' in wait and 'batch_id' in wait
+
+
+def test_sort_and_leave_offer_undo():
+    run = block('async function needRun(')
+    assert 'needSortInto(' in run and 'needAnnounce(' in run
+    assert "api('/api/organize/review/dismiss'" in run
+    announce = block('function needAnnounce(')
+    assert 'toast(' in announce and 'needUndoRun(' in announce
+    undo = block('async function needUndoRun(')
+    assert "api('/api/organize/review/undo'" in undo and 'reverse()' in undo
+    assert "api('/api/organize/review/dismiss'" in undo and 'undo:true' in undo
+    assert 'tags_kept' in undo, 'tags kept are reported in the follow-up toast'
+    assert 'moved_back' in undo
+
+
+def test_page_size_is_20():
+    assert re.search(r'const NEED_PER\s*=\s*20\b', PAGE)
+    assert 'needPage*NEED_PER' in block('function needRenderRows('), 'the list shows one page at a time'
+
+
+def test_no_per_card_save_button():
+    assert 'need-save' not in PAGE and 'needSaveAll' not in PAGE and 'needList' not in PAGE
+    assert 'need.save' not in PAGE.replace('need.save_all', '')
+    for name, data in CATALOGS.items():
+        assert not [key for key in data if key == 'need.save' or key.startswith('need.save.')], name
+    assert 'data-i18n="need.save' not in needs_section()
+
+
+def test_drafts_autosave_under_the_existing_key():
+    assert "'meloshelf.needdraft'" in PAGE
+    assert 'localStorage.setItem' in block('const needPersist=')
+
+
+def test_after_any_change_the_review_is_fetched_again_and_the_badge_follows_counts():
+    load = block('async function loadNeeds(')
+    assert "api('/api/organize/review')" in load and 'setBadge(' in load and 'counts.waiting' in load
+    assert 'loadNeeds()' in block('async function needRun(')
+    assert 'loadNeeds()' in block('async function needUndoRun(')
+    assert 'loadNeeds()' in block('async function needKeep(')
+
+
+def test_quick_fixes_are_rendered_from_groups_keyed_by_group_key():
+    fixes = block('function needRenderFixes(')
+    assert 'needGroups' in fixes and 'g.key' in fixes and 'data-key' in fixes
+    for kind in ('artist_title', 'folder', 'no_name'):
+        assert f"'{kind}'" in fixes, kind
+    assert "api('/api/organize/review/dismiss'" in block('async function needKeep(')
+
+
+def test_artist_title_swap_reverses_the_whole_group_reading():
+    reading = block('function needReading(')
+    assert "source==='filename'" in reading and "order==='artist_title'" in reading
+    assert 'swapped' in reading
+
+
+def test_the_action_bar_shows_ready_and_waiting_and_both_actions():
+    section = needs_section()
+    for marker in ('id="needReady"', 'id="needWaiting"', 'id="needLeave"', 'id="needSort"', 'class="action-bar"'):
+        assert marker in section, marker
+
+
+def test_the_song_list_uses_the_shared_player_and_combo_without_native_controls():
+    section = needs_section()
+    for tag in ('<audio', '<select', 'type="checkbox"', 'type="range"', 'controls'):
+        assert tag not in section, tag
+    rows = block('function needRenderRows(')
+    assert 'UI.player(' in rows and 'UI.combo(' in rows
+
+
+def test_empty_state_shows_when_nothing_is_waiting():
+    section = needs_section()
+    assert 'id="needEmpty"' in section and 'class="card empty"' in section
+    assert "needEmpty').hidden" in block('function needRenderAll(')
+
+
+def test_player_reports_failure_only_after_play_and_stays_silent_before():
+    player = block('function player(root,src)')
+    assert 'pressed' in player and "tx('ui.unavailable'" in player
+    assert "tx('err.audio_unplayable'" in player
+
+
+def test_home_busy_state_only_touches_home_controls():
+    assert "document.querySelectorAll('#homeForm [data-pick]')" in PAGE
+    assert "document.querySelectorAll('[data-pick]').forEach(b=>{b.disabled" not in PAGE
+
+
+def test_removed_need_keys_are_gone_from_every_catalog_and_page():
+    for key in REMOVED_KEYS:
+        assert f'"{key}"' not in PAGE, key
+        for name, data in CATALOGS.items():
+            assert key not in data, (name, key)
+
+
+def test_every_needs_key_exists_in_all_eight_catalogs():
+    keys = set(re.findall(r"T\('(need\.[a-z_.]+)'", PAGE)) | set(re.findall(r'data-i18n="(need\.[^"]+)"', PAGE))
+    keys |= set(re.findall(r"TN\('(need\.[a-z_.]+)'", PAGE)) | {'ui.unavailable'}
+    assert len(CATALOGS) == 8 and {'en', 'fr', 'es', 'pt', 'ja', 'zh-Hans', 'ko', 'hi'} == set(CATALOGS)
+    for name, data in CATALOGS.items():
+        for key in keys:
+            if key.endswith('.one') or key.endswith('.other'):
+                continue
+            if key + '.one' in data or key + '.other' in data:
+                assert key + '.one' in data and key + '.other' in data, (name, key)
+            else:
+                assert data.get(key), (name, key)
