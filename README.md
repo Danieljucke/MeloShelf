@@ -5,53 +5,59 @@
 <h1 align="center">MeloShelf</h1>
 
 <p align="center">A local-first Windows music organizer that identifies tracks, completes missing metadata,<br>
-sorts audio files into Artist and Album folders, and sets uncertain recordings aside for you to review.</p>
+sorts audio files into Artist and Album folders, and sets uncertain songs aside for you to review.</p>
 
 <p align="center">
-  <img src="Assets/screenshots/01-home.png" alt="MeloShelf home screen with the music folder, the organized folder and the Organize my music button" width="760">
+  <img src="Assets/screenshots/01-home.png" alt="MeloShelf Home screen with the Take music from and Put sorted music in folder cards and the Organize my music button" width="760">
 </p>
 
-MeloShelf takes a folder of mixed music and a destination folder. Files whose tags are reliable keep their own
-metadata. Files with missing or doubtful tags are identified from their sound. Every file is then moved to
-`Artist/Album/NN - Title.ext`. Anything MeloShelf cannot identify with confidence goes to a separate review folder
-and is listed in the app, where you can fill in the details and send it to the right place.
+MeloShelf takes a folder of mixed music and a folder for the organized library. Files whose tags are reliable keep their
+own metadata. Files with missing or doubtful tags are identified from their sound. Every file is then moved to
+`Artist/Album/NN - Title.ext`. Songs MeloShelf cannot identify with confidence wait in a folder called `Songs to check`,
+and you sort them from the Needs Review screen.
 
 It runs on your own computer. The interface opens in your web browser and is served only to your machine
 (`127.0.0.1`). Your audio is never uploaded.
 
 ## Key features
 
-- **Safe moves.** Nothing moves until you confirm a preview. Each file is copied or renamed to a temporary name,
-  verified with SHA-256, published, and only then is the original removed. If anything cannot be verified, the original stays.
+- **Safe moves.** Nothing moves until you confirm. Each file is copied or renamed to a temporary name, verified with
+  SHA-256, published, and only then is the original removed. If anything cannot be verified, the original stays.
 - **Crash recovery.** Every step is written to a journal. If the app or the computer stops in the middle of a move,
   the next run settles the interrupted file first, so nothing is lost or duplicated.
 - **Identification by sound.** Chromaprint fingerprints are looked up on AcoustID and enriched from MusicBrainz.
   Results are ranked on evidence and are never presented as certain.
-- **Human review.** Unresolved tracks are listed with an audio player and any suggested candidates. You correct many songs
-  at once and apply them with **Save all changes**.
+- **Quick fixes for whole groups.** Needs Review can settle many songs at once, for example songs named
+  `Artist - Title`, songs that all come from one folder, or songs with no useful name. Anything left is listed song by
+  song, with a player.
+- **An easy library.** Browse your artists in a grid, search and sort them, and open an artist page to see albums,
+  songs without an album and songs where the artist is featured. Play songs inside MeloShelf.
 - **Album covers and artist photographs.** Covers come from your own files, MusicBrainz and the Cover Art Archive.
   Artist photographs come from Wikimedia Commons with attribution. Each image is labelled by how sure MeloShelf is.
   When nothing trustworthy is found, MeloShelf says so instead of guessing.
 - **One folder per primary artist.** `Artist feat. Guest` and `Artist & Guest` are filed under `Artist`, while real group
   names such as `Simon & Garfunkel` are kept whole.
-- **Eight interface languages** (English plus seven machine-drafted translations).
+- **Plain settings.** Settings explains each choice in everyday words and saves as you change it. Expert options are
+  kept in their own section.
+- **Eight interface languages** (English plus seven machine-drafted translations) and a light, dark or Windows-matching
+  appearance.
 
 ## Download and installation
 
 **Supported platform:** Windows 10 or 11, 64-bit. macOS and Linux have not been tested.
 
-**Windows installer.** Download `MeloShelf-0.2.1-Setup.exe` (a per-user installer with no administrator rights and no
-Python needed) or `MeloShelf-0.2.1-portable-win64.zip` (unzip and run `MeloShelf\MeloShelf.exe`) from the
-[v0.2.1 release](https://github.com/Danieljucke/MeloShelf/releases/tag/v0.2.1). Check the download against `SHA256SUMS.txt`
+**Windows installer.** Download `MeloShelf-0.3.0-Setup.exe` (a per-user installer with no administrator rights and no
+Python needed) or `MeloShelf-0.3.0-portable-win64.zip` (unzip and run `MeloShelf\MeloShelf.exe`) from the
+[v0.3.0 release](https://github.com/Danieljucke/MeloShelf/releases/tag/v0.3.0). Check the download against `SHA256SUMS.txt`
 from the same release:
 
 ```powershell
-Get-FileHash .\MeloShelf-0.2.1-Setup.exe -Algorithm SHA256
+Get-FileHash .\MeloShelf-0.3.0-Setup.exe -Algorithm SHA256
 ```
 
 The installer is not code-signed, so Windows SmartScreen will show a warning the first time it is run. Choose **More info**,
 then **Run anyway**. The exact source for these binaries is the tag
-[v0.2.1](https://github.com/Danieljucke/MeloShelf/tree/v0.2.1) of this repository, and `packaging\build.ps1` rebuilds them
+[v0.3.0](https://github.com/Danieljucke/MeloShelf/tree/v0.3.0) of this repository, and `packaging\build.ps1` rebuilds them
 (see [Build from source](#build-from-source)).
 
 **From source.** You need Python 3.11 or newer.
@@ -69,17 +75,21 @@ MeloShelf prints its address and opens it in your browser.
 ## Quick start
 
 1. Start MeloShelf. The Home screen opens in your browser.
-2. Choose the music folder and the folder where the organized library should be built.
-3. Click **Organize my music**, read the preview, then click **Move my files**.
-4. Open **Needs Review** for any track that could not be identified.
+2. Check the two folder cards. MeloShelf takes music from your Music folder and puts sorted music in an
+   **Organized music** folder next to it. Click **Change** on either card to pick other folders.
+3. Click **Organize my music**, read the confirmation, then click **Move my files**.
+4. Open **Needs Review** for any songs that could not be identified.
 
-Identification by sound needs Chromaprint (`fpcalc`) and a free AcoustID key. Without them, MeloShelf still organizes
-music with reliable tags and sends the rest to review. Setup is described in step 2 of the guide.
+Identification by sound needs Chromaprint (`fpcalc`) and a free AcoustID key. Without them, MeloShelf still sorts songs
+with reliable names and tags and sends the rest to Needs Review. Setup is described in step 2 of the guide.
 
 ## Step-by-step guide
 
 MeloShelf **moves** your files after you confirm. It does not leave a second copy behind. Keep a backup of anything
 irreplaceable before you organize it for the first time.
+
+The app has four places, listed in the menu on the left: **Home**, **Library**, **Needs Review** (with a count of songs
+that wait for you) and **Settings**. On a small window the menu opens from a button at the top.
 
 ### 1. Install and launch
 
@@ -87,103 +97,157 @@ Run the installer and start **MeloShelf** from the Start menu, or run `python -m
 with **Open MeloShelf** and **Quit** appears and the interface opens in your browser. Starting MeloShelf a second time
 reopens the running instance instead of starting another.
 
-### 2. Set up fpcalc and the optional recognition services
+### 2. Set up song recognition
 
-This step is only needed for recognition by sound. You can skip it and come back later.
+This step is only needed for recognition by sound. You can skip it and come back later. Until it is set up, Home shows a
+**Song recognition is not set up** card with a **Set it up (2 minutes)** button. Settings shows the same two steps
+with a status card.
 
-1. **Chromaprint (`fpcalc`).** Download the Windows command-line build from <https://acoustid.org/chromaprint> and extract it,
-   for example to `C:\Tools\chromaprint`. MeloShelf finds it on your `PATH`, in common folders such as `C:\Tools\chromaprint`
-   and `%LOCALAPPDATA%\chromaprint`, or at the path you enter in **Settings**. MeloShelf does not download or bundle it.
-   After installing it, click **Check again** on the Home screen. No restart is needed.
-2. **AcoustID key.** Create a free application key at <https://acoustid.org/new-application> and paste it into
-   **Settings, Identification services**. It is stored in the Windows Credential Manager and is not shown again.
-3. **MusicBrainz contact (optional).** MusicBrainz asks applications to identify themselves. Enter a contact in Settings.
-   Without it, MeloShelf skips release enrichment instead of sending anonymous requests.
+1. **Install the listening tool (Chromaprint).** Download the free Windows build from <https://acoustid.org/chromaprint>,
+   open the zip and put the folder in `C:\Tools`. MeloShelf finds it on its own, on your `PATH` and in common install
+   folders. You can also give its full path under **Expert settings**. MeloShelf does not download or bundle it. Click
+   **I did it, check again**. No restart is needed.
+2. **Paste your recognition key.** Sign in on <https://acoustid.org/new-application>, create a free application key,
+   and paste it into the key box in Settings. The key is stored in the Windows Credential Manager. The key row in
+   Expert settings has a **Test** button.
+3. **Email for MusicBrainz (optional).** MusicBrainz asks applications to identify themselves. Enter an email address
+   under **Expert settings**. Without it, MeloShelf skips release details instead of sending anonymous requests.
 
-Each row in Settings has a **Test** button.
+### 3. Choose the folders
 
-### 3. Choose the source folder
+On Home, two cards show where your music comes from and where it goes.
 
-On Home, type the path of the folder that holds your music or click **Choose**. MeloShelf reads
-`.mp3 .flac .m4a .aac .ogg .opus .wav .aiff .aif` files in that folder and its subfolders. Symbolic links are skipped.
+- **Take music from** is the folder MeloShelf reads. It starts on your Music folder. If there is no Music folder, the
+  card is empty and asks you to choose one.
+- **Put sorted music in** is where the organized library is built. It starts on an **Organized music** folder next to
+  your Music folder.
 
-### 4. Choose the destination folder
+Click **Change** on either card to pick another folder. MeloShelf remembers the folders you choose. It reads
+`.mp3 .flac .m4a .aac .ogg .opus .wav .aiff .aif` files in the source folder and its subfolders. Symbolic links are
+skipped.
 
-Choose where the organized library should be built. The destination cannot be inside the music folder, and the music
-folder cannot be inside the destination, so organized output is never scanned again as source. If the destination is on
-another drive, MeloShelf says so and checks the free space before it starts.
+The destination cannot be inside the music folder, and the music folder cannot be inside the destination, so organized
+output is never scanned again as source. If the destination is on another drive, MeloShelf says so and checks the free
+space before it starts.
 
 <p align="center">
-  <img src="Assets/screenshots/01-home.png" alt="Home screen with numbered steps: choose the music folder, choose the destination, click Organize my music" width="760">
+  <img src="Assets/screenshots/01-home.png" alt="Home screen with the Take music from and Put sorted music in cards, each with a Change button, and the Organize my music button" width="760">
 </p>
 
-### 5. Scan and identify
+### 4. Check the confirmation
 
-Click **Organize my music**. MeloShelf scans the folder without changing anything, then shows a preview. Once you
-confirm, it reports each stage separately: scanning, completing missing information, planning folders, looking for album
-covers, and moving. **Pause** and **Stop** are available while it runs.
+Click **Organize my music**. MeloShelf looks through the source folder without changing anything, then asks
+**Ready to sort N songs?**. The confirmation gives honest counts: how many songs go into Artist and Album folders, how
+many wait in **Songs to check**, and how many will be recognised first. It also lists where the first songs will go.
+
+Click **Move my files** to start, or **Cancel** to leave everything where it is. This is the only confirmation for a
+whole folder. Your songs are moved, not copied, and each one is checked in its new place before the original is removed.
 
 <p align="center">
-  <img src="Assets/screenshots/02-scanning.png" alt="Progress screen listing each stage with Pause and Stop buttons" width="760">
+  <img src="Assets/screenshots/03-preview.png" alt="Confirmation dialog asking to sort 600 songs, with what will happen, a folded See where each song goes list, and the Move my files and Cancel buttons" width="760">
 </p>
 
-A file keeps its own tags when it has a real title and artist and the tags do not contradict its file name. Files with
-numeric or generic names, or missing or conflicting tags, are identified by sound when fpcalc and an AcoustID key are set up.
+### 5. Watch the progress
 
-### 6. Preview and confirm
+Home then shows the progress in four steps: **Finding your songs**, **Recognising unknown songs**,
+**Adding album covers** and **Moving them into Artist and Album folders**. A count shows how many songs are done.
+Use **Pause** to hold the run, **Continue** to resume it and **Stop** to end it. The moves already made stay safe.
 
-The preview lists where each file will go. Nothing has moved yet. Click **Move my files** to start, or **Cancel**.
+You can close the window at any time, and MeloShelf continues where it stopped. If the run was interrupted, Home shows
+**Resume**.
 
 <p align="center">
-  <img src="Assets/screenshots/03-preview.png" alt="Preview listing each file and its planned Artist and Album destination, with Move my files and Cancel" width="760">
+  <img src="Assets/screenshots/02-scanning.png" alt="Progress screen with the four steps, a count of songs done, and Pause and Stop buttons" width="760">
 </p>
 
-When the run ends, the result screen lists the files found, moved, identified automatically, awaiting review,
-already in place and failed.
+### 6. Read the result
+
+When the run ends, the result shows three tiles: songs sorted, songs that need your help, and problems. If some songs
+need you, **Help with N songs** takes you to Needs Review. **Open organized music** opens the organized folder.
 
 <p align="center">
-  <img src="Assets/screenshots/04-completed.png" alt="Completion screen with totals and buttons to open the organized folder or review unresolved tracks" width="760">
+  <img src="Assets/screenshots/04-completed.png" alt="Result screen with three tiles for songs sorted, songs needing help and problems, and the Help with songs and Open organized music buttons" width="760">
 </p>
 
-### 7. Open the organized Artist and Album folders
+### 7. Explore your library
 
-Click **Open organized folder**, or open **Organized Library** to browse the result inside MeloShelf.
+Click **Library**. It shows a grid of your artists with a summary of how many songs and artists you have. Use the search
+box to find an artist, album or song, and sort by **Artist A to Z**, **Recently added** or **Most songs**.
+
+Open an artist to see the albums with their covers, **Songs without an album**, and **Also featured on** for songs where
+the artist appears as a guest. Songs play inside MeloShelf. A banner at the top shows how many songs still need your help,
+with a link to **Needs Review**.
 
 <p align="center">
-  <img src="Assets/screenshots/05-library.png" alt="Organized Library showing artists, albums, cover art and track lists" width="760">
+  <img src="Assets/screenshots/05-library.png" alt="Library screen with a search box, a sort menu and a grid of artist cards showing each artist and their song count" width="760">
 </p>
 
-### 8. Correct unidentified tracks with Needs Review and Save all
-
-Tracks that could not be identified were moved, with their original names, to a folder named `À vérifier` inside the
-destination. The folder name is fixed and in French. **Needs Review** lists each of them with a player. Type the title,
-artist and album, or pick a suggested candidate. The edits are kept as drafts, so you can move between screens or reload
-the page. Then click **Save all changes and organize**, check the preview, and confirm with **Apply and move**.
-A title and an artist are required. The album may stay empty. A decision you made earlier is never replaced without
-your confirmation.
-
 <p align="center">
-  <img src="Assets/screenshots/06-review.png" alt="Needs Review with four edited songs, the Save all changes button and a preview of the planned moves" width="760">
+  <img src="Assets/screenshots/07-artists.png" alt="Artist page with the artist's name, album and song counts, and each album with its songs and play buttons" width="760">
 </p>
 
-### 9. Browse canonical artists, albums, photographs and covers
+### 8. Sort songs in Needs Review
 
-The **Artists** view shows one entry per primary artist. Open an artist to see the albums, covers, collaborations and the
-original credit of each song. **Find artist photographs** and **Find album covers** fetch images and label each as
-confirmed, suggested or missing. Artists without a photograph show their initials. Under **Organized Library**, **Merge
-collaboration folders** can tidy folders that an earlier run created for credits such as `Artist & Guest`. It shows a dry
-run first and offers an undo.
+Needs Review lists the songs that could not be identified with enough certainty. They stay unchanged in the
+**Songs to check** folder inside your destination until you tell MeloShelf what they are. The screen has two parts.
+
+- **Quick fixes** settle whole groups at once. Each card says how many songs it covers and offers a button such as
+  **Use this for 12 songs**:
+  - Songs named `Artist - Title`. MeloShelf reads both from the file name. If the order is the other way round, switch it.
+  - Songs from one folder. Give them the same artist, album or both. Leave a box empty to skip it.
+  - Songs with no useful name, such as `01.mp3` or `track07.mp3`. Nothing is deleted.
+  - Songs to keep as they are. They stay in **Songs to check**.
+- **Song by song** lists the rest, 20 to a page. Each row has a player and the **Title**, **Artist** and **Album** fields.
+  Your typing is saved as you go. **Skip** sets a song aside for now and **Bring back** returns it. If you already made a
+  choice for a song and the new one differs, MeloShelf asks you to confirm with **Replace my earlier choice**.
+
+A bar at the bottom counts the songs that are ready. Click **Sort N songs** to move them into Artist and Album folders,
+or **Leave the rest as they are** to sort the ready songs and keep the others in **Songs to check**. A title and an
+artist are required. The album may stay empty.
+
+Every sort and every leave shows a short message with an **Undo** button, which stays for eight seconds. Undo puts the
+songs back in the list and moves them back to where they were.
+
+If you organized music with an earlier version of MeloShelf, a review folder with another name is renamed to
+**Songs to check** the first time it is used.
 
 <p align="center">
-  <img src="Assets/screenshots/07-artists.png" alt="Artists view with initials avatars and the artist cleanup section that groups a featured credit under one artist" width="760">
+  <img src="Assets/screenshots/06-review.png" alt="Needs Review screen with quick fix cards, a song-by-song list with a player and Title, Artist and Album fields, and the Sort songs bar" width="760">
+</p>
+
+### 9. Change your settings
+
+Open **Settings**. Each change is saved as soon as you make it, and the page confirms with **Saved**.
+
+- **Song recognition** shows whether the listening tool and the key are ready. Until they are, the two guided steps from
+  step 2 appear here.
+- **Language** and **Appearance** (same as Windows, light or dark).
+- **Sort songs on their own.** When it is on, MeloShelf approves a recording it is sure about without asking. It never
+  chooses the album edition for you.
+- **How sure must MeloShelf be** sets how careful that is: **Very sure** sorts only the songs it is very sure about,
+  **Sure (recommended)** suits most people, and **Fairly sure** sorts more songs on their own, so a few may need fixing
+  later.
+- **Find album covers and artist photos.** Only pictures MeloShelf is sure about are added.
+- **Expert settings** holds the options most people never need: the AcoustID key, the email for MusicBrainz, the
+  location of the listening tool, the extra picture sources (Fanart.tv and TheAudioDB, each with its own key), **Strict
+  checks** (a matching length or artist alone is never enough to sort a song), **Ask me about unclear songs** (when two
+  matches are about equally likely, the song waits for you), and **Tidy collaboration folders**.
+
+**Tidy collaboration folders** moves songs from folders named after a collaboration, such as `Artist & Guest`, into the
+folder of the main artist. You see a preview first, nothing moves until you confirm, and an undo is offered afterwards.
+
+<p align="center">
+  <img src="Assets/screenshots/08-settings.png" alt="Settings screen with the song recognition status card, Language and Appearance choices, the sorting switches and the certainty choices" width="760">
 </p>
 
 The screenshots use disposable demonstration files with invented artist names. The demo audio is silent.
 
 ## Example organized folder
 
+The destination folder holds one folder per artist, and the **Songs to check** folder for songs waiting in Needs Review.
+
 ```
-Library/
+Organized music/
   Lumen Harbor/
     Salt Air/
       01 - Low Tide Radio.mp3
@@ -192,7 +256,8 @@ Library/
   The Quiet Orchard/
     Late Bloom/
       01 - Windfall.mp3
-  À vérifier/
+  Songs to check/
+    01.mp3                       (waiting in Needs Review, original name kept)
     track07.mp3                  (waiting in Needs Review)
 ```
 
@@ -249,9 +314,10 @@ A value saved in MeloShelf takes precedence over the environment variable. Comma
 | `--port N` | Use a fixed loopback port |
 | `--db PATH` | Use another library file |
 
-Automatic approval of a recognized recording needs a score of at least 80 by default (adjustable from 50 to 100), one
-independent matching signal, and no contradicting tag or duration. It confirms the recording only and never chooses an album
-edition. The score is a ranking heuristic, not a probability.
+Automatic approval of a recognized recording needs a score of at least 80 by default, one independent matching signal,
+and no contradicting tag or duration. In Settings, **How sure must MeloShelf be** offers three steps: Very sure (90),
+Sure (80, the default) and Fairly sure (70). Approval confirms the recording only and never chooses an album edition.
+The score is a ranking heuristic, not a probability.
 
 ## Build from source
 
@@ -284,7 +350,7 @@ Commits follow Conventional Commits, and the branches are `main`, `dev`, `test`,
 - Chromaprint is not bundled. You install it yourself.
 - The seven non-English interface languages are machine drafts that native speakers have not reviewed.
 - Recognition accuracy has not been measured against human-labelled data.
-- The review folder name `À vérifier` is fixed and in French.
+- The review folder name `Songs to check` is fixed in English, so it never changes with the interface language.
 - Several artists in one tag are split reliably only on commas, semicolons, `feat.`, `&`-style joiners and, between
   multi-word names, the ID3 slash. A hyphen-joined credit stays whole and can be merged later.
 - The page requests its fonts from Google Fonts and falls back to system fonts when offline.
@@ -305,7 +371,7 @@ not present itself as the official MeloShelf or reuse the logo.
 
 **Windows binaries and source.** The installer and the portable ZIP bundle `mutagen` (GPL-2.0-or-later) and other components
 listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), each under its own licence. The corresponding source for the
-exact binaries is the tag [v0.2.1](https://github.com/Danieljucke/MeloShelf/tree/v0.2.1), together with the build script in
+exact binaries is the tag [v0.3.0](https://github.com/Danieljucke/MeloShelf/tree/v0.3.0), together with the build script in
 `packaging/` and the dependency versions in the notices. The licence texts are included in the application's `licenses` folder and in the
 `dist-info` folders next to the executable.
 

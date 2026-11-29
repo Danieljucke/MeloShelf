@@ -12,21 +12,80 @@ from dataclasses import replace
 import os
 import threading
 import time
+import uuid
 from pathlib import Path
 
 from meloshelf.domain.artists import canonical_key
 from meloshelf.domain.classify import Recognized, decide, fields_to_write, needs_recognition
 from meloshelf.domain.filename_order import OrderHints, recurring_sides
 from meloshelf.domain.models import is_unknown_name
-from meloshelf.domain.organize import REVIEW_FOLDER, PlanEntry, canonical_spellings, plan_destinations, safe_component
+from meloshelf.domain.organize import LEGACY_REVIEW_FOLDERS, REVIEW_FOLDER, PlanEntry, canonical_spellings, plan_destinations, safe_component
 from meloshelf.infrastructure.match_store import MatchStore
-from meloshelf.infrastructure.organizer import DestinationError, Organizer, WorkItem, check_destination
+from meloshelf.infrastructure.organizer import DestinationError, Organizer, WorkItem, check_destination, file_sha256
+from meloshelf.infrastructure.path_registry import json_setting_names_under, legacy_records_under, rekey_folder, rekey_json_setting
 from meloshelf.infrastructure.repository import LibraryRepository
+from meloshelf.infrastructure.tag_writer import restore_tags
+from meloshelf.infrastructure.tags import read_tags, read_tags_or_none
 
 log = logging.getLogger(__name__)
 SETTING = 'organize_workflow'
+DISMISSED_SETTING = 'review_dismissed'      # full paths of review songs the person chose to leave as they are
 TERMINAL = ('completed', 'completed_with_errors', 'failed', 'cancelled', 'paused', 'interrupted', 'idle')
 APPROVED = ('AUTO_APPROVED', 'USER_APPROVED')
+RUNNING_PHASES = ('scanning', 'recognizing', 'planning', 'artwork', 'moving')
+RESTORED_FIELDS = ('title', 'artist', 'album')
+
+
+class OrganizeBusy(Exception):
+    """Something is already moving or scanning files; nothing else may change them at the same time."""
+
+
+class ReviewFolderLocked(Exception):
+    """The review folder still has its old name and the system will not rename it now; nothing may move into it yet."""
+
+
+class UnknownReviewBatch(Exception):
+    """No saved review batch has this id."""
+
+
+def _restore_for_undo(path: str, tags: dict, cover: str = '') -> bool:
+    """The undo's tagger, run by the engine on the verified copy only. A failure raises OSError, which makes the engine
+    drop the copy and leave the organized original exactly where it is."""
+    try:
+        restored = restore_tags(path, tags)
+    except Exception as exc:
+        raise OSError(f'tags could not be restored ({type(exc).__name__})') from exc
+    if not restored:
+        raise OSError('tags could not be restored')
+    return True
+
+
+def _baseline(path: str) -> dict | None:
+    """The file's title, artist and album before a save touches it; None when the file cannot be read (unknown, not empty)."""
+    tags = read_tags_or_none(Path(path))
+    return None if tags is None else {k: v for k, v in tags.items() if k in RESTORED_FIELDS}
+
+
+def _never_same_volume(source: str, folder: str) -> bool:
+    """Undo copies and verifies instead of renaming, so the original is never the copy that gets its tags rewritten."""
+    return False
+
+
+def _batch_key(batch_id: str) -> str:
+    return f'review_batch:{batch_id}'
+
+
+def _inside(path: str, folder: str) -> bool:
+    return os.path.normcase(os.path.abspath(path)).startswith(os.path.normcase(os.path.abspath(folder)) + os.sep)
+
+
+def _renamed_review_path(path: str, root: str) -> str:
+    """A review path recorded under a legacy folder name, spelled under the current review folder."""
+    for name in LEGACY_REVIEW_FOLDERS:
+        legacy = os.path.join(root, name)
+        if _inside(path, legacy):
+            return os.path.join(root, REVIEW_FOLDER, os.path.relpath(path, legacy))
+    return path
 
 
 def normalize_folder(path: str) -> str:
@@ -68,8 +127,10 @@ class OrganizeService:
         self.store = MatchStore(database)
         self.repo = LibraryRepository(database)
         self._lock = threading.RLock()
+        self._migrate_lock = threading.RLock()  # one review-folder migration at a time
         self._thread: threading.Thread | None = None
         self._control: str | None = None
+        self._undoing = False                   # an undo is moving files back: no run may start until it finishes
         self._status = self._load()
         if self._status['phase'] not in TERMINAL:                     # the process that was running it is gone
             self._status['phase'] = 'interrupted'
@@ -95,7 +156,10 @@ class OrganizeService:
                 self._status['phases_seen'].append(phase)
             self._persist()
 
-    def _organizer(self) -> Organizer:
+    def _organizer(self, *, restore: bool = False) -> Organizer:
+        if restore:
+            return Organizer(self.database, tagger=_restore_for_undo, free_space=self.free_space, hooks=self.hooks,
+                             mode=self.mode, same_volume=_never_same_volume)
         return Organizer(self.database, tagger=self.tagger, free_space=self.free_space, hooks=self.hooks,
                          mode=self.mode, same_volume=self.same_volume)
 
@@ -105,6 +169,14 @@ class OrganizeService:
         status['running'] = bool(self._thread and self._thread.is_alive())
         status['progress'] = self._progress(status)
         return status
+
+    def busy(self) -> bool:
+        """True while a scan, an organize run, a review save or an undo is moving or reading files."""
+        with self._lock:
+            return self._busy_locked()
+
+    def _busy_locked(self) -> bool:
+        return bool((self._thread and self._thread.is_alive()) or self._undoing or self._status['phase'] in RUNNING_PHASES)
 
     def _progress(self, status: dict) -> dict:
         phase = status['phase']
@@ -213,11 +285,109 @@ class OrganizeService:
     def review_root(dest: str) -> str:
         return os.path.join(normalize_folder(dest), REVIEW_FOLDER)
 
+    @staticmethod
+    def review_prefixes(dest: str) -> tuple[str, ...]:
+        """Every spelling of a review folder under this destination, existing or not (for startswith checks)."""
+        root = normalize_folder(dest)
+        return tuple(os.path.join(root, name) for name in (REVIEW_FOLDER, *LEGACY_REVIEW_FOLDERS))
+
+    @staticmethod
+    def review_roots(dest: str) -> list[str]:
+        """The review folders that exist under this destination: the current one, and a legacy one not yet renamed."""
+        root = normalize_folder(dest)
+        paths = [os.path.join(root, name) for name in (REVIEW_FOLDER, *LEGACY_REVIEW_FOLDERS)]
+        return [path for path in paths if os.path.isdir(path)]
+
+    @staticmethod
+    def _migrated_key(root: str) -> str:
+        return f'review_folder_migrated:{root}'
+
+    def _is_migrated(self, root: str) -> bool:
+        with self.database.read() as db:
+            return db.execute('SELECT 1 FROM app_settings WHERE key=?', (self._migrated_key(root),)).fetchone() is not None
+
+    def migrate_review_folder(self, dest: str) -> str:
+        """Bring a library made before the rename up to the current review folder name. Serialised, and the state is read
+        again inside the lock, so concurrent callers never rename twice. Idempotent: a stop at any point recovers on the
+        next call. Once a migration has finished, the destination is marked and later calls return at once, without
+        checking the records again, until a legacy folder reappears on disk. Returns 'renamed' (renamed now), 'already'
+        (nothing left to change, or the leftovers were fixed now), 'both_present' (nothing changed), 'blocked' (the rename
+        or the rewrite failed; both folders stay readable and the next call retries) or 'none' (no review folder yet)."""
+        root = normalize_folder(dest)
+        current = os.path.join(root, REVIEW_FOLDER)
+        with self._migrate_lock:
+            legacy = [os.path.join(root, name) for name in LEGACY_REVIEW_FOLDERS if os.path.isdir(os.path.join(root, name))]
+            if legacy:
+                self._forget_migrated(root)                  # the old folder is back: its records are checked again
+            if legacy and os.path.isdir(current):
+                return 'both_present'
+            if not legacy:
+                if not os.path.isdir(current):
+                    return 'none'
+                if self._is_migrated(root):
+                    return 'already'
+                if not self._legacy_work_pending(root):
+                    self._record_migrated(root)
+                    return 'already'
+                return self._rewrite_or_blocked(root, 'already')
+            try:
+                os.rename(legacy[0], current)
+            except OSError as exc:
+                log.warning('the review folder could not be renamed (%s); it stays readable under its old name', type(exc).__name__)
+                return 'blocked'
+            return self._rewrite_or_blocked(root, 'renamed')
+
+    def _forget_migrated(self, root: str) -> None:
+        with self.database.write() as db:
+            db.execute('DELETE FROM app_settings WHERE key=?', (self._migrated_key(root),))
+
+    def _record_migrated(self, root: str) -> None:
+        with self.database.write() as db:
+            db.execute('INSERT OR REPLACE INTO app_settings(key,value) VALUES(?,?)', (self._migrated_key(root), 'true'))
+
+    def _legacy_work_pending(self, root: str) -> bool:
+        """Read only: is any saved record still under a legacy review name, or a dismissed choice?"""
+        with self.database.read() as db:
+            for name in LEGACY_REVIEW_FOLDERS:
+                head = name + '/'
+                if db.execute("""SELECT 1 FROM organize_items i JOIN organize_runs r ON r.id=i.run_id
+                                 WHERE r.dest_root=? AND i.relative >= ? AND i.relative < ? LIMIT 1""",
+                              (root, head, name + '0')).fetchone():
+                    return True
+                legacy = os.path.join(root, name)
+                if legacy_records_under(db, legacy) or json_setting_names_under(db, DISMISSED_SETTING, legacy):
+                    return True
+            return False
+
+    def _rewrite_or_blocked(self, root: str, outcome: str) -> str:
+        try:
+            self._rewrite_review_paths(root)
+        except Exception as exc:                 # never wedge listing, dismissals or a run on a database error
+            log.error('the saved review paths could not be rewritten (%s); the next call retries', type(exc).__name__)
+            return 'blocked'
+        return outcome
+
+    def _rewrite_review_paths(self, root: str) -> None:
+        """Every saved path that names a legacy review folder now names the current one: the journal's relative paths, and
+        the path-keyed records and dismissed choices (through the path registry). One transaction, which also marks the
+        destination as migrated; running it again finds nothing left to change."""
+        current = os.path.join(root, REVIEW_FOLDER)
+        with self.database.write() as db:
+            for name in LEGACY_REVIEW_FOLDERS:
+                head = name + '/'
+                db.execute("""UPDATE organize_items SET relative = ? || substr(relative, ?)
+                              WHERE substr(relative, 1, ?) = ? AND run_id IN (SELECT id FROM organize_runs WHERE dest_root = ?)""",
+                           (REVIEW_FOLDER + '/', len(head) + 1, len(head), head, root))
+                legacy = os.path.join(root, name)
+                rekey_folder(db, legacy, current)
+                rekey_json_setting(db, DISMISSED_SETTING, legacy, current)
+            db.execute('INSERT OR REPLACE INTO app_settings(key,value) VALUES(?,?)', (self._migrated_key(root), 'true'))
+
     def all_decisions(self, source: str, dest: str) -> list[dict]:
         """What is waiting in the source, plus what is already sitting in the review folder (so a corrected file can move)."""
         items = self.decisions(source)
-        if dest and os.path.isdir(self.review_root(dest)):
-            items += self.decisions(self.review_root(dest))
+        for review in self.review_roots(dest) if dest else []:
+            items += self.decisions(review)
         return items
 
     def _existing(self, dest: str) -> set[str]:
@@ -305,7 +475,7 @@ class OrganizeService:
     def start(self, source: str, dest: str, *, offline: bool = False) -> dict:
         source, dest = normalize_folder(source), normalize_folder(dest)
         with self._lock:
-            if self._thread and self._thread.is_alive():
+            if (self._thread and self._thread.is_alive()) or self._undoing:
                 return {'started': False, 'code': 'organize_running'}
             try:
                 check_destination(source, dest)
@@ -326,7 +496,12 @@ class OrganizeService:
         self._control = 'pause'
 
     def cancel(self) -> None:
-        self._control = 'cancel'
+        with self._lock:
+            idle = not (self._thread and self._thread.is_alive()) and self._status['phase'] in ('paused', 'interrupted')
+            if not idle:
+                self._control = 'cancel'
+        if idle:                  # no worker is left to see the signal: a stop on a paused run ends it here
+            self._phase('cancelled')
 
     def _signal(self):
         return self._control
@@ -368,11 +543,14 @@ class OrganizeService:
             if not self._status['started_at']:
                 self._status['started_at'] = self.clock()
         check_destination(source, dest)
+        if self.migrate_review_folder(dest) == 'blocked':   # new songs must not start a second review folder
+            self._fail('review_folder_locked')
+            return {}
         self._organizer().adopt_unfinished(dest)      # settle what an interrupted run left, before anything is planned
 
         self._cover_cache = {}
         self._phase('scanning')
-        for root in [source] + ([self.review_root(dest)] if os.path.isdir(self.review_root(dest)) else []):
+        for root in [source] + self.review_roots(dest):
             started = self.jobs.start_scan(root)
             if not started.get('job_id'):
                 self._fail('folder_not_found')
@@ -490,10 +668,10 @@ class OrganizeService:
             return 0
         organizer = self._organizer()
         albums: dict = {}
-        review = self.review_root(dest)
+        reviews = self.review_prefixes(dest)
         for entry in self.decisions(dest):
             decision, path = entry['decision'], entry['row']['path']
-            if decision.status == 'organize' and decision.album and not path.startswith(review):
+            if decision.status == 'organize' and decision.album and not path.startswith(reviews):
                 albums.setdefault((decision.artist, decision.album), []).append((path, decision))
         count = 0
         for members in albums.values():
@@ -561,8 +739,8 @@ class OrganizeService:
             started = self.jobs.start_scan(dest)
             if started.get('job_id'):
                 self.jobs.wait(started['job_id'], 600)
-        review = self.review_root(dest)
-        rows = [r for r in self.repo.tracks_under(dest) if not r['path'].startswith(review) and r['artist']]
+        reviews = self.review_prefixes(dest)
+        rows = [r for r in self.repo.tracks_under(dest) if not r['path'].startswith(reviews) and r['artist']]
         names = self._folder_names([r['artist'] for r in rows])
         taken = {p.lower() for p in self._existing(dest)}
         moves, folders, conflicts = [], {}, 0
@@ -646,10 +824,10 @@ class OrganizeService:
     # ── a person identifies several files at once ───────────────────────────────
 
     def _review_entries(self, dest: str) -> dict:
-        review = self.review_root(dest)
-        if not os.path.isdir(review):
-            return {}
-        return {os.path.normcase(e['row']['path']): e for e in self.decisions(review) if os.path.isfile(e['row']['path'])}
+        entries = {}
+        for review in self.review_roots(dest):
+            entries.update({os.path.normcase(e['row']['path']): e for e in self.decisions(review) if os.path.isfile(e['row']['path'])})
+        return entries
 
     def validate_review(self, items: list[dict]) -> dict:
         """What saving these edits would do, per file. Changes nothing."""
@@ -696,7 +874,7 @@ class OrganizeService:
                                                original_name=entry['name'])], destination_root=dest)
         return os.path.join(dest, *planned[0].relative.split('/'))
 
-    def apply_review(self, items: list[dict]) -> dict:
+    def apply_review(self, items: list[dict], batch_id: str = '') -> dict:
         """Save every valid edit, then move exactly those files through the journaled engine. Partial success is normal:
         files that fail keep their saved decision and stay in the review folder for a safe retry."""
         validation = self.validate_review(items)
@@ -705,7 +883,7 @@ class OrganizeService:
         moved, failed = 0, []
         if usable:
             self._save_identities(usable)
-            outcome = self._run_review({r['path'] for r in usable})
+            outcome = self._run_review({r['path'] for r in usable}, batch_id)
             for entry in outcome:
                 if entry['state'] == 'done':
                     moved += 1
@@ -717,7 +895,8 @@ class OrganizeService:
         report = {'saved': len(usable), 'moved': moved, 'skipped': skipped, 'failed': failed,
                   'modified': validation['modified'], 'validation': validation}
         with self._lock:
-            self._status['batch'] = {k: report[k] for k in ('saved', 'moved', 'skipped', 'failed', 'modified')}
+            self._status['batch'] = {**{k: report[k] for k in ('saved', 'moved', 'skipped', 'failed', 'modified')},
+                                     'batch_id': batch_id}
             self._persist()
         return report
 
@@ -731,7 +910,7 @@ class OrganizeService:
                               artist=excluded.artist, album=excluded.album, created_at=excluded.created_at""",
                            (r['path'], stat.st_size, stat.st_mtime_ns, r['title'], r['artist'], r['album'], now))
 
-    def _run_review(self, only: set) -> list[dict]:
+    def _run_review(self, only: set, batch_id: str = '') -> list[dict]:
         """Move just these review files. No library scan and no recognition: the corrected identity is the evidence."""
         status = self.status()
         source, dest = status.get('source') or '', status.get('dest') or ''
@@ -743,7 +922,7 @@ class OrganizeService:
         self._phase('planning')
         organizer = self._organizer()
         wanted = {os.path.normcase(p) for p in only}
-        items = [e for e in self.decisions(self.review_root(dest)) if os.path.normcase(e['row']['path']) in wanted]
+        items = [e for root in self.review_roots(dest) for e in self.decisions(root) if os.path.normcase(e['row']['path']) in wanted]
         work = self._work(source, dest, items)
         if self.covers is not None:
             self._phase('artwork')
@@ -754,6 +933,12 @@ class OrganizeService:
         run_id = organizer.create_run(source, dest, work)
         self._status['run_id'] = run_id
         self._persist()
+        if batch_id:
+            before = {i['row']['path']: {
+                'db': {k: i['tags'].get(k, '') for k in RESTORED_FIELDS},
+                'file': _baseline(i['row']['path']),
+            } for i in items}
+            self._record_run(batch_id, run_id, before)
         result = organizer.execute(run_id, control=self._signal)
         with self._lock:
             self._status['summary'] = self.summary(run_id)
@@ -763,21 +948,153 @@ class OrganizeService:
 
     def start_review(self, items: list[dict]) -> dict:
         with self._lock:
-            if self._thread and self._thread.is_alive():
+            if (self._thread and self._thread.is_alive()) or self._undoing:
                 return {'started': False, 'code': 'organize_running'}
             self._control = None
+            batch_id = uuid.uuid4().hex[:12]
+            self.store.set_setting(_batch_key(batch_id), {'runs': [], 'undone': False})
             self._status['batch'] = {}
-            self._thread = threading.Thread(target=self._guarded_review, args=(items,), name='organize-review', daemon=True)
+            self._thread = threading.Thread(target=self._guarded_review, args=(items, batch_id), name='organize-review',
+                                            daemon=True)
             self._thread.start()
-        return {'started': True}
+        return {'started': True, 'batch_id': batch_id}
 
-    def _guarded_review(self, items: list[dict]) -> None:
+    def _guarded_review(self, items: list[dict], batch_id: str = '') -> None:
         try:
-            self.apply_review(items)
+            self.apply_review(items, batch_id)
         except Exception as exc:
             log.exception('review batch failed')
             self._fail('organize_failed')
             self._status['warnings'].append(type(exc).__name__)
+
+    def undo_review(self, batch_id: str) -> dict:
+        """Put back in the review folder, under their original names, every file a saved batch moved. Each file is checked
+        first: it must still be at its organized place and unchanged since the move, and its review name must be free. The
+        saved identity of the files that go back is cleared, so they wait in review again. A batch can be undone once; a
+        second call moves nothing."""
+        key = _batch_key(batch_id)
+        with self._lock:
+            if self._busy_locked():
+                raise OrganizeBusy('an organize run is in progress')
+            record = self.store.get_setting(key, None) if batch_id else None
+            if record is None:
+                raise UnknownReviewBatch(batch_id)
+            if record.get('undone'):
+                return {'moved_back': 0, 'failed': 0, 'tags_kept': 0}
+            self._undoing = True
+        try:
+            plans, failed = self._plan_undo(record)     # every refusal happens here, before the batch is marked undone
+            with self._lock:
+                record['undone'] = True                 # marked before any file moves: a second request moves nothing
+                self.store.set_setting(key, record)
+            return self._execute_undo(plans, failed)
+        finally:
+            with self._lock:
+                self._undoing = False
+
+    def _plan_undo(self, record: dict) -> tuple[list[dict], int]:
+        """Decide everything an undo can refuse, before any file moves or the batch is marked undone. Checks the copies the
+        whole batch needs against free space, then journals one undo run per save run. If any refusal happens, the runs
+        journaled so far are removed, so the batch stays exactly as it was and can be undone later."""
+        plans, failed = [], 0
+        try:
+            for run_id in record['runs']:
+                organizer = self._organizer()
+                run = organizer.run(run_id)
+                if run is None:
+                    continue
+                dest = run['dest_root']
+                if self.migrate_review_folder(dest) == 'blocked':   # the journal must name the current review folder
+                    raise ReviewFolderLocked(dest)
+                organizer.adopt_unfinished(dest)
+                review = self.review_root(dest)
+                back, targets = [], []
+                for item in organizer.items(run_id):
+                    if item['state'] != 'done':
+                        continue
+                    final = Path(dest, *item['relative'].split('/'))
+                    recorded = item['source_path']
+                    original = _renamed_review_path(recorded, normalize_folder(dest))
+                    relative = os.path.relpath(original, dest).replace(os.sep, '/')
+                    before = record.get('before', {})
+                    saved = before.get(recorded) or before.get(original) or {}
+                    if not self._unchanged_since_move(final, item) or not _inside(original, review) or os.path.lexists(original):
+                        failed += 1
+                        continue
+                    baseline = saved.get('file')
+                    tags = {}
+                    if baseline is not None and self.tagger:
+                        wanted = {k: baseline.get(k, '') for k in RESTORED_FIELDS}
+                        current = read_tags(final)
+                        if any(current.get(k, '') != wanted[k] for k in RESTORED_FIELDS):
+                            tags = wanted
+                    back.append(WorkItem(source=str(final), relative=relative, kind='review', reason='undo', tags=tags))
+                    # the review path, spelled as the move records it
+                    targets.append((original, str(Path(dest, *relative.split('/'))), saved, baseline is None))
+                if not back:
+                    continue
+                if any(w.tags for w in back):
+                    organizer = self._organizer(restore=True)     # restored tags go through a verified copy: every byte is copied
+                plans.append({'organizer': organizer, 'dest': dest, 'back': back, 'targets': targets})
+            needed: dict[str, int] = {}
+            for plan in plans:
+                needed[plan['dest']] = needed.get(plan['dest'], 0) + plan['organizer'].copy_bytes(plan['dest'], plan['back'])
+            for dest, bytes_needed in needed.items():
+                self._organizer().check_room(dest, bytes_needed)
+            for plan in plans:
+                plan['undo_id'] = plan['organizer'].create_run(plan['dest'], plan['dest'], plan['back'], check=False)
+        except BaseException:
+            self._discard_runs([p['undo_id'] for p in plans if 'undo_id' in p])
+            raise
+        return plans, failed
+
+    def _discard_runs(self, run_ids: list[str]) -> None:
+        """Remove undo runs that were journaled but never executed. Nothing was moved under them."""
+        if not run_ids:
+            return
+        with self.database.write() as db:
+            for run_id in run_ids:
+                db.execute('DELETE FROM organize_items WHERE run_id=?', (run_id,))
+                db.execute('DELETE FROM organize_runs WHERE id=?', (run_id,))
+
+    def _execute_undo(self, plans: list[dict], failed: int) -> dict:
+        """Move each planned file back through the journaled engine. A file whose pre-save tags were rewritten by the save
+        gets them restored on the verified copy, inside the move: a failed restore leaves the organized original where it is.
+        A file whose pre-save tags could not be read is moved back with the tags it has (tags_kept), never guessed at."""
+        moved_back = kept = 0
+        for plan in plans:
+            organizer, undo_id, targets = plan['organizer'], plan['undo_id'], plan['targets']
+            organizer.execute(undo_id)
+            done = [t for t, i in zip(targets, organizer.items(undo_id)) if i['state'] == 'done']
+            moved_back += len(done)
+            failed += len(targets) - len(done)
+            with self.database.write() as db:
+                for original, path, saved, unknown in done:
+                    db.execute('DELETE FROM manual_identities WHERE path=?', (path,))
+                    if unknown:
+                        kept += 1
+                    elif saved:
+                        values = saved['db']
+                        db.execute('UPDATE tracks SET title=?, artist=?, album=? WHERE path=?',
+                                   (values.get('title', ''), values.get('artist', ''), values.get('album', ''), path))
+        return {'moved_back': moved_back, 'failed': failed, 'tags_kept': kept}
+
+    def _record_run(self, batch_id: str, run_id: str, before: dict) -> None:
+        """``before`` is each file's title, artist and album as the review folder had them, so an undo can put them back."""
+        with self._lock:
+            key = _batch_key(batch_id)
+            record = self.store.get_setting(key, None) or {'runs': [], 'undone': False, 'before': {}}
+            self.store.set_setting(key, {**record, 'runs': [*record['runs'], run_id],
+                                         'before': {**record.get('before', {}), **before}})
+
+    @staticmethod
+    def _unchanged_since_move(final: Path, item: dict) -> bool:
+        """The organized file is still exactly the bytes the move published (the journal's size and checksum)."""
+        try:
+            return (final.is_file() and final.stat().st_size == item['final_size']
+                    and file_sha256(str(final)) == item['final_sha'])
+        except OSError:
+            return False
 
     # ── a person identifies a file ───────────────────────────────────────────────
 

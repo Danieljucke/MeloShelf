@@ -11,6 +11,7 @@ import shutil
 import pytest
 
 from audio_fixtures import write_mp3
+from meloshelf.domain.organize import REVIEW_FOLDER
 from meloshelf.infrastructure.database import Database
 from meloshelf.infrastructure.organizer import (DestinationError, Organizer, WorkItem, check_destination,
                                                 stray_temp_files)
@@ -328,19 +329,19 @@ def test_cancel_leaves_finished_copies_and_nothing_half_written(world):
     assert organizer.run(run_id)['state'] == 'cancelled'
 
 
-# ── resolving a file that was in À vérifier ─────────────────────────────────────
+# ── resolving a file that was in Songs to check ─────────────────────────────────────
 
 def test_a_resolved_review_file_replaces_its_review_copy_and_a_rerun_then_changes_nothing(world):
     source = make(world, 'a.mp3', 1)
-    review = [WorkItem(source=str(source), relative='À vérifier/a.mp3', kind='review')]
+    review = [WorkItem(source=str(source), relative=f'{REVIEW_FOLDER}/a.mp3', kind='review')]
     organizer, first = run(world, review)
     organizer.execute(first)
-    assert (world['dest'] / 'À vérifier' / 'a.mp3').is_file()
+    assert (world['dest'] / REVIEW_FOLDER / 'a.mp3').is_file()
     resolved = [WorkItem(source=str(source), relative='Queen/Opera/01 - Song.mp3', kind='organize')]
     again, second = run(world, resolved)
     assert again.execute(second) == 'completed'
     assert (world['dest'] / 'Queen' / 'Opera' / '01 - Song.mp3').is_file()
-    assert not (world['dest'] / 'À vérifier' / 'a.mp3').exists(), 'the review copy we made is removed once replaced'
+    assert not (world['dest'] / REVIEW_FOLDER / 'a.mp3').exists(), 'the review copy we made is removed once replaced'
     assert source.is_file(), 'the source is never touched'
     third_organizer, third = run(world, resolved)
     snapshot_before = snapshot(world['dest'])
@@ -350,9 +351,9 @@ def test_a_resolved_review_file_replaces_its_review_copy_and_a_rerun_then_change
 
 def test_a_review_copy_the_person_edited_is_kept_when_it_is_replaced(world):
     source = make(world, 'a.mp3', 1)
-    organizer, first = run(world, [WorkItem(source=str(source), relative='À vérifier/a.mp3', kind='review')])
+    organizer, first = run(world, [WorkItem(source=str(source), relative=f'{REVIEW_FOLDER}/a.mp3', kind='review')])
     organizer.execute(first)
-    stale = world['dest'] / 'À vérifier' / 'a.mp3'
+    stale = world['dest'] / REVIEW_FOLDER / 'a.mp3'
     stale.write_bytes(stale.read_bytes() + b'edited by hand')
     again, second = run(world, [WorkItem(source=str(source), relative='Queen/Opera/01 - Song.mp3', kind='organize')])
     again.execute(second)

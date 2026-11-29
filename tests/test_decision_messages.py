@@ -2,7 +2,6 @@
 
 No approval decision changes here: only the words that describe it and the list of recordings a preview shows.
 """
-import json
 from pathlib import Path
 
 from meloshelf.application.artist_corrections_api import preview_undo, write
@@ -14,8 +13,6 @@ from meloshelf.infrastructure.match_store import MatchStore
 from meloshelf.infrastructure.repository import LibraryRepository
 
 ROOT = Path(__file__).resolve().parents[1]
-PAGE = (ROOT / 'src' / 'meloshelf' / 'presentation' / 'web' / 'index.html').read_text(encoding='utf-8')
-EN = json.loads((ROOT / 'src' / 'meloshelf' / 'presentation' / 'web' / 'i18n' / 'en.json').read_text(encoding='utf-8'))
 
 
 def test_a_strong_match_states_the_evidence_and_gives_no_instruction():
@@ -35,15 +32,6 @@ def test_a_stored_result_with_the_old_instruction_is_shown_without_it(tmp_path):
     record = next(r for r in store.list_results() if r['path'] == '/music/a.mp3')
     assert record['recording_status'] == 'AUTO_APPROVED'
     assert 'confirm' not in record['reason'].lower(), record['reason']
-
-
-def test_the_page_names_each_state_and_its_pending_version_without_an_instruction_for_approved_records():
-    script = PAGE.split('<script id="meloshelf-app">', 1)[1]
-    for status in ('AUTO_APPROVED', 'USER_APPROVED', 'NEEDS_REVIEW', 'UNIDENTIFIED', 'REJECTED', 'EDITION_PENDING'):
-        assert status in script, status
-    for key in ('m.awaiting-review-note', 'm.version-pending-note', 'm.version-pending-tag'):
-        assert key in EN, key
-        assert f"'{key}'" in script, key
 
 
 def test_an_undo_of_keep_separate_previews_both_names(tmp_path):

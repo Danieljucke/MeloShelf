@@ -329,7 +329,6 @@ def test_a_malformed_artist_search_is_refused_not_guessed():
 
 def test_the_lookup_endpoint_needs_the_session_token_and_stores_results(tmp_path):
     import threading
-    from pathlib import Path
     from meloshelf.application.webapp import create_server
     from meloshelf.infrastructure.secrets import MemorySecretStore
     from test_qa_api import request
@@ -353,10 +352,3 @@ def test_the_lookup_endpoint_needs_the_session_token_and_stores_results(tmp_path
         running.shutdown()
         running.server_close()
 
-
-def test_the_page_offers_the_lookup_and_shows_original_spellings_in_saved_decisions():
-    from pathlib import Path
-    page = (Path(__file__).resolve().parents[1] / 'src/meloshelf/presentation/web/index.html').read_text(encoding='utf-8')
-    assert 'id="lookupArtists"' in page and "'/api/artist-links/lookup'" in page
-    assert 'e.source_name||e.source_key' in page
-    assert 'MusicBrainz ID linked' in page

@@ -1,8 +1,9 @@
 """What to do with each file: keep reliable tags, use a confident recognition for generic ones, otherwise ask a person.
 
 Never invent anything: an album is used only when the evidence names exactly one, an edition is never chosen, and a
-file whose identity is not reliable keeps its name and is placed in À vérifier with no speculative metadata.
+file whose identity is not reliable keeps its name and is placed in Songs to check with no speculative metadata.
 """
+from meloshelf.domain.organize import REVIEW_FOLDER
 from meloshelf.domain.classify import Recognized, decide, fields_to_write, needs_recognition
 
 

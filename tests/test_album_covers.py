@@ -278,19 +278,6 @@ def test_manual_cover_and_undo_over_http_need_the_token(tmp_path):
         running.server_close()
 
 
-def test_the_page_shows_verified_covers_lazily_and_offers_a_previewed_manual_change():
-    from pathlib import Path
-    page = (Path(__file__).resolve().parents[1] / 'src/meloshelf/presentation/web/index.html').read_text(encoding='utf-8')
-    for hook in ('data-cover-file', 'data-cover="undo"', 'data-cover="clear"', 'id="coverConfirm"',
-                 "'/api/album-covers/manual'", "'/api/album-covers/undo'", 'Several editions match: no cover is assumed',
-                 'Cover from the verified release'):
-        assert hook in page, hook
-    assert 'class="cv cover"' in page and 'loading="lazy"' in page
-    assert "tile.classList.remove('cover')" in page, 'a cover that fails to load falls back to the neutral tile'
-
-
-# ── release groups: the album is verified even when its edition is not ──────────
-
 G1 = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 G2 = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
 

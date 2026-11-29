@@ -2,7 +2,7 @@
 
 Default layout:  Destination/Artist/Album/NN - Title.ext
 Unknown album:   Destination/Artist/Unknown Album/Title.ext
-Not reliable:    Destination/À vérifier/<original file name>
+Not reliable:    Destination/Songs to check/<original file name>
 """
 import pytest
 
@@ -61,7 +61,7 @@ def test_an_unknown_album_is_a_named_category_and_never_an_invented_release():
 
 def test_an_unresolved_file_keeps_its_original_name_under_the_review_folder():
     assert relative_destination(review(), '.mp3', '0042.mp3') == f'{REVIEW_FOLDER}/0042.mp3'
-    assert REVIEW_FOLDER == 'À vérifier'
+    assert REVIEW_FOLDER == 'Songs to check'
 
 
 def test_featured_artists_do_not_create_a_second_artist_folder():

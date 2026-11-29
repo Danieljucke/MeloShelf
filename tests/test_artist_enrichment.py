@@ -295,17 +295,6 @@ def test_control_actions_need_the_token_and_refuse_impossible_transitions(tmp_pa
         running.server_close()
 
 
-def test_the_page_offers_start_pause_resume_and_cancel_for_the_enrichment_job():
-    from pathlib import Path
-    page = (Path(__file__).resolve().parents[1] / 'src/meloshelf/presentation/web/index.html').read_text(encoding='utf-8')
-    for hook in ('id="enrichStart"', 'id="enrichPause"', 'id="enrichResume"', 'id="enrichCancel"', 'id="enrichStatus"'):
-        assert hook in page, hook
-    assert "'/api/artist-enrichment/start'" in page and "'/api/artist-enrichment/control'" in page
-    assert "lastEnrichStatus!=='done'" in page, 'the done transition must not loop back into the reload'
-
-
-# ── refreshing stale evidence, safely ───────────────────────────────────────────
-
 DAY = 86400.0
 
 

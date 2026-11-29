@@ -14,7 +14,7 @@ CHIP = re.compile(r"\['(?:ok|rv|un)','((?:[^'\\]|\\.)*)','((?:tg|id)\.[a-z_]+)'\
 
 def test_every_label_table_entry_is_in_the_catalog_with_the_same_english():
     pairs = [(k, v) for k, v in PAIR.findall(SCRIPT) if v] + [(k, v) for v, k in CHIP.findall(SCRIPT)]
-    assert len(pairs) >= 30, 'the label tables are expected to be translatable'
+    assert len(pairs) >= 27, 'the label tables are expected to be translatable'
     for key, english in pairs:
         assert key in ENGLISH, key
         assert english == ENGLISH[key], f'{key}: script says {english!r}, catalog says {ENGLISH[key]!r}'

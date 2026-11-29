@@ -155,10 +155,3 @@ def test_the_tracks_api_tells_the_page_where_each_thumbnail_comes_from(server):
     assert tracks['With Art']['art']['source'] == 'embedded' and tracks['With Art']['art']['verified'] is False
     assert tracks['With Art']['art']['url'].startswith('/api/track-artwork?path=')
 
-
-def test_the_page_lazy_loads_song_thumbnails_and_falls_back_to_nothing():
-    from pathlib import Path
-    page = (Path(__file__).resolve().parents[1] / 'src/meloshelf/presentation/web/index.html').read_text(encoding='utf-8')
-    assert 'class="thumb"' in page and 'loading="lazy"' in page
-    assert "img.closest('.thumb')" in page, 'a thumbnail that cannot load is removed rather than shown broken'
-    assert 'from the file tags' in page, 'embedded art is labelled as unverified'

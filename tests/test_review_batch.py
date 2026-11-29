@@ -8,6 +8,7 @@ import os
 import pytest
 
 from audio_fixtures import write_mp3
+from meloshelf.domain.organize import REVIEW_FOLDER
 from meloshelf.application.jobs import JobService
 from meloshelf.application.organize_service import OrganizeService
 from meloshelf.infrastructure.database import Database
@@ -16,7 +17,7 @@ from meloshelf.infrastructure.tag_writer import write_tags
 from test_organize_service import ScriptedRecognition
 
 NAMES = [f'r{i}.mp3' for i in range(1, 8)]
-REVIEW = 'À vérifier'
+REVIEW = REVIEW_FOLDER
 
 
 def sha(path):
@@ -221,6 +222,7 @@ def test_the_review_queue_drops_organized_files_and_keeps_the_rest(world):
 
     class Server:
         organizer = world['service']
+        store = MatchStore(world['db'])
     world['service'].apply_review(five_edits(world))
     names = sorted(i['name'] for i in organize_api.review_items(Server))
     assert names == ['r6.mp3', 'r7.mp3']
@@ -237,6 +239,7 @@ def test_the_review_list_offers_the_title_first_reading_for_the_tito_prince_file
 
     class Server:
         organizer = service
+        store = MatchStore(db)
     items = {i['name']: i for i in organize_api.review_items(Server)}
     for name, title in ((names[0], 'Un Fils de Roi à Paris'), (names[1], 'Une Étoile parmi Nous')):
         filename_candidates = [c for c in items[name]['candidates'] if c['source'] == 'filename']

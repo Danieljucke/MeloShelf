@@ -11,9 +11,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGE = (ROOT / 'src/meloshelf/presentation/web/index.html').read_text(encoding='utf-8')
-REQUIRED_ICONS = {'house', 'users', 'disc-3', 'music', 'tags', 'scan-search', 'list-checks', 'badge-check', 'shield-check',
-                  'settings', 'sun', 'moon', 'panel-left-close', 'panel-left-open', 'languages', 'check', 'chevron-down',
-                  'folder-plus'}
+REQUIRED_ICONS = {'house', 'library', 'list-checks', 'settings', 'folder', 'arrow-down', 'arrow-right', 'arrow-left',
+                  'chevron-down', 'check', 'play', 'pause', 'search', 'undo-2', 'triangle-alert', 'text', 'inbox',
+                  'audio-lines', 'external-link', 'eye', 'lock', 'menu', 'x'}
 
 
 def sprite():
@@ -52,7 +52,7 @@ def test_the_soundwave_logo_is_inlined_with_its_accessible_name_and_unique_ids()
     ids = re.findall(r'\bid="(sw-[a-zA-Z]+)"', body)
     assert len(ids) == len(set(ids)) and ids, 'gradient and filter ids are prefixed and unique'
     assert 'url(#sw-' in body and 'url(#tile)' not in body
-    assert re.search(r'<div class="logo">.*?<use href="#brand-soundwave"', PAGE, re.S)
+    assert re.search(r'<div class="brand">.*?<use href="#brand-soundwave"', PAGE, re.S)
 
 
 def test_the_favicon_is_the_soundwave_icon_as_a_local_data_uri():
@@ -62,16 +62,16 @@ def test_the_favicon_is_the_soundwave_icon_as_a_local_data_uri():
 
 
 def test_every_navigation_link_has_a_decorative_icon_and_a_text_label():
-    nav = re.search(r'<nav id="mainNav" aria-label="Main">(.*?)</nav>', PAGE, re.S).group(1)
-    links = re.findall(r'<a href="#([a-z]+)"[^>]*>(.*?)</a>', nav, re.S)
-    assert len(links) == 12
+    nav = re.search(r'<nav[^>]*id="mainNav"[^>]*>(.*?)</nav>', PAGE, re.S).group(1)
+    links = re.findall(r'<a class="nav-item" href="#([a-z]+)"[^>]*>(.*?)</a>', nav, re.S)
+    assert len(links) == 4
     for name, inner in links:
         assert 'aria-hidden="true"' in inner and '<use href="#i-' in inner, name
-        assert re.search(r'<span class="lbl"[^>]*>[^<]+</span>', inner), name
+        assert re.search(r'<span class="nav-label"[^>]*>[^<]+</span>', inner), name
 
 
 def test_the_icon_buttons_have_accessible_names():
-    for button_id in ('themeBtn', 'langBtn', 'navToggle', 'scanLaunch'):
+    for button_id in ('menuBtn',):
         match = re.search(rf'<button[^>]*id="{button_id}"[^>]*>(.*?)</button>', PAGE, re.S)
         assert match, button_id
         assert re.search(r'[A-Za-z]{3,}', re.sub(r'<svg.*?</svg>', '', match.group(1), flags=re.S) + match.group(0)[:200])

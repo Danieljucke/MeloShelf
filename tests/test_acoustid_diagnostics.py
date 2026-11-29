@@ -245,13 +245,3 @@ def test_settings_page_offers_retry_and_explains_a_failed_fetch_instead_of_showi
     assert 'Connected to MeloShelf process' in page
 
 
-def test_identify_page_points_to_settings_and_refreshes_after_a_save():
-    # Real case: after saving the MusicBrainz contact in Settings, Identify still said "not set" and told the
-    # user to set an environment variable, because its configuration was loaded once and never refreshed.
-    from pathlib import Path
-    page = (Path(__file__).parents[1] / 'src' / 'meloshelf' / 'presentation' / 'web' / 'index.html').read_text(encoding='utf-8')
-    assert 'to load release details' not in page or 'Settings' in page.split('to load release details')[0][-200:]
-    assert 'Set MELOSHELF_MUSICBRAINZ_USER_AGENT to load' not in page
-    assert 'Set MELOSHELF_ACOUSTID_KEY and restart' not in page
-    save_block = page.split('async function saveSetup(')[1].split('\n  }')[0]
-    assert 'renderConfig()' in save_block

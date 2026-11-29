@@ -5,6 +5,7 @@ import time
 
 import pytest
 
+from meloshelf.domain.organize import REVIEW_FOLDER
 from meloshelf.application.webapp import create_server
 from meloshelf.infrastructure.secrets import MemorySecretStore
 from test_organize_service import SCRIPT, ScriptedRecognition, library, listing  # noqa: F401  (fixtures and helpers)
@@ -90,7 +91,7 @@ def test_a_full_run_organizes_the_files_and_reports_honest_results(app):
     assert status['phase'] == 'completed'
     assert status['summary']['total'] == 9 and status['summary']['review'] == 2 and status['summary']['organized'] == 7
     files = listing(app['dest'])
-    assert 'Lecrae/Anomaly/01 - Give In.mp3' in files and 'À vérifier/0043.mp3' in files
+    assert 'Lecrae/Anomaly/01 - Give In.mp3' in files and f'{REVIEW_FOLDER}/0043.mp3' in files
 
 
 def test_the_organized_library_lists_what_was_copied_by_artist_and_album(app):
@@ -98,6 +99,7 @@ def test_the_organized_library_lists_what_was_copied_by_artist_and_album(app):
     status, library_view = call(app, 'GET', '/api/organize/library')
     assert status == 200 and library_view['dest'] == str(app['dest'])
     artists = {a['name']: a for a in library_view['artists']}
+    assert artists and all(a['added'] > 0 for a in artists.values()), 'each artist says when it was organized'
     assert set(artists) == {'Duo', 'Lecrae', 'Queen'}
     assert [t['file'] for t in {a['name']: a for a in artists['Lecrae']['albums']}['Anomaly']['tracks']] == [
         '01 - Give In.mp3', '02 - Fear.mp3', '03 - Broken.mp3']
@@ -117,17 +119,17 @@ def test_the_review_list_explains_each_unresolved_file_and_what_the_evidence_sug
 
 def test_resolving_a_file_then_organizing_again_moves_it_into_the_library(app):
     begin(app)
-    path = str(app['dest'] / 'À vérifier' / '0043.mp3')
+    path = str(app['dest'] / REVIEW_FOLDER / '0043.mp3')
     status, body = call(app, 'POST', '/api/organize/resolve', {'path': path, 'title': 'Known Now', 'artist': 'Someone', 'album': 'Disc'})
     assert status == 200
     status = begin(app)
     files = listing(app['dest'])
-    assert 'Someone/Disc/Known Now.mp3' in files and 'À vérifier/0043.mp3' not in files
+    assert 'Someone/Disc/Known Now.mp3' in files and f'{REVIEW_FOLDER}/0043.mp3' not in files
     assert status['summary']['review'] == 1
 
 
 def test_a_resolution_without_a_title_or_artist_is_refused(app):
-    path = str(app['dest'] / 'À vérifier' / '0043.mp3')
+    path = str(app['dest'] / REVIEW_FOLDER / '0043.mp3')
     status, body = call(app, 'POST', '/api/organize/resolve', {'path': path, 'title': '', 'artist': 'x'})
     assert status == 400 and body['code'] == 'identity_required'
 
@@ -225,8 +227,8 @@ def test_accepting_a_fallback_provider_cover_keeps_its_source_and_never_writes_i
 
 def test_bulk_resolve_validates_then_saves_and_moves_everything_valid_in_one_request(app):
     begin(app)
-    items = [{'path': str(app['dest'] / 'À vérifier' / '0043.mp3'), 'title': 'Known Now', 'artist': 'Someone', 'album': 'Disc'},
-             {'path': str(app['dest'] / 'À vérifier' / '0044.mp3'), 'title': 'Needs Artist', 'artist': ''}]
+    items = [{'path': str(app['dest'] / REVIEW_FOLDER / '0043.mp3'), 'title': 'Known Now', 'artist': 'Someone', 'album': 'Disc'},
+             {'path': str(app['dest'] / REVIEW_FOLDER / '0044.mp3'), 'title': 'Needs Artist', 'artist': ''}]
     status, preview = call(app, 'POST', '/api/organize/resolve-many', {'items': items, 'dry_run': True})
     assert status == 200 and preview['ready'] == 1 and preview['incomplete'] == 1
     assert 'Someone' in preview['items'][0]['to'] and not (app['dest'] / 'Someone').exists(), 'a preview moves nothing'
@@ -241,7 +243,7 @@ def test_bulk_resolve_validates_then_saves_and_moves_everything_valid_in_one_req
     assert st['batch']['saved'] == 1 and st['batch']['moved'] == 1
     assert [s['code'] for s in st['batch']['skipped']] == ['artist_required']
     assert 'Someone/Disc/Known Now.mp3' in listing(app['dest'])
-    assert 'À vérifier/0044.mp3' in listing(app['dest'])
+    assert f'{REVIEW_FOLDER}/0044.mp3' in listing(app['dest'])
 
 
 def test_bulk_resolve_needs_the_token_and_a_list(app):

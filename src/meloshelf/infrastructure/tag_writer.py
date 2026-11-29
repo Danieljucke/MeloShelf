@@ -81,6 +81,44 @@ def write_tags(path: str, tags: dict, cover_path: str = '') -> bool:
         return False
 
 
+RESTORED = ('title', 'artist', 'album')
+
+
+def restore_tags(path: str, values: dict) -> bool:
+    """Set title, artist and album to exactly these values; an empty value removes the field. Used to put back what a
+    save overwrote. Unlike write_tags, which only sets what it is given, this can clear a field. Failure returns False."""
+    try:
+        wanted = {key: str(values.get(key) or '').strip() for key in RESTORED}
+        mp3 = Path(path).suffix.lower() == '.mp3'
+        if mp3:
+            from mutagen.easyid3 import EasyID3
+            from mutagen.id3 import ID3NoHeaderError
+            try:
+                audio = EasyID3(path)
+            except ID3NoHeaderError:
+                audio = EasyID3()
+        else:
+            from mutagen import File
+            audio = File(path, easy=True)
+            if audio is None:
+                return False
+            if audio.tags is None:
+                audio.add_tags()
+        for key, value in wanted.items():
+            if value:
+                audio[key] = value
+            elif key in audio:
+                del audio[key]
+        if mp3:
+            audio.save(path)
+        else:
+            audio.save()
+        return True
+    except Exception as exc:
+        log.info('tags not restored (%s)', type(exc).__name__)
+        return False
+
+
 def read_cover(path: str):
     """(content_type, bytes) of the picture a file carries, or None. Reading only; never writes.
     Only real JPEG or PNG bytes within the size limit are returned, with their real type."""

@@ -23,8 +23,6 @@ def area(key: str) -> str:
         return 'server error'
     if key.startswith('oc.'):
         return 'job outcome'
-    if key.startswith('m.job-'):
-        return 'job message'
     if key.startswith(('vd.', 'st.', 'sg.', 'aid.')):
         return 'status label'
     return 'interface'
