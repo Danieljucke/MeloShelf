@@ -662,7 +662,7 @@
   "home.confirm.recognise.one": "{n} गाने की पहले पहचान होगी। जो पहचाने नहीं जाएँगे वे \"Songs to check\" में रहेंगे।",
   "home.confirm.recognise.other": "{n} गानों की पहले पहचान होगी। जो पहचाने नहीं जाएँगे वे \"Songs to check\" में रहेंगे।",
   "home.progress.label": "प्रगति",
-  "lib.summary": "{artists} कलाकारों के {songs} गाने।",
+  "lib.summary": "{songs} • {artists}।",
   "lib.open": "फ़ोल्डर खोलें",
   "lib.search": "कलाकार, एलबम या गाने खोजें",
   "lib.search.label": "खोजें",
@@ -683,5 +683,8 @@
   "artist.back": "लाइब्रेरी पर वापस जाएँ",
   "artist.songs_no_album": "एलबम के बिना गाने",
   "artist.empty": "अभी कोई गाना नहीं है।",
-  "artist.cover.suggested": "सुझाया गया कवर, कृपया पुष्टि करें"
+  "artist.cover.suggested": "सुझाया गया कवर, कृपया पुष्टि करें",
+  "lib.count.artists.one": "1 कलाकार",
+  "lib.count.artists.other": "{n} कलाकार",
+  "artist.featured": "इन पर भी"
 }

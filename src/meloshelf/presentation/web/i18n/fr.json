@@ -662,7 +662,7 @@
   "home.confirm.recognise.one": "{n} morceau sera d’abord reconnu. Ceux qui ne le sont pas attendent dans « Songs to check ».",
   "home.confirm.recognise.other": "{n} morceaux seront d’abord reconnus. Ceux qui ne le sont pas attendent dans « Songs to check ».",
   "home.progress.label": "Progression",
-  "lib.summary": "{songs} morceaux de {artists} artistes.",
+  "lib.summary": "{songs} de {artists}.",
   "lib.open": "Ouvrir le dossier",
   "lib.search": "Rechercher artistes, albums ou morceaux",
   "lib.search.label": "Rechercher",
@@ -683,5 +683,8 @@
   "artist.back": "Retour à la bibliothèque",
   "artist.songs_no_album": "Morceaux sans album",
   "artist.empty": "Aucun morceau pour l'instant.",
-  "artist.cover.suggested": "Pochette suggérée, à confirmer"
+  "artist.cover.suggested": "Pochette suggérée, à confirmer",
+  "lib.count.artists.one": "1 artiste",
+  "lib.count.artists.other": "{n} artistes",
+  "artist.featured": "Aussi présent sur"
 }

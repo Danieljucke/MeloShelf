@@ -662,7 +662,7 @@
   "home.confirm.recognise.one": "{n}곡을 먼저 인식합니다. 인식되지 않은 곡은 \"Songs to check\"에서 기다립니다.",
   "home.confirm.recognise.other": "{n}곡을 먼저 인식합니다. 인식되지 않은 곡은 \"Songs to check\"에서 기다립니다.",
   "home.progress.label": "진행률",
-  "lib.summary": "{artists}명의 아티스트, {songs}곡.",
+  "lib.summary": "{songs}, {artists}.",
   "lib.open": "폴더 열기",
   "lib.search": "아티스트, 앨범 또는 곡 검색",
   "lib.search.label": "검색",
@@ -683,5 +683,8 @@
   "artist.back": "보관함으로 돌아가기",
   "artist.songs_no_album": "앨범이 없는 곡",
   "artist.empty": "아직 곡이 없습니다.",
-  "artist.cover.suggested": "제안된 표지, 확인해 주세요"
+  "artist.cover.suggested": "제안된 표지, 확인해 주세요",
+  "lib.count.artists.one": "아티스트 1명",
+  "lib.count.artists.other": "아티스트 {n}명",
+  "artist.featured": "참여한 곡"
 }

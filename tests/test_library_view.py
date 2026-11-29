@@ -87,8 +87,8 @@ def test_the_merge_button_is_not_on_the_library_page():
 
 
 def test_library_guards_missing_fields_and_shows_an_empty_state():
-    load = function_text(app_script(), 'async function loadLibrary()', 1400)
-    assert 'Array.isArray(v.artists)' in load, 'demo mode answers {} and must not throw'
+    listing = function_text(app_script(), 'function libraryArtists(', 400)
+    assert 'Array.isArray(v.artists)' in listing, 'demo mode answers {} and must not throw'
     library = section('library')
     assert 'id="libEmpty"' in library and 'id="libGoHome"' in library
 
@@ -97,6 +97,32 @@ def test_library_and_artist_pages_use_no_native_controls():
     for name in ('library', 'artist'):
         body = section(name)
         assert '<audio' not in body and '<select' not in body and 'type="checkbox"' not in body, name
+
+
+def test_artist_page_lists_songs_where_the_artist_is_a_guest_and_hides_it_when_empty():
+    script = app_script()
+    assert 'p.collaborations' in script and "T('artist.featured'" in script
+    for lang in LANGS:
+        assert CATALOGS[lang]['artist.featured'].strip(), lang
+
+
+def test_artist_header_counts_come_from_the_same_library_entry_as_the_card():
+    load = function_text(app_script(), 'async function loadProfile(', 1200)
+    assert "api('/api/organize/library')" in load and 'libMeta(card)' in load
+    assert 'const avatar=' not in load, 'the header avatar variable does not shadow anything'
+
+
+def test_the_summary_is_plural_aware_in_every_language():
+    script = app_script()
+    assert "TN('lib.count.artists'" in script and "TN('lib.card.songs'" in script
+    for lang in LANGS:
+        assert CATALOGS[lang]['lib.count.artists.one'] and CATALOGS[lang]['lib.count.artists.other'], lang
+
+
+def test_a_header_image_is_only_https_or_this_services_own_api_path():
+    script = app_script()
+    assert r"const imageUrl=u=>/^\/api\//.test(u||'')?u:httpsUrl(u)" in script
+    assert 'imageUrl(p.image' in script
 
 
 def test_artist_page_plays_tracks_through_the_shared_player():

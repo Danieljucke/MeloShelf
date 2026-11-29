@@ -662,7 +662,7 @@
   "home.confirm.recognise.one": "{n} 曲を先に認識します。認識できなかった曲は「Songs to check」で待機します。",
   "home.confirm.recognise.other": "{n} 曲を先に認識します。認識できなかった曲は「Songs to check」で待機します。",
   "home.progress.label": "進行状況",
-  "lib.summary": "{artists}人のアーティストによる{songs}曲。",
+  "lib.summary": "{songs}・{artists}。",
   "lib.open": "フォルダーを開く",
   "lib.search": "アーティスト、アルバム、曲を検索",
   "lib.search.label": "検索",
@@ -683,5 +683,8 @@
   "artist.back": "ライブラリに戻る",
   "artist.songs_no_album": "アルバムのない曲",
   "artist.empty": "まだ曲がありません。",
-  "artist.cover.suggested": "提案されたジャケット。確認してください"
+  "artist.cover.suggested": "提案されたジャケット。確認してください",
+  "lib.count.artists.one": "アーティスト1組",
+  "lib.count.artists.other": "アーティスト{n}組",
+  "artist.featured": "参加曲"
 }

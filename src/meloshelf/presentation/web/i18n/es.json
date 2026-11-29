@@ -662,7 +662,7 @@
   "home.confirm.recognise.one": "{n} canción se reconocerá primero. Las que no se reconozcan esperan en «Songs to check».",
   "home.confirm.recognise.other": "{n} canciones se reconocerán primero. Las que no se reconozcan esperan en «Songs to check».",
   "home.progress.label": "Progreso",
-  "lib.summary": "{songs} canciones de {artists} artistas.",
+  "lib.summary": "{songs} de {artists}.",
   "lib.open": "Abrir carpeta",
   "lib.search": "Buscar artistas, álbumes o canciones",
   "lib.search.label": "Buscar",
@@ -683,5 +683,8 @@
   "artist.back": "Volver a la biblioteca",
   "artist.songs_no_album": "Canciones sin álbum",
   "artist.empty": "Aún no hay canciones.",
-  "artist.cover.suggested": "Portada sugerida, confírmala"
+  "artist.cover.suggested": "Portada sugerida, confírmala",
+  "lib.count.artists.one": "1 artista",
+  "lib.count.artists.other": "{n} artistas",
+  "artist.featured": "También en"
 }

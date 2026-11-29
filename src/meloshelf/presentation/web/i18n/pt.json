@@ -662,7 +662,7 @@
   "home.confirm.recognise.one": "{n} música será reconhecida primeiro. As que não forem reconhecidas aguardam em «Songs to check».",
   "home.confirm.recognise.other": "{n} músicas serão reconhecidas primeiro. As que não forem reconhecidas aguardam em «Songs to check».",
   "home.progress.label": "Progresso",
-  "lib.summary": "{songs} músicas de {artists} artistas.",
+  "lib.summary": "{songs} de {artists}.",
   "lib.open": "Abrir pasta",
   "lib.search": "Pesquisar artistas, álbuns ou músicas",
   "lib.search.label": "Pesquisar",
@@ -683,5 +683,8 @@
   "artist.back": "Voltar à biblioteca",
   "artist.songs_no_album": "Músicas sem álbum",
   "artist.empty": "Ainda não há músicas.",
-  "artist.cover.suggested": "Capa sugerida, confirme"
+  "artist.cover.suggested": "Capa sugerida, confirme",
+  "lib.count.artists.one": "1 artista",
+  "lib.count.artists.other": "{n} artistas",
+  "artist.featured": "Também em"
 }
