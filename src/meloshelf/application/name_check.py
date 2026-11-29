@@ -12,6 +12,7 @@ import dataclasses
 import logging
 import os
 import threading
+import time
 
 from meloshelf.application.fallback import FallbackService
 from meloshelf.application.fallback_runner import read_duration
@@ -22,6 +23,9 @@ from meloshelf.infrastructure.name_lessons import NameLessons
 
 log = logging.getLogger(__name__)
 STRONG_SECONDS = 3
+MAX_FAILURES = 5          # refused searches in a row before the check rests
+PAUSE_SECONDS = 3         # waited after a refusal, longer after each one in a row
+COOLDOWN_SECONDS = 60     # how long a resting check leaves the catalogue alone
 
 
 def readings(name: str, learned: dict) -> list:
@@ -84,6 +88,9 @@ class NameCheck:
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
         self._progress = {'running': False, 'done': 0, 'total': 0}
+        self.pause = PAUSE_SECONDS
+        self.cooldown = COOLDOWN_SECONDS
+        self._rested_at: float | None = None      # when a refusing catalogue made the last check stop
 
     def status(self) -> dict:
         with self._lock:
@@ -100,6 +107,8 @@ class NameCheck:
                 return True
             if offline or not self.enabled():
                 return False
+            if self._rested_at is not None and time.monotonic() - self._rested_at < self.cooldown:
+                return False
             answered = self.store.answered()
             todo = [s for s in songs if s['path'] not in answered and parse_filename(s['name']).artist]
             if not todo:
@@ -108,6 +117,7 @@ class NameCheck:
             if client is None:
                 return False
             self._stop.clear()
+            self._rested_at = None
             self._progress = {'running': True, 'done': 0, 'total': len(todo)}
             self._thread = threading.Thread(target=self._work, args=(todo, client), name='name-check', daemon=True)
             self._thread.start()
@@ -125,18 +135,27 @@ class NameCheck:
         service = FallbackService(self.database, client)
         try:
             learned = NameLessons(self.database).active()
+            failures = 0
             for song in todo:
                 if self._stop.is_set():
                     break
                 if os.path.isfile(song['path']):
                     answer = check_one(song['path'], song['name'], service, learned)
-                    if answer is None and service.last_error not in ('', 'offline'):
-                        log.info('name check stopped: %s', service.last_error)
-                        break                                       # the provider is failing; try again on a later visit
                     if answer is not None:
                         self.store.put(song['path'], *answer)
+                        failures = 0
+                    elif service.last_error not in ('', 'offline'):
+                        failures += 1                       # this song stays unanswered and is asked again later
                 with self._lock:
                     self._progress['done'] += 1
+                if failures >= MAX_FAILURES:
+                    log.info('name check resting, the catalogue keeps refusing: %s', service.last_error)
+                    with self._lock:
+                        self._rested_at = time.monotonic()
+                        self._progress['busy'] = True
+                    break
+                if failures:
+                    self._stop.wait(self.pause * failures)
         except Exception:                                           # noqa: BLE001 - the check is a help; never crash the app
             log.exception('name check stopped unexpectedly')
         finally:

@@ -185,12 +185,15 @@ class MeloShelfServer(ThreadingHTTPServer):
 
 def handler_json(handler, status, data):
     raw=json.dumps(data,ensure_ascii=False).encode('utf-8')
-    handler.send_response(status)
-    handler.send_header('Content-Type','application/json; charset=utf-8')
-    handler.send_header('Cache-Control','no-store')
-    handler.send_header('X-Content-Type-Options','nosniff')
-    handler.send_header('Content-Length',str(len(raw)))
-    handler.end_headers();handler.wfile.write(raw)
+    try:
+        handler.send_response(status)
+        handler.send_header('Content-Type','application/json; charset=utf-8')
+        handler.send_header('Cache-Control','no-store')
+        handler.send_header('X-Content-Type-Options','nosniff')
+        handler.send_header('Content-Length',str(len(raw)))
+        handler.end_headers();handler.wfile.write(raw)
+    except (ConnectionAbortedError,ConnectionResetError,BrokenPipeError):
+        pass   # the page was closed or reloaded while the answer was on its way
 
 
 def _job_answer(result, accepted=None):

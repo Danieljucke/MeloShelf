@@ -723,5 +723,6 @@
   "ui.load-failed": "This could not be loaded.",
   "lib.loading": "Loading your library…",
   "need.loading": "Loading your songs…",
-  "home.result.checking": "Checking your songs…"
+  "home.result.checking": "Checking your songs…",
+  "need.lookup.busy": "MusicBrainz is busy. MeloShelf will try again in a minute."
 }

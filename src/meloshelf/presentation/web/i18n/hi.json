@@ -723,5 +723,6 @@
   "ui.load-failed": "इसे लोड नहीं किया जा सका।",
   "lib.loading": "आपकी लाइब्रेरी लोड हो रही है…",
   "need.loading": "आपके गाने लोड हो रहे हैं…",
-  "home.result.checking": "आपके गाने जाँचे जा रहे हैं…"
+  "home.result.checking": "आपके गाने जाँचे जा रहे हैं…",
+  "need.lookup.busy": "MusicBrainz अभी व्यस्त है। MeloShelf एक मिनट में फिर कोशिश करेगा।"
 }

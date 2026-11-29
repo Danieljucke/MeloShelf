@@ -723,5 +723,6 @@
   "ui.load-failed": "読み込めませんでした。",
   "lib.loading": "ライブラリを読み込んでいます…",
   "need.loading": "曲を読み込んでいます…",
-  "home.result.checking": "曲を確認しています…"
+  "home.result.checking": "曲を確認しています…",
+  "need.lookup.busy": "MusicBrainz が混み合っています。MeloShelf は 1 分後にもう一度試します。"
 }

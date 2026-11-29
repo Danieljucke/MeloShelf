@@ -723,5 +723,6 @@
   "ui.load-failed": "无法加载。",
   "lib.loading": "正在加载你的音乐库…",
   "need.loading": "正在加载你的歌曲…",
-  "home.result.checking": "正在检查你的歌曲…"
+  "home.result.checking": "正在检查你的歌曲…",
+  "need.lookup.busy": "MusicBrainz 正忙。MeloShelf 将在一分钟后重试。"
 }
