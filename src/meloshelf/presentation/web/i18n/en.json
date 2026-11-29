@@ -694,5 +694,7 @@
   "set.step1.notyet": "Not found yet. Check that the folder is in place, then try again.",
   "artist.not_found_title": "Artist not found",
   "artist.not_found": "This artist is not in your library.",
-  "set.key.retry": "Retry test"
+  "set.key.retry": "Retry test",
+  "set.key.unchecked": "Not checked yet.",
+  "set.setup.checking": "Checking configuration…"
 }

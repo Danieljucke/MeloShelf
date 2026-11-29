@@ -694,5 +694,7 @@
   "set.step1.notyet": "Pas encore trouvé. Vérifiez que le dossier est bien en place, puis réessayez.",
   "artist.not_found_title": "Artiste introuvable",
   "artist.not_found": "Cet artiste n’est pas dans votre bibliothèque.",
-  "set.key.retry": "Réessayer le test"
+  "set.key.retry": "Réessayer le test",
+  "set.key.unchecked": "Pas encore vérifié.",
+  "set.setup.checking": "Vérification de la configuration…"
 }

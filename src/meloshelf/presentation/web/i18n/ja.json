@@ -694,5 +694,7 @@
   "set.step1.notyet": "まだ見つかりません。フォルダが正しい場所にあるか確認して、もう一度お試しください。",
   "artist.not_found_title": "アーティストが見つかりません",
   "artist.not_found": "このアーティストはライブラリにありません。",
-  "set.key.retry": "テストを再試行"
+  "set.key.retry": "テストを再試行",
+  "set.key.unchecked": "まだ確認していません。",
+  "set.setup.checking": "設定を確認しています…"
 }

@@ -694,5 +694,7 @@
   "set.step1.notyet": "尚未找到。请检查文件夹是否已放好，然后重试。",
   "artist.not_found_title": "未找到艺术家",
   "artist.not_found": "这位艺术家不在你的资料库中。",
-  "set.key.retry": "重新测试"
+  "set.key.retry": "重新测试",
+  "set.key.unchecked": "尚未检查。",
+  "set.setup.checking": "正在检查配置…"
 }

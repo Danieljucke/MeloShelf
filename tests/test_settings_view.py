@@ -147,7 +147,7 @@ def test_auto_pictures_switch_is_saved_and_starts_the_photo_and_cover_runs_after
     assert "api('/api/artist-images/batch',{})" in script and "api('/api/albums/enrich',{})" in script
     run = script[script.index('async function renderOrg'):]
     run = run[:run.index('async function orgPoll')]
-    assert "startPicturesAfterRun(status)" in run and "phase==='completed'" in run
+    assert "startPicturesAfterRun()" in run and "phase==='completed'" in run and "phaseBefore!=='completed'" in run
 
 
 def test_artist_page_for_an_unknown_name_says_so_and_links_back_to_library():
@@ -167,3 +167,12 @@ def test_every_setting_key_the_screen_sends_is_one_the_store_accepts():
         for name in re.findall(r'(\w+):', body):
             assert name in {'auto_approve_enabled', 'threshold', 'strict_checks', 'review_ambiguous',
                             'auto_pictures'}, name
+
+
+def test_picture_source_key_fields_are_write_only_password_inputs():
+    section = settings_section()
+    for field_id in ('cfgFanartProject', 'cfgFanartClient', 'cfgAudiodb'):
+        field = re.search(rf'<input[^>]*id="{field_id}"[^>]*>', section).group(0)
+        assert 'type="password"' in field, field_id
+        assert 'value=' not in field, f'{field_id} is never pre-filled'
+    assert "saveSources" in app_script() and "$(id).value=''" in app_script()

@@ -694,5 +694,7 @@
   "set.step1.notyet": "Aún no se encuentra. Comprueba que la carpeta está en su sitio y vuelve a intentarlo.",
   "artist.not_found_title": "Artista no encontrado",
   "artist.not_found": "Este artista no está en tu biblioteca.",
-  "set.key.retry": "Reintentar la prueba"
+  "set.key.retry": "Reintentar la prueba",
+  "set.key.unchecked": "Aún no verificado.",
+  "set.setup.checking": "Comprobando la configuración…"
 }
