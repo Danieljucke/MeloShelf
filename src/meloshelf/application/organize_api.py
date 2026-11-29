@@ -110,7 +110,7 @@ def get(server, route: str, query: dict) -> tuple[int, dict]:
     if route == '/api/organize/folders':
         return 200, remembered_folders(server)
     if route == '/api/organize/lessons':
-        return 200, {'lessons': NameLessons(server.database).listing()}
+        return 200, {'lessons': NameLessons(server.organizer.database).listing()}
     return 404, ec.body('not_found')
 
 
@@ -145,7 +145,7 @@ def post(server, path: str, payload: dict) -> tuple[int, dict]:
     if path == '/api/organize/review/dismiss':
         return dismiss_review(server, payload)
     if path == '/api/organize/lessons/forget':
-        forgotten = NameLessons(server.database).forget(str(payload.get('kind') or ''), str(payload.get('key') or ''))
+        forgotten = NameLessons(server.organizer.database).forget(str(payload.get('kind') or ''), str(payload.get('key') or ''))
         return 200, {'forgotten': forgotten}
     if path == '/api/organize/resolve-many':
         items = payload.get('items')
@@ -208,7 +208,7 @@ def review_items(server) -> list[dict]:
         return []
     origins = _origin_folders(server, dest)
     dismissed = _dismissed_keys(server)
-    learned = NameLessons(server.database).active()
+    learned = NameLessons(server.organizer.database).active()
     items = []
     for entry in (e for review in reviews for e in server.organizer.decisions(review)):
         decision = entry['decision']
