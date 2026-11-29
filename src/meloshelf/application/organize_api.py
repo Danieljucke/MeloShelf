@@ -10,8 +10,11 @@ from pathlib import Path
 from urllib.parse import quote
 
 from meloshelf.application import error_codes as ec
-from meloshelf.application.organize_service import DISMISSED_SETTING, OrganizeBusy, ReviewFolderLocked, UnknownReviewBatch
+from meloshelf.application.organize_service import (DISMISSED_SETTING, OrganizeBusy, ReviewFolderLocked, UnknownReviewBatch,
+                                                    _inside)
+from meloshelf.infrastructure.name_lessons import NameLessons
 from meloshelf.infrastructure.organizer import DestinationError
+from meloshelf.domain.name_learning import apply_spelling, clean_title
 from meloshelf.domain.outcomes import describe
 from meloshelf.domain.review_groups import group_review_items, is_generic_name
 
@@ -106,6 +109,8 @@ def get(server, route: str, query: dict) -> tuple[int, dict]:
         return 200, library(server)
     if route == '/api/organize/folders':
         return 200, remembered_folders(server)
+    if route == '/api/organize/lessons':
+        return 200, {'lessons': NameLessons(server.database).listing()}
     return 404, ec.body('not_found')
 
 
@@ -139,6 +144,9 @@ def post(server, path: str, payload: dict) -> tuple[int, dict]:
         return consolidation(server, path, payload)
     if path == '/api/organize/review/dismiss':
         return dismiss_review(server, payload)
+    if path == '/api/organize/lessons/forget':
+        forgotten = NameLessons(server.database).forget(str(payload.get('kind') or ''), str(payload.get('key') or ''))
+        return 200, {'forgotten': forgotten}
     if path == '/api/organize/resolve-many':
         items = payload.get('items')
         if not isinstance(items, list) or not items or len(items) > 500 or not all(isinstance(i, dict) for i in items):
@@ -200,6 +208,7 @@ def review_items(server) -> list[dict]:
         return []
     origins = _origin_folders(server, dest)
     dismissed = _dismissed_keys(server)
+    learned = NameLessons(server.database).active()
     items = []
     for entry in (e for review in reviews for e in server.organizer.decisions(review)):
         decision = entry['decision']
@@ -212,6 +221,10 @@ def review_items(server) -> list[dict]:
             candidate = dict(candidate)
             if candidate.get('source') == 'filename' and is_generic_name(stem):
                 continue                                    # "Title: AUD-20240101-WA0003" is not a suggestion
+            if candidate.get('source') == 'filename':       # what the person's own fixes taught
+                candidate['title'] = clean_title(candidate.get('title') or '', learned['noise'])
+                artist = clean_title(candidate.get('artist') or '', learned['noise']) if candidate.get('artist') else ''
+                candidate['artist'] = apply_spelling(artist, learned['spelling'])
             candidates.append(candidate)
         relative = os.path.relpath(path, dest).replace(os.sep, '/')
         items.append({'path': path, 'name': entry['name'], 'reason_code': decision.reason_code, 'reason': decision.reason,
@@ -236,13 +249,15 @@ def _path_key(path: str) -> str:
 
 
 def _origin_folders(server, dest: str) -> dict:
-    """{destination-relative path: the song's folder under its run's source root}. The latest run wins."""
+    """{destination-relative path: the song's folder under its run's source root}. The latest run wins. Moves inside the
+    library (a saved fix, an undo putting a song back in review) are not where a song came from, so they are skipped."""
     with server.organizer.database.read() as db:
         rows = db.execute("""SELECT i.relative, i.source_path, r.source_root FROM organize_items i
                              JOIN organize_runs r ON r.id=i.run_id
                              WHERE r.dest_root=? AND i.state IN ('done','skipped') ORDER BY r.created_at, i.seq""",
                           (str(dest),)).fetchall()
-    return {row['relative']: _relative_folder(row['source_root'], row['source_path']) for row in rows}
+    return {row['relative']: _relative_folder(row['source_root'], row['source_path']) for row in rows
+            if not _inside(row['source_path'], dest)}
 
 
 def _relative_folder(source_root: str, source_path: str) -> str:

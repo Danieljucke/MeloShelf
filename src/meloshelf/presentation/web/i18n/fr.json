@@ -701,5 +701,15 @@
   "artist.not_found": "Cet artiste n’est pas dans votre bibliothèque.",
   "set.key.retry": "Réessayer le test",
   "set.key.unchecked": "Pas encore vérifié.",
-  "set.setup.checking": "Vérification de la configuration…"
+  "set.setup.checking": "Vérification de la configuration…",
+  "set.lessons.title": "Appris de vos corrections",
+  "set.lessons.intro": "Quand vous corrigez des chansons dans « À examiner », MeloShelf retient la façon dont vos noms de fichiers sont écrits et propose de meilleurs noms pour les chansons qui attendent encore. Il ne range jamais une chanson tout seul pour cette raison.",
+  "set.lessons.empty": "Rien appris pour l’instant.",
+  "set.lessons.files": "Appris de {n} chansons corrigées",
+  "set.lessons.forget": "Oublier",
+  "set.lessons.noise": "Retire « {text} » des noms de chansons",
+  "set.lessons.spelling": "Écrit « {from} » comme « {to} »",
+  "set.lessons.spelling-to": "Écrit cet artiste « {to} »",
+  "set.lessons.order-title": "Dans « {folder} », les noms commencent par le titre",
+  "set.lessons.order-artist": "Dans « {folder} », les noms commencent par l’artiste"
 }

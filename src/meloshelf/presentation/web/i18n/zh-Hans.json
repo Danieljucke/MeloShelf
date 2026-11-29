@@ -701,5 +701,15 @@
   "artist.not_found": "这位艺术家不在你的资料库中。",
   "set.key.retry": "重新测试",
   "set.key.unchecked": "尚未检查。",
-  "set.setup.checking": "正在检查配置…"
+  "set.setup.checking": "正在检查配置…",
+  "set.lessons.title": "从你的修正中学到的",
+  "set.lessons.intro": "当你在“待检查”中修正歌曲时，MeloShelf 会记住你的文件名写法，并为仍在等待的歌曲建议更好的名称。它绝不会因此自行整理歌曲。",
+  "set.lessons.empty": "还没有学到任何内容。",
+  "set.lessons.files": "从 {n} 首已修正的歌曲中学到",
+  "set.lessons.forget": "忘记",
+  "set.lessons.noise": "从歌曲名称中删除“{text}”",
+  "set.lessons.spelling": "把“{from}”写成“{to}”",
+  "set.lessons.spelling-to": "把这位艺人写成“{to}”",
+  "set.lessons.order-title": "在“{folder}”中，名称以标题开头",
+  "set.lessons.order-artist": "在“{folder}”中，名称以艺人开头"
 }

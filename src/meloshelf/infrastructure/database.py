@@ -537,6 +537,23 @@ def _create_manual_identities(connection: sqlite3.Connection) -> None:
         )""")
 
 
+def _create_name_lessons(connection: sqlite3.Connection) -> None:
+    # What a person's saved fixes in Needs Review taught about file names (order per folder, removed noise, artist
+    # spellings). One row per lesson per file, tied to the batch that saved it so undoing the batch forgets it.
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS name_lessons (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            kind TEXT NOT NULL CHECK (kind IN ('order','noise','spelling')),
+            folder TEXT NOT NULL DEFAULT '',
+            key TEXT NOT NULL DEFAULT '',
+            value TEXT NOT NULL,
+            path TEXT NOT NULL,
+            batch_id TEXT NOT NULL DEFAULT '',
+            at REAL NOT NULL
+        )""")
+    connection.execute('CREATE INDEX IF NOT EXISTS name_lessons_batch ON name_lessons(batch_id)')
+
+
 MIGRATIONS = (_create_tables, _create_job_tables, _add_decision_state, _create_artwork, _create_human_labels,
               _create_metadata_decisions, _create_correction_events, _create_fallback_results,
               _create_artist_corrections, _create_artist_links_and_names, _widen_artist_link_statuses,
@@ -544,7 +561,8 @@ MIGRATIONS = (_create_tables, _create_job_tables, _add_decision_state, _create_a
               _scope_artist_link_decisions_to_recordings, _create_file_instances, _create_artwork_tables,
               _create_human_label_history, _create_human_label_batches,
               _create_human_version_labels, _add_track_numbers, _add_embedded_art_flag,
-              _bind_decisions_to_instances, _create_organizer_journal, _create_manual_identities, _add_move_journal)
+              _bind_decisions_to_instances, _create_organizer_journal, _create_manual_identities, _add_move_journal,
+              _create_name_lessons)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 

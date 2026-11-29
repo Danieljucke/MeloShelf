@@ -701,5 +701,15 @@
   "artist.not_found": "This artist is not in your library.",
   "set.key.retry": "Retry test",
   "set.key.unchecked": "Not checked yet.",
-  "set.setup.checking": "Checking configuration…"
+  "set.setup.checking": "Checking configuration…",
+  "set.lessons.title": "Learned from your fixes",
+  "set.lessons.intro": "When you fix songs in Needs Review, MeloShelf remembers how your file names are written and suggests better names for the songs still waiting. It never sorts a song on its own because of this.",
+  "set.lessons.empty": "Nothing learned yet.",
+  "set.lessons.files": "Learned from {n} fixed songs",
+  "set.lessons.forget": "Forget",
+  "set.lessons.noise": "Removes “{text}” from song names",
+  "set.lessons.spelling": "Writes “{from}” as “{to}”",
+  "set.lessons.spelling-to": "Writes this artist as “{to}”",
+  "set.lessons.order-title": "In “{folder}”, names start with the title",
+  "set.lessons.order-artist": "In “{folder}”, names start with the artist"
 }

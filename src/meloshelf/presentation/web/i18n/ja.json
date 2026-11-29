@@ -701,5 +701,15 @@
   "artist.not_found": "このアーティストはライブラリにありません。",
   "set.key.retry": "テストを再試行",
   "set.key.unchecked": "まだ確認していません。",
-  "set.setup.checking": "設定を確認しています…"
+  "set.setup.checking": "設定を確認しています…",
+  "set.lessons.title": "あなたの修正から学んだこと",
+  "set.lessons.intro": "「要確認」で曲を修正すると、MeloShelf はファイル名の書き方を覚え、まだ待っている曲により良い名前を提案します。これを理由に曲を勝手に整理することはありません。",
+  "set.lessons.empty": "まだ何も学んでいません。",
+  "set.lessons.files": "修正した {n} 曲から学びました",
+  "set.lessons.forget": "忘れる",
+  "set.lessons.noise": "曲名から「{text}」を取り除きます",
+  "set.lessons.spelling": "「{from}」を「{to}」と書きます",
+  "set.lessons.spelling-to": "このアーティストを「{to}」と書きます",
+  "set.lessons.order-title": "「{folder}」では、名前は曲名から始まります",
+  "set.lessons.order-artist": "「{folder}」では、名前はアーティスト名から始まります"
 }

@@ -41,6 +41,11 @@ def match_known_artist(name: str, known: Iterable[str]) -> str | None:
 
 
 def _artist_title_reading(item: dict) -> dict | None:
+    """The one-click "Artist - Title" reading: the order the person's fixes taught for this folder, else Artist - Title."""
+    for candidate in item.get('candidates', []):
+        if candidate.get('source') == 'filename' and candidate.get('evidence') == 'learned' \
+                and candidate.get('title') and candidate.get('artist'):
+            return candidate
     for candidate in item.get('candidates', []):
         if candidate.get('source') == 'filename' and candidate.get('order') == 'artist_title' \
                 and candidate.get('title') and candidate.get('artist'):

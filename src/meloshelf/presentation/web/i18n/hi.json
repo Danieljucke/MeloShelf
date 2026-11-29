@@ -701,5 +701,15 @@
   "artist.not_found": "यह कलाकार आपकी लाइब्रेरी में नहीं है।",
   "set.key.retry": "जाँच फिर से करें",
   "set.key.unchecked": "अभी जाँच नहीं की गई।",
-  "set.setup.checking": "कॉन्फ़िगरेशन जाँचा जा रहा है…"
+  "set.setup.checking": "कॉन्फ़िगरेशन जाँचा जा रहा है…",
+  "set.lessons.title": "आपके सुधारों से सीखा",
+  "set.lessons.intro": "जब आप “समीक्षा आवश्यक” में गानों को ठीक करते हैं, तो MeloShelf याद रखता है कि आपकी फ़ाइलों के नाम कैसे लिखे हैं और बाकी इंतज़ार कर रहे गानों के लिए बेहतर नाम सुझाता है। इस वजह से वह कभी कोई गाना अपने आप नहीं छाँटता।",
+  "set.lessons.empty": "अभी तक कुछ नहीं सीखा।",
+  "set.lessons.files": "{n} ठीक किए गए गानों से सीखा",
+  "set.lessons.forget": "भूल जाएँ",
+  "set.lessons.noise": "गानों के नामों से “{text}” हटाता है",
+  "set.lessons.spelling": "“{from}” को “{to}” लिखता है",
+  "set.lessons.spelling-to": "इस कलाकार को “{to}” लिखता है",
+  "set.lessons.order-title": "“{folder}” में नाम शीर्षक से शुरू होते हैं",
+  "set.lessons.order-artist": "“{folder}” में नाम कलाकार से शुरू होते हैं"
 }
