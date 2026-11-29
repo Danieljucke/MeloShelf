@@ -65,6 +65,10 @@ def default_recognition(database: Database, fingerprinter: Fingerprinter, config
     return factory,preflight
 
 
+
+class PayloadTooLarge(Exception):
+    """A request body larger than its route allows."""
+
 class MeloShelfServer(ThreadingHTTPServer):
     daemon_threads=True
     allow_reuse_address=True
@@ -226,12 +230,21 @@ class ApiHandler(BaseHTTPRequestHandler):
         return host in (f'127.0.0.1:{port}',f'localhost:{port}')
 
     def _read_json(self,limit=32768):
-        try:
-            size=int(self.headers.get('Content-Length','0'))
-            if size<0 or size>limit:raise ValueError('Payload too large')
-            return json.loads(self.rfile.read(size))
-        except (ValueError,UnicodeDecodeError,json.JSONDecodeError):
-            return None
+        """The JSON body, None when it is not valid JSON, or raises PayloadTooLarge when it is over the limit."""
+        try:size=int(self.headers.get('Content-Length','0'))
+        except ValueError:return None
+        if size<0:return None
+        if size>limit:
+            # A moderately large body is read away first, so the sender gets the answer instead of a reset connection.
+            if size<=8_000_000:
+                remaining=size
+                while remaining>0:
+                    chunk=self.rfile.read(min(65536,remaining))
+                    if not chunk:break
+                    remaining-=len(chunk)
+            raise PayloadTooLarge()
+        try:return json.loads(self.rfile.read(size))
+        except (ValueError,UnicodeDecodeError,json.JSONDecodeError):return None
 
     def _guarded(self,route):
         """Turn failures into a JSON answer instead of a dropped connection."""
@@ -551,8 +564,12 @@ class ApiHandler(BaseHTTPRequestHandler):
             return self._refuse('Invalid session token')
         # Only the manual image upload may be large (a base64 image of at most 1 MB); everything else stays at 32 KB.
         route_path=urlparse(self.path).path
-        payload=self._read_json(9_000_000 if route_path=='/api/qa/import' else
-                                2_000_000 if route_path in ('/api/artist-images/manual','/api/album-covers/manual') else 32768)
+        # Bulk review saves and dismissals carry up to 500 and 5000 long Windows paths; everything else stays small.
+        limit=(9_000_000 if route_path=='/api/qa/import' else
+               2_000_000 if route_path in ('/api/artist-images/manual','/api/album-covers/manual',
+                                           '/api/organize/resolve-many','/api/organize/review/dismiss') else 32768)
+        try:payload=self._read_json(limit)
+        except PayloadTooLarge:return handler_json(self,413,errors.body('payload_too_large'))
         if not isinstance(payload,dict):return handler_json(self,400,errors.body('invalid_json'))
         path=urlparse(self.path).path;jobs=self.server.jobs
         if path.startswith('/api/organize/'):

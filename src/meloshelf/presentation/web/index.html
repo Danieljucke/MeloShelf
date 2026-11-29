@@ -818,7 +818,7 @@ const UI=(()=>{
     if(!response.ok)throw new Error(serverText(value)||T('m.request-failed','Request failed ({status})',{status:response.status}));
     return value;
   }
-  const report=err=>toast(err instanceof TypeError?T('m.not-responding','MeloShelf is not responding. Is the application still running?'):err.message);
+  const report=err=>toast(errorText(err));
 
   // ── shared pieces ──
   const initials=name=>esc(String(name).split(/\s+/).filter(w=>w&&w.toLowerCase()!=='the').map(w=>w[0]).slice(0,2).join('').toUpperCase());
@@ -1854,8 +1854,8 @@ ${examples}${matched?`<p class="xs faint">${esc(T('need.fix.matched','Names that
     needRenderRows();
   }
 
-  async function loadNeeds(){
-    try{
+  // Fetches the review and redraws; throws on failure so a caller can stop.
+  async function fetchNeeds(){
       const v=await api('/api/organize/review');
       needItems=v.items||[]; needGroups=v.groups||[];
       needByPath=new Map(needItems.map(it=>[it.path,it]));
@@ -1866,7 +1866,9 @@ ${examples}${matched?`<p class="xs faint">${esc(T('need.fix.matched','Names that
       setBadge(Number(v.counts&&v.counts.waiting)||0);
       await needLoadArtists();
       needRenderAll();
-    }catch(err){report(err)}
+  }
+  async function loadNeeds(){
+    try{await fetchNeeds()}catch(err){report(err)}
   }
 
   // Writes drafts for these paths; returns what they were before, so Undo can put them back.
@@ -1961,19 +1963,20 @@ ${examples}${matched?`<p class="xs faint">${esc(T('need.fix.matched','Names that
     if(needBusy) return;
     const run={batches:[],moved:0,left:0,snapshot:{},dismissed:[]};
     needBusy=true; needSetNotice(''); needRenderAll();
-    let failure=null;
+    let failure=null, skipAnnounce=false;
     try{
       await needSortInto(run);
       if(leave){
-        await loadNeeds();                                       // the rest is what is still waiting after the sort
+        try{await fetchNeeds()}                                   // the rest is what is still waiting after the sort
+        catch(err){skipAnnounce=true;throw err}
         const rest=needWaiting().map(it=>it.path);
         if(rest.length){await api('/api/organize/review/dismiss',{paths:rest});run.dismissed=rest}
       }
     }catch(err){failure=err}
     needBusy=false;
     await loadNeeds();
-    if(run.batches.length||run.dismissed.length) needAnnounce(run,leave);
-    if(failure) needSetNotice(failure.message||String(failure));
+    if(!skipAnnounce&&(run.batches.length||run.dismissed.length)) needAnnounce(run,leave);
+    if(failure) needSetNotice(errorText(failure));
     needRenderAll();
   }
   function needAnnounce(run,leave){

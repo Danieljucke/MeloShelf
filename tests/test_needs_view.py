@@ -84,9 +84,9 @@ def test_drafts_autosave_under_the_existing_key():
 
 
 def test_after_any_change_the_review_is_fetched_again_and_the_badge_follows_counts():
-    load = block('async function loadNeeds(')
+    load = block('async function fetchNeeds(')
     assert "api('/api/organize/review')" in load and 'setBadge(' in load and 'counts.waiting' in load
-    assert 'loadNeeds()' in block('async function needRun(')
+    assert 'loadNeeds()' in block('async function needRun(') or 'fetchNeeds()' in block('async function needRun(')
     assert 'loadNeeds()' in block('async function needUndoRun(')
     assert 'loadNeeds()' in block('async function needKeep(')
 
@@ -165,7 +165,7 @@ def test_a_folder_fix_gives_untitled_songs_their_file_name_as_title():
 
 def test_leave_reloads_before_it_computes_the_rest():
     run = block('async function needRun(')
-    assert run.index('needSortInto(') < run.index('await loadNeeds()') < run.index('const rest=')
+    assert run.index('needSortInto(') < run.index('await fetchNeeds()') < run.index('const rest=')
 
 
 def test_a_failed_sort_shows_its_error_inline_and_never_silently():
@@ -198,3 +198,15 @@ def test_the_eyebrow_is_gone_from_needs_and_its_key_too():
     assert 'need.eyebrow' not in needs_section()
     for name, data in CATALOGS.items():
         assert 'need.eyebrow' not in data, name
+
+
+def test_a_failed_leave_fetch_skips_the_dismiss_and_the_announce_and_shows_the_error():
+    run = block('async function needRun(')
+    assert 'await fetchNeeds()' in run and 'skipAnnounce=true' in run
+    assert run.index('await fetchNeeds()') < run.index("api('/api/organize/review/dismiss'")
+    assert 'if(!skipAnnounce' in run and 'needSetNotice(errorText(failure))' in run
+
+
+def test_a_partial_failure_uses_the_same_friendly_text_as_report():
+    assert PAGE.count('const errorText=') == 1
+    assert 'const report=err=>toast(errorText(err))' in PAGE
