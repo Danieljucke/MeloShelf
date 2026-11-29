@@ -31,6 +31,7 @@ from meloshelf.infrastructure.music_api import AcoustIDClient, MusicBrainzClient
 log=logging.getLogger(__name__)
 
 MAX_IDENTIFY_BATCH=100_000
+PROJECT_URL='https://github.com/Danieljucke/MeloShelf'   # the application's contact for catalogue look-ups by name
 TRACK_STATUSES=('tagged','review','unidentified')
 # Sample data lives in one marked block of the page and is removed before serving,
 # so the running application can only ever show data from the library database.
@@ -111,6 +112,9 @@ class MeloShelfServer(ThreadingHTTPServer):
         self.fallback_client=fallback_client
         from meloshelf.application.fallback_job import FallbackJobs
         self.fallback_jobs=FallbackJobs(self.database,self._fallback_client_for)
+        from meloshelf.application.name_check import NameCheck
+        self.name_check=NameCheck(self.database,self._name_check_client,
+                                  enabled=lambda:bool(self.store.automation_settings()['name_lookup']))
         self.artist_client=artist_client
         self.photo_provider=photo_provider
         self.art_clients=art_clients                   # injected optional providers (tests); otherwise built from the saved settings
@@ -159,6 +163,15 @@ class MeloShelfServer(ThreadingHTTPServer):
             self.fpcalc_location=location
             self.fingerprinter.executable=location.path or 'fpcalc'
 
+    def _name_check_client(self):
+        """MusicBrainz for looking songs up by name: with the person's contact when set, otherwise with MeloShelf's own
+        project page as the contact, which MusicBrainz accepts for an application. Only titles and artists are sent."""
+        if self.fallback_client is not None:return self.fallback_client
+        from meloshelf.application.config import APP_VERSION
+        from meloshelf.infrastructure.music_api import MusicBrainzClient
+        agent=self.config.musicbrainz_user_agent()[0] or f'MeloShelf/{APP_VERSION} ( {PROJECT_URL} )'
+        return MusicBrainzClient(agent)
+
     def _fallback_client_for(self,offline):
         """The text-search client: the injected one, else MusicBrainz with the saved contact. None when there is no
         contact (an offline run never needs one)."""
@@ -172,12 +185,15 @@ class MeloShelfServer(ThreadingHTTPServer):
 
 def handler_json(handler, status, data):
     raw=json.dumps(data,ensure_ascii=False).encode('utf-8')
-    handler.send_response(status)
-    handler.send_header('Content-Type','application/json; charset=utf-8')
-    handler.send_header('Cache-Control','no-store')
-    handler.send_header('X-Content-Type-Options','nosniff')
-    handler.send_header('Content-Length',str(len(raw)))
-    handler.end_headers();handler.wfile.write(raw)
+    try:
+        handler.send_response(status)
+        handler.send_header('Content-Type','application/json; charset=utf-8')
+        handler.send_header('Cache-Control','no-store')
+        handler.send_header('X-Content-Type-Options','nosniff')
+        handler.send_header('Content-Length',str(len(raw)))
+        handler.end_headers();handler.wfile.write(raw)
+    except (ConnectionAbortedError,ConnectionResetError,BrokenPipeError):
+        pass   # the page was closed or reloaded while the answer was on its way
 
 
 def _job_answer(result, accepted=None):

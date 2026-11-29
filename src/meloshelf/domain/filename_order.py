@@ -18,8 +18,10 @@ PRIORITY = ('tag', 'folder', 'recurring', 'known_artist')
 
 @dataclass(frozen=True)
 class OrderHints:
-    """canonical artist key -> the kind of evidence that this name is an artist."""
+    """canonical artist key -> the kind of evidence that this name is an artist. ``preferred_order`` is the order the
+    person's own fixes in this folder followed; it settles a name nothing else decides."""
     evidence: dict = field(default_factory=dict)
+    preferred_order: str = ''
 
     def for_side(self, text: str) -> str:
         found = set()
@@ -59,6 +61,9 @@ def order_candidates(filename: str, hints: OrderHints | None = None) -> list[dic
     if left_kind and right_kind and rank[left_kind] != rank[right_kind]:     # both known: the stronger evidence wins
         return [{**artist_title, 'evidence': left_kind, 'ambiguous': False}] if rank[left_kind] < rank[right_kind] \
             else [{**title_artist, 'evidence': right_kind, 'ambiguous': False}]
+    if hints.preferred_order in ('artist_title', 'title_artist'):      # the person's own fixes in this folder
+        chosen, other = (artist_title, title_artist) if hints.preferred_order == 'artist_title' else (title_artist, artist_title)
+        return [{**chosen, 'evidence': 'learned', 'ambiguous': False}, {**other, 'evidence': '', 'ambiguous': False}]
     # Nothing decides it: offer both, with the more usual "Artist - Title" first but NOT chosen for the person.
     return [{**artist_title, 'evidence': '', 'ambiguous': True}, {**title_artist, 'evidence': '', 'ambiguous': True}]
 

@@ -19,6 +19,14 @@ class FallbackStore:
             return None
         return {'path': row['path'], 'level': row['level'], **json.loads(row['data']), 'created_at': row['created_at']}
 
+    def get_many(self, paths) -> dict:
+        """{path: stored answer} for the given paths, read in one query."""
+        wanted = set(paths)
+        with self.database.read() as db:
+            rows = db.execute('SELECT * FROM fallback_results').fetchall()
+        return {r['path']: {'path': r['path'], 'level': r['level'], **json.loads(r['data']), 'created_at': r['created_at']}
+                for r in rows if r['path'] in wanted}
+
     def answered(self) -> set[str]:
         with self.database.read() as db:
             return {r[0] for r in db.execute('SELECT path FROM fallback_results')}

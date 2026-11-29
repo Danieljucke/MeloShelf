@@ -21,6 +21,7 @@ from meloshelf.domain.filename_order import OrderHints, recurring_sides
 from meloshelf.domain.models import is_unknown_name
 from meloshelf.domain.organize import LEGACY_REVIEW_FOLDERS, REVIEW_FOLDER, PlanEntry, canonical_spellings, plan_destinations, safe_component
 from meloshelf.infrastructure.match_store import MatchStore
+from meloshelf.infrastructure.name_lessons import NameLessons, folder_key
 from meloshelf.infrastructure.organizer import DestinationError, Organizer, WorkItem, check_destination, file_sha256
 from meloshelf.infrastructure.path_registry import json_setting_names_under, legacy_records_under, rekey_folder, rekey_json_setting
 from meloshelf.infrastructure.repository import LibraryRepository
@@ -210,6 +211,9 @@ class OrganizeService:
         for row in rows:
             by_folder.setdefault(os.path.dirname(row['path']), []).append(os.path.basename(row['path']))
         recurring = {folder: recurring_sides(names) for folder, names in by_folder.items()}
+        learned_order = NameLessons(self.database).active()['order']
+        dest = (self.status().get('dest') or '') if learned_order else ''
+        sources = self.source_folders(dest) if dest else {}
         result = []
         for row in rows:
             tags = {'title': row['title'] or '', 'artist': row['artist'] or '', 'album': row['album'] or '',
@@ -229,7 +233,9 @@ class OrganizeService:
                 evidence[folder] = 'folder'
             if tags['artist'] and not is_unknown_name(tags['artist']):
                 evidence[canonical_key(tags['artist'])] = 'tag'
-            decision = decide(tags, name, recognized, OrderHints(evidence))
+            decision = decide(tags, name, recognized,
+                              OrderHints(evidence, preferred_order=learned_order.get(
+                                  self._lesson_scope(row['path'], dest, sources), '') if learned_order else ''))
             if by_you and decision.status == 'organize':
                 decision = replace(decision, origin='manual')          # the person's own correction is not automatic recognition
             result.append({'row': row, 'tags': tags, 'name': name, 'recognized': recognized, 'decision': decision})
@@ -539,7 +545,8 @@ class OrganizeService:
         """The whole workflow, synchronously. Returns the summary."""
         source, dest = normalize_folder(source), normalize_folder(dest)
         with self._lock:
-            self._status.update({'source': source, 'dest': dest, 'scanned': 0, 'identify': {}, 'empty_reason': ''})
+            self._status.update({'source': source, 'dest': dest, 'scanned': 0, 'identify': {}, 'empty_reason': '',
+                                 'offline': bool(offline)})      # an offline run means nothing is sent afterwards either
             if not self._status['started_at']:
                 self._status['started_at'] = self.clock()
         check_destination(source, dest)
@@ -883,6 +890,7 @@ class OrganizeService:
         moved, failed = 0, []
         if usable:
             self._save_identities(usable)
+            self._learn_from(usable, batch_id)
             outcome = self._run_review({r['path'] for r in usable}, batch_id)
             for entry in outcome:
                 if entry['state'] == 'done':
@@ -909,6 +917,40 @@ class OrganizeService:
                               ON CONFLICT(path) DO UPDATE SET size=excluded.size, mtime_ns=excluded.mtime_ns, title=excluded.title,
                               artist=excluded.artist, album=excluded.album, created_at=excluded.created_at""",
                            (r['path'], stat.st_size, stat.st_mtime_ns, r['title'], r['artist'], r['album'], now))
+
+    def source_folders(self, dest: str) -> dict:
+        """{destination-relative path: the folder the song was taken from}. The latest run wins. Moves inside the library
+        (a saved fix, an undo putting a song back in review) are not where a song came from, so they are skipped."""
+        with self.database.read() as db:
+            rows = db.execute("""SELECT i.relative, i.source_path FROM organize_items i JOIN organize_runs r ON r.id=i.run_id
+                                 WHERE r.dest_root=? AND i.state IN ('done','skipped') ORDER BY r.created_at, i.seq""",
+                              (str(dest),)).fetchall()
+        return {row['relative']: os.path.dirname(row['source_path']) for row in rows
+                if not _inside(row['source_path'], dest)}
+
+    @staticmethod
+    def _lesson_scope(path: str, dest: str, sources: dict) -> str:
+        """Where an order lesson applies: the folder the song came from. Songs from every folder wait together in
+        review, so their current folder would mix sources that name files differently."""
+        if dest:
+            try:
+                origin = sources.get(os.path.relpath(path, dest).replace(os.sep, '/'))
+            except ValueError:                                     # another drive
+                origin = None
+            if origin:
+                return origin
+        return folder_key(path)
+
+    def _learn_from(self, usable: list[dict], batch_id: str) -> None:
+        """Remember what these fixes say about file names. Learning is a help, never a reason for a save to fail."""
+        try:
+            dest = self.status().get('dest') or ''
+            sources = self.source_folders(dest) if dest else {}
+            NameLessons(self.database).learn(batch_id, [{'path': r['path'], 'name': r['name'], 'title': r['title'],
+                                                         'artist': r['artist'], 'scope': self._lesson_scope(r['path'], dest, sources)}
+                                                        for r in usable])
+        except Exception:                                          # noqa: BLE001
+            log.warning('could not record what the fixes taught', exc_info=True)
 
     def _run_review(self, only: set, batch_id: str = '') -> list[dict]:
         """Move just these review files. No library scan and no recognition: the corrected identity is the evidence."""
@@ -987,6 +1029,7 @@ class OrganizeService:
             with self._lock:
                 record['undone'] = True                 # marked before any file moves: a second request moves nothing
                 self.store.set_setting(key, record)
+            NameLessons(self.database).forget_batch(batch_id)   # an undone fix teaches nothing
             return self._execute_undo(plans, failed)
         finally:
             with self._lock:

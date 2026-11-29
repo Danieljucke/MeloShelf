@@ -30,6 +30,9 @@ It runs on your own computer. The interface opens in your web browser and is ser
 - **Quick fixes for whole groups.** Needs Review can settle many songs at once, for example songs named
   `Artist - Title`, songs that all come from one folder, or songs with no useful name. Anything left is listed song by
   song, with a player.
+- **Better guesses from file names.** Names written with any kind of dash, with dots or underscores for spaces, with
+  track numbers, website tags or "(Official Video)" labels are cleaned up. Waiting songs are looked up on MusicBrainz by
+  the title and artist in their name, and MeloShelf learns from the fixes you save. You always confirm the result.
 - **An easy library.** Browse your artists in a grid, search and sort them, and open an artist page to see albums,
   songs without an album and songs where the artist is featured. Play songs inside MeloShelf.
 - **Album covers and artist photographs.** Covers come from your own files, MusicBrainz and the Cover Art Archive.
@@ -46,18 +49,18 @@ It runs on your own computer. The interface opens in your web browser and is ser
 
 **Supported platform:** Windows 10 or 11, 64-bit. macOS and Linux have not been tested.
 
-**Windows installer.** Download `MeloShelf-0.3.0-Setup.exe` (a per-user installer with no administrator rights and no
-Python needed) or `MeloShelf-0.3.0-portable-win64.zip` (unzip and run `MeloShelf\MeloShelf.exe`) from the
-[v0.3.0 release](https://github.com/Danieljucke/MeloShelf/releases/tag/v0.3.0). Check the download against `SHA256SUMS.txt`
+**Windows installer.** Download `MeloShelf-0.3.1-Setup.exe` (a per-user installer with no administrator rights and no
+Python needed) or `MeloShelf-0.3.1-portable-win64.zip` (unzip and run `MeloShelf\MeloShelf.exe`) from the
+[v0.3.1 release](https://github.com/Danieljucke/MeloShelf/releases/tag/v0.3.1). Check the download against `SHA256SUMS.txt`
 from the same release:
 
 ```powershell
-Get-FileHash .\MeloShelf-0.3.0-Setup.exe -Algorithm SHA256
+Get-FileHash .\MeloShelf-0.3.1-Setup.exe -Algorithm SHA256
 ```
 
 The installer is not code-signed, so Windows SmartScreen will show a warning the first time it is run. Choose **More info**,
 then **Run anyway**. The exact source for these binaries is the tag
-[v0.3.0](https://github.com/Danieljucke/MeloShelf/tree/v0.3.0) of this repository, and `packaging\build.ps1` rebuilds them
+[v0.3.1](https://github.com/Danieljucke/MeloShelf/tree/v0.3.1) of this repository, and `packaging\build.ps1` rebuilds them
 (see [Build from source](#build-from-source)).
 
 **From source.** You need Python 3.11 or newer.
@@ -193,6 +196,9 @@ Needs Review lists the songs that could not be identified with enough certainty.
 
 - **Quick fixes** settle whole groups at once. Each card says how many songs it covers and offers a button such as
   **Use this for 12 songs**:
+  - Songs found by their name. While you look, MeloShelf searches MusicBrainz for the title and artist in each file name
+    and shows how far it has got. A song joins this card only when one recording has the same title, the same artist
+    and a length within 3 seconds. Check the examples, then use them.
   - Songs named `Artist - Title`. MeloShelf reads both from the file name. If the order is the other way round, switch it.
   - Songs from one folder. Give them the same artist, album or both. Leave a box empty to skip it.
   - Songs with no useful name, such as `01.mp3` or `track07.mp3`. Nothing is deleted.
@@ -207,6 +213,12 @@ artist are required. The album may stay empty.
 
 Every sort and every leave shows a short message with an **Undo** button, which stays for eight seconds. Undo puts the
 songs back in the list and moves them back to where they were.
+
+MeloShelf learns from the songs you sort here. If your fixes show that the names in a folder put the title first, the
+other songs from that folder are read that way too. Text you remove from two or more names, such as `[MP3Juice]`, is
+removed from the others, and your spelling of an artist is used from then on. What it learned only improves the
+suggestions: nothing is sorted on its own because of it. Undo forgets what the undone songs taught, and Settings lists
+every lesson with a **Forget** button.
 
 If you organized music with an earlier version of MeloShelf, a review folder with another name is renamed to
 **Songs to check** the first time it is used.
@@ -228,6 +240,9 @@ Open **Settings**. Each change is saved as soon as you make it, and the page con
   **Sure (recommended)** suits most people, and **Fairly sure** sorts more songs on their own, so a few may need fixing
   later.
 - **Find album covers and artist photos.** Only pictures MeloShelf is sure about are added.
+- **Look songs up by their name.** For songs in Needs Review, the title and artist in the file name are sent to
+  MusicBrainz to find a match you can confirm. Nothing else is sent, and nothing is sent after an offline run.
+- **Learned from your fixes** lists what MeloShelf learned in Needs Review, each with a **Forget** button.
 - **Expert settings** holds the options most people never need: the AcoustID key, the email for MusicBrainz, the
   location of the listening tool, the extra picture sources (Fanart.tv and TheAudioDB, each with its own key), **Strict
   checks** (a matching length or artist alone is never enough to sort a song), **Ask me about unclear songs** (when two
@@ -267,7 +282,7 @@ Organized music/
 | --- | --- | --- |
 | Chromaprint (`fpcalc`) | Audio fingerprint, computed on your machine | Installed by you |
 | AcoustID | Matching a fingerprint to recordings. Only the fingerprint and the duration are sent. | Your own free key |
-| MusicBrainz | Recording, release and artist details | Optional contact |
+| MusicBrainz | Recording, release and artist details. For songs waiting in Needs Review, the title and artist read from the file name. | Optional contact. The name look-up uses MeloShelf's project page when none is set. |
 | Cover Art Archive | Album covers for releases MusicBrainz identified | None |
 | Wikimedia Commons | Artist photographs with licence and author | None |
 | Fanart.tv (optional) | Fallback artist and album images | Your own key |
@@ -371,7 +386,7 @@ not present itself as the official MeloShelf or reuse the logo.
 
 **Windows binaries and source.** The installer and the portable ZIP bundle `mutagen` (GPL-2.0-or-later) and other components
 listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), each under its own licence. The corresponding source for the
-exact binaries is the tag [v0.3.0](https://github.com/Danieljucke/MeloShelf/tree/v0.3.0), together with the build script in
+exact binaries is the tag [v0.3.1](https://github.com/Danieljucke/MeloShelf/tree/v0.3.1), together with the build script in
 `packaging/` and the dependency versions in the notices. The licence texts are included in the application's `licenses` folder and in the
 `dist-info` folders next to the executable.
 

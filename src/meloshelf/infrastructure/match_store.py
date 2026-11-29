@@ -123,11 +123,11 @@ class MatchStore:
     # Settings exposed to the interface, with the storage key behind each one.
     AUTOMATION_KEYS={'auto_approve_enabled':'auto_approve_enabled','threshold':THRESHOLD_KEY,
                      'strict_checks':'strict_checks','review_ambiguous':'review_ambiguous',
-                     'auto_pictures':'auto_pictures'}
+                     'auto_pictures':'auto_pictures','name_lookup':'name_lookup'}
     AUTOMATION_DEFAULTS={'auto_approve_enabled':True,'threshold':DEFAULT_THRESHOLD,'strict_checks':True,
-                         'review_ambiguous':True,'auto_pictures':True}
+                         'review_ambiguous':True,'auto_pictures':True,'name_lookup':True}
     # Options that do not decide a recording's status: changing them never reevaluates stored results.
-    NON_POLICY_KEYS=frozenset({'auto_pictures'})
+    NON_POLICY_KEYS=frozenset({'auto_pictures','name_lookup'})
 
     def automation_settings(self) -> dict:
         return {name:self.get_setting(key,self.AUTOMATION_DEFAULTS[name]) for name,key in self.AUTOMATION_KEYS.items()}
