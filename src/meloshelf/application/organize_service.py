@@ -545,7 +545,8 @@ class OrganizeService:
         """The whole workflow, synchronously. Returns the summary."""
         source, dest = normalize_folder(source), normalize_folder(dest)
         with self._lock:
-            self._status.update({'source': source, 'dest': dest, 'scanned': 0, 'identify': {}, 'empty_reason': ''})
+            self._status.update({'source': source, 'dest': dest, 'scanned': 0, 'identify': {}, 'empty_reason': '',
+                                 'offline': bool(offline)})      # an offline run means nothing is sent afterwards either
             if not self._status['started_at']:
                 self._status['started_at'] = self.clock()
         check_destination(source, dest)

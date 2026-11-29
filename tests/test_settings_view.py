@@ -163,10 +163,10 @@ def test_every_setting_key_the_screen_sends_is_one_the_store_accepts():
     keys = set(re.findall(r'autosave\(\{([^}]*)\}', script))
     assert keys, 'the settings screen writes through /api/settings'
     assert "api('/api/settings',change)" in script, 'every change goes through the one autosave path'
+    from meloshelf.infrastructure.match_store import MatchStore
     for body in keys:
         for name in re.findall(r'(\w+):', body):
-            assert name in {'auto_approve_enabled', 'threshold', 'strict_checks', 'review_ambiguous',
-                            'auto_pictures'}, name
+            assert name in MatchStore.AUTOMATION_KEYS, name
 
 
 def test_picture_source_key_fields_are_write_only_password_inputs():

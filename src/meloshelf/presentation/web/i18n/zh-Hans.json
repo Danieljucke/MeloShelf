@@ -711,5 +711,11 @@
   "set.lessons.spelling": "把“{from}”写成“{to}”",
   "set.lessons.spelling-to": "把这位艺人写成“{to}”",
   "set.lessons.order-title": "在“{folder}”中，名称以标题开头",
-  "set.lessons.order-artist": "在“{folder}”中，名称以艺人开头"
+  "set.lessons.order-artist": "在“{folder}”中，名称以艺人开头",
+  "need.fix.catalog.one": "按名称找到了 1 首歌曲",
+  "need.fix.catalog.other": "按名称找到了 {n} 首歌曲",
+  "need.fix.catalog.sub": "MusicBrainz 中有一首标题、艺人和时长都相同的歌曲。使用前请先查看示例。",
+  "need.lookup.running": "正在按名称查找歌曲… 第 {done} 首，共 {total} 首",
+  "set.lookup.title": "按名称查找歌曲",
+  "set.lookup.text": "对于需要你帮助的歌曲，会把文件名中的标题和艺人发送到 MusicBrainz，以找到可供你确认的匹配项。不会发送其他任何内容。"
 }

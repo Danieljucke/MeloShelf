@@ -711,5 +711,11 @@
   "set.lessons.spelling": "Writes “{from}” as “{to}”",
   "set.lessons.spelling-to": "Writes this artist as “{to}”",
   "set.lessons.order-title": "In “{folder}”, names start with the title",
-  "set.lessons.order-artist": "In “{folder}”, names start with the artist"
+  "set.lessons.order-artist": "In “{folder}”, names start with the artist",
+  "need.fix.catalog.one": "1 song was found by its name",
+  "need.fix.catalog.other": "{n} songs were found by their name",
+  "need.fix.catalog.sub": "MusicBrainz knows a song with the same title and artist, and the same length. Check the examples before you use them.",
+  "need.lookup.running": "Looking songs up by their name… {done} of {total}",
+  "set.lookup.title": "Look songs up by their name",
+  "set.lookup.text": "For songs that need your help, the title and artist in the file name are sent to MusicBrainz to find a match you can confirm. Nothing else is sent."
 }

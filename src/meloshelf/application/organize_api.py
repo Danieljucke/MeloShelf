@@ -103,8 +103,16 @@ def get(server, route: str, query: dict) -> tuple[int, dict]:
     if route == '/api/organize/review':
         items = review_items(server)
         waiting = [item for item in items if not item['dismissed']]
+        check = getattr(server, 'name_check', None)
+        progress = {'running': False, 'done': 0, 'total': 0}
+        if check is not None:
+            _add_catalog_matches(check, items)
+            check.ensure([{'path': i['path'], 'name': i['name']} for i in waiting],
+                         offline=bool(service.status().get('offline')))
+            progress = check.status()
         known = _artist_names(server)
-        return 200, {'items': items, 'groups': group_review_items(waiting, known), 'counts': _review_counts(items)}
+        return 200, {'items': items, 'groups': group_review_items(waiting, known), 'counts': _review_counts(items),
+                     'name_check': progress}
     if route == '/api/organize/library':
         return 200, library(server)
     if route == '/api/organize/folders':
@@ -196,6 +204,21 @@ def post(server, path: str, payload: dict) -> tuple[int, dict]:
         except (OSError, subprocess.SubprocessError):
             return 503, ec.body('folder_pick_unavailable')
     return 404, ec.body('not_found')
+
+
+def _add_catalog_matches(check, items: list[dict]) -> None:
+    """Put the recording found by the song's name first among its suggestions. Found by name, never by sound: the
+    person confirms it. An album is named only when the recording appears on exactly one."""
+    answers = check.results([item['path'] for item in items])
+    for item in items:
+        answer = answers.get(item['path'])
+        chosen = (answer or {}).get('chosen') or {}
+        if not answer or answer.get('level') != 'METADATA_SUGGESTED' or not chosen.get('title') or not chosen.get('artist'):
+            continue
+        releases = list(dict.fromkeys(r for r in chosen.get('releases') or [] if r))
+        item['candidates'].insert(0, {'source': 'catalog', 'title': chosen['title'], 'artist': chosen['artist'],
+                                      'album': releases[0] if len(releases) == 1 else '',
+                                      'strong': bool(answer.get('strong')), 'evidence': 'catalog'})
 
 
 def review_items(server) -> list[dict]:

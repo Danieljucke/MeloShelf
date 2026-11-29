@@ -711,5 +711,11 @@
   "set.lessons.spelling": "Escreve “{from}” como “{to}”",
   "set.lessons.spelling-to": "Escreve este artista como “{to}”",
   "set.lessons.order-title": "Em “{folder}”, os nomes começam pelo título",
-  "set.lessons.order-artist": "Em “{folder}”, os nomes começam pelo artista"
+  "set.lessons.order-artist": "Em “{folder}”, os nomes começam pelo artista",
+  "need.fix.catalog.one": "1 música foi encontrada pelo nome",
+  "need.fix.catalog.other": "{n} músicas foram encontradas pelo nome",
+  "need.fix.catalog.sub": "O MusicBrainz conhece uma música com o mesmo título, o mesmo artista e a mesma duração. Confira os exemplos antes de usá-los.",
+  "need.lookup.running": "Procurando músicas pelo nome… {done} de {total}",
+  "set.lookup.title": "Procurar músicas pelo nome",
+  "set.lookup.text": "Para as músicas que precisam da sua ajuda, o título e o artista do nome do arquivo são enviados ao MusicBrainz para encontrar uma correspondência que você pode confirmar. Nada mais é enviado."
 }

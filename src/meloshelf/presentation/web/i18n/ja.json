@@ -711,5 +711,11 @@
   "set.lessons.spelling": "「{from}」を「{to}」と書きます",
   "set.lessons.spelling-to": "このアーティストを「{to}」と書きます",
   "set.lessons.order-title": "「{folder}」では、名前は曲名から始まります",
-  "set.lessons.order-artist": "「{folder}」では、名前はアーティスト名から始まります"
+  "set.lessons.order-artist": "「{folder}」では、名前はアーティスト名から始まります",
+  "need.fix.catalog.one": "名前から 1 曲が見つかりました",
+  "need.fix.catalog.other": "名前から {n} 曲が見つかりました",
+  "need.fix.catalog.sub": "MusicBrainz に、曲名・アーティスト・長さが同じ曲があります。使う前に例を確認してください。",
+  "need.lookup.running": "名前から曲を検索しています… {total} 曲中 {done} 曲",
+  "set.lookup.title": "名前で曲を検索する",
+  "set.lookup.text": "確認が必要な曲について、ファイル名の曲名とアーティスト名を MusicBrainz に送り、あなたが確認できる候補を探します。それ以外は何も送りません。"
 }

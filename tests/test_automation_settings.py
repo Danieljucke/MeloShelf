@@ -77,7 +77,7 @@ def test_defaults_match_the_documented_policy(server):
     status, body = call(running, base, 'GET', '/api/settings')
     assert status == 200
     assert body == {'auto_approve_enabled': True, 'threshold': 80, 'strict_checks': True,
-                    'review_ambiguous': True, 'auto_pictures': True}
+                    'review_ambiguous': True, 'auto_pictures': True, 'name_lookup': True}
 
 
 def test_finding_pictures_is_a_stored_option_that_does_not_reevaluate_anything(server):
