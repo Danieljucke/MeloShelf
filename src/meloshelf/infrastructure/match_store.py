@@ -122,8 +122,12 @@ class MatchStore:
 
     # Settings exposed to the interface, with the storage key behind each one.
     AUTOMATION_KEYS={'auto_approve_enabled':'auto_approve_enabled','threshold':THRESHOLD_KEY,
-                     'strict_checks':'strict_checks','review_ambiguous':'review_ambiguous'}
-    AUTOMATION_DEFAULTS={'auto_approve_enabled':True,'threshold':DEFAULT_THRESHOLD,'strict_checks':True,'review_ambiguous':True}
+                     'strict_checks':'strict_checks','review_ambiguous':'review_ambiguous',
+                     'auto_pictures':'auto_pictures'}
+    AUTOMATION_DEFAULTS={'auto_approve_enabled':True,'threshold':DEFAULT_THRESHOLD,'strict_checks':True,
+                         'review_ambiguous':True,'auto_pictures':True}
+    # Options that do not decide a recording's status: changing them never reevaluates stored results.
+    NON_POLICY_KEYS=frozenset({'auto_pictures'})
 
     def automation_settings(self) -> dict:
         return {name:self.get_setting(key,self.AUTOMATION_DEFAULTS[name]) for name,key in self.AUTOMATION_KEYS.items()}
@@ -137,7 +141,7 @@ class MatchStore:
     def update_automation_settings(self,changes:dict) -> int:
         """Validate every change before writing any, persist them, then reevaluate.
 
-        Returns the number of stored results whose status was recomputed.
+        Returns the number of stored results whose status was recomputed (0 when only a non-policy option changed).
         """
         unknown=set(changes)-set(self.AUTOMATION_KEYS)
         if unknown:
@@ -151,6 +155,8 @@ class MatchStore:
                 raise ValueError(f'{name} must be true or false')
         for name,value in changes.items():
             self.set_setting(self.AUTOMATION_KEYS[name],value)
+        if set(changes)<=self.NON_POLICY_KEYS:
+            return 0
         return self.reevaluate()
 
     def reevaluate(self) -> int:

@@ -77,7 +77,22 @@ def test_defaults_match_the_documented_policy(server):
     status, body = call(running, base, 'GET', '/api/settings')
     assert status == 200
     assert body == {'auto_approve_enabled': True, 'threshold': 80, 'strict_checks': True,
-                    'review_ambiguous': True}
+                    'review_ambiguous': True, 'auto_pictures': True}
+
+
+def test_finding_pictures_is_a_stored_option_that_does_not_reevaluate_anything(server):
+    running, base = server
+    running.store.put_result('kept.mp3', 1, 1, 'review', {'candidates': [{
+        'recording_id': '1', 'title': 'S', 'artist': 'A', 'acoustid_score': .97, 'releases': [], 'duration': None,
+        'release_details': [], 'evidence': {'provider_score': .97, 'score': 95, 'title': 'match', 'artist': 'match',
+                                           'duration': 'match', 'duration_delta': 0.0, 'notes': []}}],
+        'reason': 'r'}, recording_status=AUTO_APPROVED)
+    status, body = call(running, base, 'POST', '/api/settings', {'auto_pictures': False})
+    assert status == 200 and body['settings']['auto_pictures'] is False
+    assert body['reevaluated'] == 0
+    assert running.store.recording_status('kept.mp3') == AUTO_APPROVED
+    assert running.store.get_setting('auto_pictures', True) is False
+    assert call(running, base, 'POST', '/api/settings', {'auto_pictures': 'no'})[0] == 400
 
 
 def test_settings_are_validated(server):

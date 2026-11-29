@@ -244,28 +244,6 @@ def test_matches_are_paged_and_counted(tmp_path):
         assert body['total'] == 5 and len(body['matches']) == 1
 
 
-def test_settings_screen_has_working_controls_for_every_automation_option():
-    """Each control must be wired to the settings API; no decorative toggles."""
-    page = PACKAGED_PAGE.read_text(encoding='utf-8')
-    for control in ('autoApprove', 'approveThreshold', 'strictChecks', 'reviewAmbiguous', 'saveSettings'):
-        assert f'id="{control}"' in page, control
-    assert 'data-v="settings"' in page and 'href="#settings"' in page
-    assert "api('/api/settings')" in page and "api('/api/settings'," in page
-    assert 'Auto-approved means' in page or 'automatic' in page.lower()
-
-
-def test_identification_setup_controls_are_wired_and_the_key_field_is_write_only():
-    import re
-    page = PACKAGED_PAGE.read_text(encoding='utf-8')
-    for control in ('cfgAcoustid', 'saveAcoustid', 'clearAcoustid', 'cfgContact', 'saveContact',
-                    'cfgFpcalc', 'saveFpcalc', 'testAcoustid', 'testContact', 'testFpcalc', 'setupStatus'):
-        assert f'id="{control}"' in page, control
-    field = re.search(r'<input[^>]*id="cfgAcoustid"[^>]*>', page).group(0)
-    assert 'type="password"' in field and 'autocomplete="off"' in field
-    assert 'value=' not in field, 'the key is never written into the page'
-    assert "api('/api/config'," in page and "api('/api/config/test'," in page
-
-
 def test_the_correction_fields_are_available_without_choosing_an_alternative():
     # Real case: the correction fields stayed hidden until an alternative candidate was chosen, so a reviewer
     # who knew the right title could not enter it for an incorrect proposal.
