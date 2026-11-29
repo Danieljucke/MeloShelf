@@ -15,6 +15,7 @@ from meloshelf.application.organize_service import (DISMISSED_SETTING, OrganizeB
 from meloshelf.infrastructure.name_lessons import NameLessons
 from meloshelf.infrastructure.organizer import DestinationError
 from meloshelf.domain.name_learning import apply_spelling, clean_title
+from meloshelf.domain.organize import LEGACY_REVIEW_FOLDERS, REVIEW_FOLDER
 from meloshelf.domain.outcomes import describe
 from meloshelf.domain.review_groups import group_review_items, is_generic_name
 
@@ -288,7 +289,11 @@ def _relative_folder(source_root: str, source_path: str) -> str:
         folder = os.path.relpath(os.path.dirname(source_path), source_root)
     except ValueError:
         return ''
-    return '' if folder == '.' else folder.replace(os.sep, '/')
+    folder = folder.replace(os.sep, '/')
+    # Not a folder a person grouped songs in: the source itself, somewhere outside it, or an earlier review folder.
+    if folder == '.' or folder.split('/')[0] == '..' or folder.split('/')[-1] in (REVIEW_FOLDER, *LEGACY_REVIEW_FOLDERS):
+        return ''
+    return folder
 
 
 def _dismissed_keys(server) -> set[str]:

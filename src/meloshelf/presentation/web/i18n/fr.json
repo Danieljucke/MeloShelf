@@ -717,5 +717,11 @@
   "need.fix.catalog.sub": "MusicBrainz connaît une chanson avec le même titre, le même artiste et la même durée. Vérifiez les exemples avant de les utiliser.",
   "need.lookup.running": "Recherche des chansons par leur nom… {done} sur {total}",
   "set.lookup.title": "Chercher les chansons par leur nom",
-  "set.lookup.text": "Pour les chansons qui ont besoin de vous, le titre et l’artiste du nom de fichier sont envoyés à MusicBrainz pour trouver une correspondance que vous pourrez confirmer. Rien d’autre n’est envoyé."
+  "set.lookup.text": "Pour les chansons qui ont besoin de vous, le titre et l’artiste du nom de fichier sont envoyés à MusicBrainz pour trouver une correspondance que vous pourrez confirmer. Rien d’autre n’est envoyé.",
+  "ui.loading": "Chargement…",
+  "ui.retry": "Réessayer",
+  "ui.load-failed": "Le chargement a échoué.",
+  "lib.loading": "Chargement de votre bibliothèque…",
+  "need.loading": "Chargement de vos chansons…",
+  "home.result.checking": "Vérification de vos chansons…"
 }

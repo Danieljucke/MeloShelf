@@ -717,5 +717,11 @@
   "need.fix.catalog.sub": "MusicBrainz knows a song with the same title and artist, and the same length. Check the examples before you use them.",
   "need.lookup.running": "Looking songs up by their name… {done} of {total}",
   "set.lookup.title": "Look songs up by their name",
-  "set.lookup.text": "For songs that need your help, the title and artist in the file name are sent to MusicBrainz to find a match you can confirm. Nothing else is sent."
+  "set.lookup.text": "For songs that need your help, the title and artist in the file name are sent to MusicBrainz to find a match you can confirm. Nothing else is sent.",
+  "ui.loading": "Loading…",
+  "ui.retry": "Try again",
+  "ui.load-failed": "This could not be loaded.",
+  "lib.loading": "Loading your library…",
+  "need.loading": "Loading your songs…",
+  "home.result.checking": "Checking your songs…"
 }

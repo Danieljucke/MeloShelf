@@ -91,12 +91,7 @@ class NameCheck:
 
     def results(self, paths) -> dict:
         """{path: stored answer} for these songs."""
-        out = {}
-        for path in paths:
-            answer = self.store.get(path)
-            if answer is not None:
-                out[path] = answer
-        return out
+        return self.store.get_many(paths)
 
     def ensure(self, songs: list[dict], *, offline: bool = False) -> bool:
         """Start a check of the songs [{'path', 'name'}] that have no answer yet. True when a check is running."""

@@ -131,6 +131,10 @@ def parse_filename(name: str) -> ParsedName:
     text = re.sub(r'\s*\(\s*$', '', text).strip()
 
     artist, title = '', text
+    lead = re.match(r'(0\d{1,2}) - (?=\S)', text)       # "07 - Title": a zero-padded number is a track, never an artist
+    if track is None and lead:
+        track, text = int(lead.group(1)), text[lead.end():]
+        title = text
     if ' - ' in text:
         left, right = text.split(' - ', 1)
         if track is None and left.strip().isdigit() and len(left.strip()) <= 3 and ' - ' in right:

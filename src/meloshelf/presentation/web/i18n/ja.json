@@ -717,5 +717,11 @@
   "need.fix.catalog.sub": "MusicBrainz に、曲名・アーティスト・長さが同じ曲があります。使う前に例を確認してください。",
   "need.lookup.running": "名前から曲を検索しています… {total} 曲中 {done} 曲",
   "set.lookup.title": "名前で曲を検索する",
-  "set.lookup.text": "確認が必要な曲について、ファイル名の曲名とアーティスト名を MusicBrainz に送り、あなたが確認できる候補を探します。それ以外は何も送りません。"
+  "set.lookup.text": "確認が必要な曲について、ファイル名の曲名とアーティスト名を MusicBrainz に送り、あなたが確認できる候補を探します。それ以外は何も送りません。",
+  "ui.loading": "読み込み中…",
+  "ui.retry": "もう一度試す",
+  "ui.load-failed": "読み込めませんでした。",
+  "lib.loading": "ライブラリを読み込んでいます…",
+  "need.loading": "曲を読み込んでいます…",
+  "home.result.checking": "曲を確認しています…"
 }
