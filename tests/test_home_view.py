@@ -115,3 +115,12 @@ def test_the_folders_are_snapshotted_once_and_change_buttons_are_off_while_busy(
     assert 'const folders={...homeFolders}' in begin and 'orgStartRun(folders)' in begin
     assert 'homeBusyChange(1)' in begin
     assert 'b.disabled=homeBusy>0' in PAGE
+
+
+def test_confirm_hides_a_count_line_whose_count_is_zero_and_keeps_the_safety_line():
+    confirm = function_body('orgBegin', 3000)
+    assert "if(ready>0)lines.push(TN('home.confirm.sorted'" in confirm
+    assert "if(recognise>0)lines.push(TN('home.confirm.recognise'" in confirm
+    assert "if(review>0)lines.push(TN('home.confirm.check'" in confirm
+    assert "lines.push(T('home.confirm.safety'" in confirm, 'the safety sentence is always shown'
+    assert 'const lines=[TN(' not in confirm

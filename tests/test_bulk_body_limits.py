@@ -51,16 +51,16 @@ def items(count):
 
 def test_a_chunk_of_500_long_windows_paths_is_accepted(app):
     server, base = app
-    status, answer = send(server, base, '/api/organize/resolve-many', {'items': items(500)})
-    assert status in (202, 200, 400), (status, answer)
-    assert answer.get('code') not in ('invalid_json', 'payload_too_large'), answer
+    status, answer = send(server, base, '/api/organize/resolve-many', {'items': items(500), 'dry_run': True})
+    assert status == 200 and 'code' not in answer, (status, answer)
 
 
-def test_dismissing_5000_long_windows_paths_is_accepted(app):
+def test_dismissing_5000_long_windows_paths_passes_the_size_check(app):
     server, base = app
     paths = [long_windows_path(i) for i in range(5000)]
     status, answer = send(server, base, '/api/organize/review/dismiss', {'paths': paths})
-    assert answer.get('code') not in ('invalid_json', 'payload_too_large'), (status, answer.get('code'))
+    # No review folder exists in this fresh server, so the request stops after the size check, with its own code.
+    assert status == 409 and answer['code'] == 'nothing_organized_yet', (status, answer)
 
 
 def test_a_3_mb_body_to_resolve_many_is_refused_as_too_large(app):

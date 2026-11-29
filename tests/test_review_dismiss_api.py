@@ -132,3 +132,14 @@ def test_dismissing_a_path_that_is_not_in_review_is_ignored(world):
 def test_dismiss_rejects_a_missing_or_oversized_path_list(world, payload):
     status, body = organize_api.post(world['server'], '/api/organize/review/dismiss', payload)
     assert status == 400 and body['code'] == 'paths_required'
+
+
+def test_leaving_more_than_5000_waiting_songs_goes_through_in_chunks_of_500(world):
+    """The page sends the songs it leaves in chunks of 500; every chunk is accepted however many songs wait."""
+    waiting = [str(world['review'] / f'waiting {i:05d}.mp3') for i in range(5001)]
+    for start in range(0, len(waiting), 500):
+        status, body = organize_api.post(world['server'], '/api/organize/review/dismiss',
+                                         {'paths': waiting[start:start + 500]})
+        assert status == 200, (start, body)
+    status, body = organize_api.post(world['server'], '/api/organize/review/dismiss', {'paths': waiting})
+    assert status == 400 and body['code'] == 'paths_required', 'one request of 5001 is still refused'

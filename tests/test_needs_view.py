@@ -210,3 +210,33 @@ def test_a_failed_leave_fetch_skips_the_dismiss_and_the_announce_and_shows_the_e
 def test_a_partial_failure_uses_the_same_friendly_text_as_report():
     assert PAGE.count('const errorText=') == 1
     assert 'const report=err=>toast(errorText(err))' in PAGE
+
+
+def test_leave_sends_the_rest_in_chunks_of_500():
+    run = block('async function needRun(')
+    loop = "for(let i=0;i<rest.length;i+=NEED_CHUNK)"
+    assert loop in run and 'rest.slice(i,i+NEED_CHUNK)' in run
+    assert "api('/api/organize/review/dismiss',{paths:chunk})" in run
+    assert run.index(loop) < run.index("api('/api/organize/review/dismiss',{paths:chunk})")
+    assert 'run.dismissed.push(...chunk)' in run, 'only saved chunks are remembered for Undo'
+    assert "api('/api/organize/review/dismiss',{paths:rest" not in run, 'no single request carries every waiting song'
+
+
+def test_undo_takes_dismissals_back_in_chunks_and_reports_each_step():
+    undo = block('async function needUndoRun(')
+    assert 'run.dismissed.slice(i,i+NEED_CHUNK)' in undo
+    assert "api('/api/organize/review/dismiss',{paths:chunk,undo:true})" in undo
+    assert "api('/api/organize/review/undo',{batch_id:id})" in undo
+    assert 'r.failed' in undo and 'failed+=' in undo, 'files that could not go back are counted'
+    assert 'run.movedBy[id]' in undo, 'a batch whose undo request fails is counted from what it moved'
+    assert 'catch(err){stuck+=chunk.length' in undo and 'catch(err){' in undo
+    assert 'failure=failure||err' in undo, 'one failure does not stop the remaining steps'
+    assert "TN('need.undo.failed'" in undo and "TN('need.undo.stuck'" in undo and "T('need.undo.reason'" in undo
+    assert 'errorText(failure)' in undo, 'the reason is the server error text, not a generic message'
+    assert 'unexpected' not in undo
+
+
+def test_a_sort_records_how_many_songs_each_batch_moved():
+    sort = block('async function needSortInto(')
+    assert 'run.movedBy[started.batch_id]=' in sort
+    assert 'movedBy:{}' in block('async function needRun(')

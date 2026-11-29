@@ -176,3 +176,18 @@ def test_picture_source_key_fields_are_write_only_password_inputs():
         assert 'type="password"' in field, field_id
         assert 'value=' not in field, f'{field_id} is never pre-filled'
     assert "saveSources" in app_script() and "$(id).value=''" in app_script()
+
+
+def test_setup_status_text_is_translated_again_on_a_language_switch():
+    assert 'id="setupStatus"' in settings_section()
+    assert 'data-i18n="set.setup.checking"' in settings_section()
+    assert "$('setupStatus').textContent=" not in PAGE, 'every status line goes through setSetupStatus'
+    helper = re.search(r'function setSetupStatus\(key,fallback\)\{(.*?)\}', PAGE, re.S)
+    assert helper and 'el.dataset.i18n=key' in helper.group(1) and 'T(key,fallback)' in helper.group(1)
+    assert "setSetupStatus(stored?'m.secrets-stored':'m.no-secure-store'" in PAGE
+    keys = set(re.findall(r"setSetupStatus\('([a-z.A-Z-]+)'", PAGE)) | {'m.secrets-stored', 'm.no-secure-store'}
+    assert keys == {'set.setup.checking', 'm.demo-setup', 'm.secrets-stored', 'm.no-secure-store'}, keys
+    for name, path in ((p.stem, p) for p in sorted((WEB / 'i18n').glob('*.json'))):
+        data = json.loads(path.read_text(encoding='utf-8'))
+        for key in keys:
+            assert data.get(key), (name, key)
