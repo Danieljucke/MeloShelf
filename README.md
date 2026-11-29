@@ -144,7 +144,7 @@ Click **Move my files** to start, or **Cancel** to leave everything where it is.
 whole folder. Your songs are moved, not copied, and each one is checked in its new place before the original is removed.
 
 <p align="center">
-  <img src="Assets/screenshots/03-preview.png" alt="Confirmation dialog asking to sort a number of songs, listing where each song goes, with Move my files and Cancel" width="760">
+  <img src="Assets/screenshots/03-preview.png" alt="Confirmation dialog asking to sort 600 songs, with what will happen, a folded See where each song goes list, and the Move my files and Cancel buttons" width="760">
 </p>
 
 ### 5. Watch the progress
@@ -179,11 +179,11 @@ the artist appears as a guest. Songs play inside MeloShelf. A banner at the top 
 with a link to **Needs Review**.
 
 <p align="center">
-  <img src="Assets/screenshots/05-library.png" alt="Library screen with a search box, a sort menu and a grid of artist cards showing album and song counts" width="760">
+  <img src="Assets/screenshots/05-library.png" alt="Library screen with a search box, a sort menu and a grid of artist cards showing each artist and their song count" width="760">
 </p>
 
 <p align="center">
-  <img src="Assets/screenshots/07-artists.png" alt="Artist page with the artist's name, albums with covers, songs without an album and the Also featured on section" width="760">
+  <img src="Assets/screenshots/07-artists.png" alt="Artist page with the artist's name, album and song counts, and each album with its songs and play buttons" width="760">
 </p>
 
 ### 8. Sort songs in Needs Review
