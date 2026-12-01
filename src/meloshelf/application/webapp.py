@@ -45,9 +45,13 @@ def default_recognition(database: Database, fingerprinter: Fingerprinter, config
     store=MatchStore(database)
 
     def refresh():
-        """Chromaprint may have been installed after MeloShelf started: look again before each identification."""
+        """Chromaprint may have been installed after MeloShelf started: look again before each identification.
+        False when the configuration's own search (setting, environment, its PATH, conventional folders) found nothing."""
         if isinstance(fingerprinter,Fingerprinter):
-            fingerprinter.executable=config.fpcalc_location().path or 'fpcalc'
+            found=config.fpcalc_location().path
+            fingerprinter.executable=found or 'fpcalc'
+            return found is not None
+        return True
 
     def factory(offline, should_cancel):
         refresh()
@@ -58,8 +62,7 @@ def default_recognition(database: Database, fingerprinter: Fingerprinter, config
         return RecognitionService(fingerprinter,acoustid,musicbrainz,store,offline=offline)
 
     def preflight(offline):
-        refresh()
-        if not fingerprinter.available():return 'fpcalc_unavailable'
+        if not refresh() or not fingerprinter.available():return 'fpcalc_unavailable'
         if not offline and not config.acoustid_key()[0]:return 'acoustid_key_missing'
         return ''
 

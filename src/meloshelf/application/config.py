@@ -49,12 +49,19 @@ class ConfigError(ValueError):
 
 
 class AppConfig:
-    def __init__(self, store, secrets, *, env=None, which=shutil.which):
+    def __init__(self, store, secrets, *, env=None, which=None):
         import os
         self.store = store
         self.secrets = secrets
         self.env = os.environ if env is None else env
-        self._which = which
+        self._which = which or self._which_in_env
+
+    def _which_in_env(self, name: str):
+        """shutil.which over THIS configuration's PATH. An injected environment is searched on its own, never the process's."""
+        import os
+        if self.env is os.environ:
+            return shutil.which(name)
+        return shutil.which(name, path=self.env.get('PATH', ''))
 
     # ── AcoustID key ─────────────────────────────────────────────────────────
 

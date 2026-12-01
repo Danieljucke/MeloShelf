@@ -82,3 +82,22 @@ def test_an_fpcalc_installed_while_the_app_runs_is_used_by_the_next_identificati
         assert check(False) == '', 'found at the next check, no restart'
     finally:
         server.server_close()
+
+
+def test_an_injected_environment_decides_the_path_search_not_the_machine_running_the_app(tmp_path):
+    """AppConfig given its own environment searches that environment's PATH, never the real process PATH, so the answer is
+    the same on a machine that has Chromaprint installed and on one that does not."""
+    from meloshelf.application.config import AppConfig
+    from meloshelf.infrastructure.database import Database
+    from meloshelf.infrastructure.match_store import MatchStore
+    from meloshelf.infrastructure.secrets import MemorySecretStore
+    database = Database(tmp_path / 'lib.sqlite3')
+    database.initialize()
+    store = MatchStore(database)
+    empty = AppConfig(store, MemorySecretStore(), env={'PATH': str(tmp_path / 'nothing-here')})
+    assert empty.fpcalc_location().path is None
+    folder = tmp_path / 'bin'
+    exe = make_exe(folder, 'fpcalc.exe' if __import__('os').name == 'nt' else 'fpcalc')
+    exe.chmod(0o755)
+    found = AppConfig(store, MemorySecretStore(), env={'PATH': str(folder)}).fpcalc_location()
+    assert found.source == 'PATH' and Path(found.path).parent == folder
