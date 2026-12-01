@@ -9,7 +9,7 @@ from meloshelf.domain.decisions import DEFAULT_THRESHOLD, status_for
 from meloshelf.domain.matching import Evidence, assess_candidate, assess_match
 from meloshelf.infrastructure.match_store import THRESHOLD_KEY
 from meloshelf.infrastructure.fingerprint import Fingerprint, FingerprintError, FingerprintUnavailable
-from meloshelf.infrastructure.music_api import APIError, OperationCancelled, RecordingCandidate
+from meloshelf.infrastructure.music_api import APIError, OperationCancelled, RecordingCandidate, parse_artist_credits
 
 log = logging.getLogger(__name__)
 ENRICH_LIMIT = 5
@@ -148,6 +148,7 @@ class RecognitionService:
         return replace(candidate,title=payload.get('title') or candidate.title,
                        artist=_artist_credit(payload) or candidate.artist,
                        releases=tuple(dict.fromkeys(d['title'] for d in details)),release_details=details,
+                       artist_credits=parse_artist_credits(payload),
                        duration=length/1000 if isinstance(length,(int,float)) and length>0 else candidate.duration)
 
     def _identify(self, path, tags, stage, failed) -> RecognitionReport:
