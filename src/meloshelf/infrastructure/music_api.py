@@ -13,6 +13,8 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
+from meloshelf.domain.artist_credits import parse_artist_credits  # noqa: F401  (re-exported for the application layer)
+
 RETRYABLE_STATUS = frozenset({408, 429, 500, 502, 503, 504})
 
 
@@ -53,27 +55,6 @@ class RecordingCandidate:
     # Each credited artist as MusicBrainz states it: {'name', 'artist_name', 'mb_artist_id', 'joinphrase'}. Filled by the
     # recording lookup, never by AcoustID; empty for results stored before this field existed.
     artist_credits: tuple[dict, ...] = ()
-
-
-_MBID = re.compile(r'^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$', re.I)
-
-
-def parse_artist_credits(payload) -> tuple[dict, ...]:
-    """The ``artist-credit`` list of a MusicBrainz entity, in order. ``name`` is the name as credited, ``artist_name`` the
-    artist's own name. An ID that is not a valid MBID is dropped (the name is kept); entries without a name are ignored."""
-    out = []
-    for item in (payload.get('artist-credit') or []) if isinstance(payload, dict) else []:
-        if not isinstance(item, dict):
-            continue
-        artist = item.get('artist') if isinstance(item.get('artist'), dict) else {}
-        name = str(item.get('name') or artist.get('name') or '').strip()
-        if not name:
-            continue
-        mb_id = str(artist.get('id') or '')
-        out.append({'name': name, 'artist_name': str(artist.get('name') or name).strip(),
-                    'mb_artist_id': mb_id.lower() if _MBID.fullmatch(mb_id) else '',
-                    'joinphrase': str(item.get('joinphrase') or '')})
-    return tuple(out)
 
 
 class RateLimiter:
@@ -389,6 +370,20 @@ class MusicBrainzClient(_ProviderClient):
                          'secondary_types': [str(s) for s in (item.get('secondary-types') or [])],
                          'first_release_date': str(item.get('first-release-date') or '')})
         return hits
+
+    RELEASE_ROOT = 'https://musicbrainz.org/ws/2/release/'
+    RELEASE_INC = 'recordings+artist-credits+isrcs+release-groups+media'
+
+    def lookup_release(self, release_id: str) -> dict:
+        """One release with its group, credits and full tracklist (positions per medium and each recording's ISRCs).
+        Raises APIError (status 404 when MusicBrainz has no such release); the answer must name the release asked for."""
+        if not self.UUID.fullmatch(release_id or ''):
+            raise ValueError('Invalid MusicBrainz release ID')
+        payload = self._send(self.RELEASE_ROOT + release_id.lower() + '?' + urlencode({'inc': self.RELEASE_INC, 'fmt': 'json'}),
+                             headers={'User-Agent': self.user_agent, 'Accept': 'application/json'})
+        if not isinstance(payload, dict) or str(payload.get('id', '')).lower() != release_id.lower():
+            raise APIError('MusicBrainz sent a release response MeloShelf cannot read.', kind='malformed')
+        return payload
 
     def lookup_recording(self, recording_id: str) -> dict:
         if not self.UUID.fullmatch(recording_id):

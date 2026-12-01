@@ -8,6 +8,35 @@ from meloshelf.domain.matching import Evidence
 from meloshelf.infrastructure.database import Database, as_database
 
 THRESHOLD_KEY = 'auto_approve_threshold'
+
+# ── provider answer cache (remote_cache) ────────────────────────────────────────
+# How long each kind of answer is trusted before it is asked again: (life of a real answer, life of a definitive
+# "nothing found"), by key prefix. An expired entry is not deleted at once: offline work and a failed refresh may still use
+# it. Failures (timeouts, 429, outages) are never stored. Unknown prefixes and local fingerprints never expire.
+DAY = 86_400
+CACHE_POLICY = {
+    'fingerprint:': (None, None),
+    'acoustid:': (180 * DAY, 30 * DAY),
+    'musicbrainz-release:': (90 * DAY, 7 * DAY),
+    'musicbrainz:': (90 * DAY, 7 * DAY),
+    'mb-text-search:': (30 * DAY, 7 * DAY),
+}
+NOT_FOUND = {'__not_found__': True}
+MAX_CACHE_ROWS = 200_000
+PRUNE_EVERY = 1_000                # writes between automatic prunes, per process
+_writes_since_prune = 0
+
+
+def _is_empty_answer(data) -> bool:
+    return data == [] or (isinstance(data, dict) and data.get('__not_found__') is True)
+
+
+def ttl_for(key: str, data) -> float | None:
+    """Seconds this entry stays fresh, or None when it never expires."""
+    for prefix, (found, missing) in CACHE_POLICY.items():
+        if key.startswith(prefix):
+            return missing if _is_empty_answer(data) else found
+    return None
 # Earlier results carry the instruction in their reason; it is evidence, not a request, so it is shown without it.
 _LEGACY_REASONS = {'Fingerprint, duration and tags agree; confirm to accept': 'Fingerprint, duration and tags agree.'}
 
@@ -23,9 +52,48 @@ class MatchStore:
             row=db.execute('SELECT data FROM remote_cache WHERE cache_key=?',(key,)).fetchone()
         return json.loads(row['data']) if row else None
 
+    def get_fresh(self, key, *, now=None):
+        """The cached answer while it is within its life (ttl_for), else None. get_cache ignores age (offline use)."""
+        with self.database.read() as db:
+            row = db.execute('SELECT data, created_at FROM remote_cache WHERE cache_key=?', (key,)).fetchone()
+        if not row:
+            return None
+        data = json.loads(row['data'])
+        life = ttl_for(key, data)
+        if life is not None and (time.time() if now is None else now) - row['created_at'] > life:
+            return None
+        return data
+
     def put_cache(self,key,data):
+        global _writes_since_prune
         with self.database.write() as db:
             db.execute('INSERT OR REPLACE INTO remote_cache VALUES(?,?,?)',(key,json.dumps(data,ensure_ascii=False),int(time.time())))
+        _writes_since_prune += 1
+        if _writes_since_prune >= PRUNE_EVERY:
+            _writes_since_prune = 0
+            self.prune_cache()
+
+    def prune_cache(self, *, max_rows=None, now=None) -> int:
+        """Remove expired answers, then the oldest ones beyond ``max_rows``. Fingerprints are never removed: they are local,
+        bounded by the library and costly to compute again. Returns the number of rows removed."""
+        max_rows = MAX_CACHE_ROWS if max_rows is None else max_rows
+        now = time.time() if now is None else now
+        removed = 0
+        with self.database.write() as db:
+            for prefix, (found, missing) in CACHE_POLICY.items():
+                if found is None:
+                    continue
+                like = prefix.replace('%', r'\%').replace('_', r'\_') + '%'
+                removed += db.execute(r"""DELETE FROM remote_cache WHERE cache_key LIKE ? ESCAPE '\' AND created_at < ?
+                                          AND data NOT IN ('[]', '{"__not_found__": true}')""", (like, now - found)).rowcount
+                removed += db.execute(r"""DELETE FROM remote_cache WHERE cache_key LIKE ? ESCAPE '\' AND created_at < ?
+                                          AND data IN ('[]', '{"__not_found__": true}')""", (like, now - missing)).rowcount
+            total = db.execute('SELECT COUNT(*) FROM remote_cache').fetchone()[0]
+            if total > max_rows:              # the bound counts every row; only provider answers are removed to meet it
+                removed += db.execute("""DELETE FROM remote_cache WHERE cache_key IN (
+                    SELECT cache_key FROM remote_cache WHERE cache_key NOT LIKE 'fingerprint:%'
+                    ORDER BY created_at ASC, cache_key DESC LIMIT ?)""", (total - max_rows,)).rowcount
+        return removed
 
     @staticmethod
     def _present_instance(db,path) -> str:

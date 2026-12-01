@@ -11,7 +11,8 @@ from meloshelf.domain.artist_identity import AMBIGUOUS, LINKED, ArtistCandidate,
 from meloshelf.domain.artists import canonical_key
 from meloshelf.domain.primary_artist import analyse_credit, known_artists
 from meloshelf.infrastructure.artist_identity_store import RECORDING_PROVENANCE, ArtistLinks
-from meloshelf.infrastructure.music_api import APIError, parse_artist_credits
+from meloshelf.domain.artist_credits import parse_artist_credits
+from meloshelf.infrastructure.music_api import APIError
 
 
 BATCH = 100

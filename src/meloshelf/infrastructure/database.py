@@ -554,6 +554,27 @@ def _create_name_lessons(connection: sqlite3.Connection) -> None:
     connection.execute('CREATE INDEX IF NOT EXISTS name_lessons_batch ON name_lessons(batch_id)')
 
 
+def _create_metadata_facts(connection: sqlite3.Connection) -> None:
+    # Field-level metadata from providers and people, with provenance: one row per entity, field and provider. Additive and
+    # idempotent; nothing existing is read or changed, and no music file is touched. Rolling back means ignoring the table.
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS metadata_facts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            entity_kind TEXT NOT NULL CHECK (entity_kind IN ('recording','release','artist','track')),
+            entity_key TEXT NOT NULL,
+            field TEXT NOT NULL,
+            value TEXT NOT NULL,
+            provider TEXT NOT NULL,
+            provider_id TEXT NOT NULL DEFAULT '',
+            source_url TEXT NOT NULL DEFAULT '',
+            level INTEGER NOT NULL CHECK (level BETWEEN 1 AND 5),
+            status TEXT NOT NULL CHECK (status IN ('current','suggested','conflict')),
+            evidence TEXT NOT NULL DEFAULT '{}',
+            retrieved_at REAL NOT NULL,
+            UNIQUE (entity_kind, entity_key, field, provider)
+        )""")       # the UNIQUE index also serves every lookup by entity, so no second index is kept
+
+
 MIGRATIONS = (_create_tables, _create_job_tables, _add_decision_state, _create_artwork, _create_human_labels,
               _create_metadata_decisions, _create_correction_events, _create_fallback_results,
               _create_artist_corrections, _create_artist_links_and_names, _widen_artist_link_statuses,
@@ -562,7 +583,7 @@ MIGRATIONS = (_create_tables, _create_job_tables, _add_decision_state, _create_a
               _create_human_label_history, _create_human_label_batches,
               _create_human_version_labels, _add_track_numbers, _add_embedded_art_flag,
               _bind_decisions_to_instances, _create_organizer_journal, _create_manual_identities, _add_move_journal,
-              _create_name_lessons)
+              _create_name_lessons, _create_metadata_facts)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 
