@@ -141,11 +141,27 @@ class MeloShelfServer(ThreadingHTTPServer):
         from meloshelf.application.album_art import AlbumArtService
         self.release_group_search=release_group_search
         self.album_art=AlbumArtService(self.store,self.covers,self.artwork,self.db_path.parent/'organize-covers',search=self._release_group_search,fallbacks=self._art_extras)
-        self.organizer=OrganizeService(self.database,self.jobs,tagger=write_tags,covers=self.album_art)
+        self.organizer=OrganizeService(self.database,self.jobs,tagger=write_tags,covers=self.album_art,metadata=self._settle_release_facts)
         from meloshelf.application.photo_batch import PhotoBatch
         self.photo_batch=PhotoBatch(self.store,self.repo,self.photos)
         from meloshelf.application.album_enrichment import AlbumEnrichment
         self.album_enrichment=AlbumEnrichment(self.store,self.repo,self.album_art)
+
+    METADATA_REQUESTS_PER_RUN = 300     # new MusicBrainz release lookups one organize run may make (about six minutes at the shared rate)
+
+    def _settle_release_facts(self,should_cancel,offline):
+        """Link the artists the approved recordings credit and settle each album's release facts. Cache and stored results first; new
+        release lookups only with a contact configured, online, and within this run's budget."""
+        from meloshelf.application.artist_lookup import link_recording_artists
+        from meloshelf.application.release_metadata import ReleaseMetadata
+        link_recording_artists(self.database)
+        agent='' if offline else self.config.musicbrainz_user_agent()[0]
+        client=None
+        if agent:
+            from meloshelf.infrastructure.music_api import MusicBrainzClient
+            client=MusicBrainzClient(agent,should_cancel=should_cancel)
+        return ReleaseMetadata(self.database,client,should_cancel=should_cancel,offline=client is None,
+                               max_requests=self.METADATA_REQUESTS_PER_RUN).run()
 
     def _art_extras(self):
         """Fanart.tv / TheAudioDB clients that are switched on and keyed; never the first choice, never embedded."""

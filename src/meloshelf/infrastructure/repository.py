@@ -483,7 +483,7 @@ class LibraryRepository:
         """Every indexed track under ``root`` with the result that applies to its current content, if any."""
         prefix = __import__('os').path.normpath(root).rstrip('\\/') if root else root   # the index stores native separators
         with self.database.read() as connection:
-            rows = connection.execute(f'''SELECT t.path, t.size, t.mtime_ns, t.title, t.artist, t.album, t.track_no, t.status,
+            rows = connection.execute(f'''SELECT t.path, t.size, t.mtime_ns, t.title, t.artist, t.album, t.year, t.track_no, t.disc_no, t.status,
                        t.embedded_art, m.recording_status, m.decision, m.selected_recording_id, m.data AS match_data
               FROM tracks t {self._CURRENT_MATCH}
               WHERE (t.path LIKE ? ESCAPE '\\' OR t.path LIKE ? ESCAPE '\\') ORDER BY t.path''',

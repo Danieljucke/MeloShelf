@@ -16,7 +16,7 @@ import uuid
 from pathlib import Path
 
 from meloshelf.domain.artists import canonical_key
-from meloshelf.domain.classify import Recognized, decide, fields_to_write, needs_recognition
+from meloshelf.domain.classify import Recognized, decide, enriched_tags, fields_to_write, needs_recognition
 from meloshelf.domain.filename_order import OrderHints, recurring_sides
 from meloshelf.domain.models import is_unknown_name
 from meloshelf.domain.organize import LEGACY_REVIEW_FOLDERS, REVIEW_FOLDER, PlanEntry, canonical_spellings, plan_destinations, safe_component
@@ -25,6 +25,7 @@ from meloshelf.infrastructure.name_lessons import NameLessons, folder_key
 from meloshelf.infrastructure.organizer import DestinationError, Organizer, WorkItem, check_destination, file_sha256
 from meloshelf.infrastructure.path_registry import json_setting_names_under, legacy_records_under, rekey_folder, rekey_json_setting
 from meloshelf.infrastructure.repository import LibraryRepository
+from meloshelf.infrastructure.fact_store import FactStore
 from meloshelf.infrastructure.tag_writer import restore_tags
 from meloshelf.infrastructure.tags import read_tags, read_tags_or_none
 
@@ -115,7 +116,7 @@ def recognized_from_row(row: dict) -> Recognized | None:
 
 
 class OrganizeService:
-    def __init__(self, database, jobs, *, tagger=None, free_space=None, clock=time.time, covers=None, hooks=None, mode='move', same_volume=None):
+    def __init__(self, database, jobs, *, tagger=None, free_space=None, clock=time.time, covers=None, hooks=None, mode='move', same_volume=None, metadata=None):
         self.database = database
         self.jobs = jobs
         self.tagger = tagger
@@ -125,6 +126,7 @@ class OrganizeService:
         self.hooks = hooks                      # test seam: simulated crashes at chosen steps
         self._cover_cache: dict = {}            # (artist, album) -> cover file found during this run
         self.covers = covers                    # optional: cover_for(decision, entries) -> path or ''
+        self.metadata = metadata                # optional: metadata(should_cancel, offline) settles release facts before planning
         self.store = MatchStore(database)
         self.repo = LibraryRepository(database)
         self._lock = threading.RLock()
@@ -214,10 +216,13 @@ class OrganizeService:
         learned_order = NameLessons(self.database).active()['order']
         dest = (self.status().get('dest') or '') if learned_order else ''
         sources = self.source_folders(dest) if dest else {}
+        verified = FactStore(self.database).fill_facts({r['path'] for r in rows})   # what verified releases can add to a copy
+        accepted = self._accepted_positions({r['path'] for r in rows}, manual)
         result = []
         for row in rows:
             tags = {'title': row['title'] or '', 'artist': row['artist'] or '', 'album': row['album'] or '',
-                    'tracknumber': str(row['track_no']) if row['track_no'] else ''}
+                    'tracknumber': str(row['track_no']) if row['track_no'] else '',
+                    'discnumber': str(row.get('disc_no') or ''), 'year': row.get('year') or ''}
             name = os.path.basename(row['path'])
             identity = manual.get(row['path'])
             by_you = bool(identity and identity['size'] == row['size'] and identity['mtime_ns'] == row['mtime_ns'])
@@ -238,9 +243,31 @@ class OrganizeService:
                                   self._lesson_scope(row['path'], dest, sources), '') if learned_order else ''))
             if by_you and decision.status == 'organize':
                 decision = replace(decision, origin='manual')          # the person's own correction is not automatic recognition
-            result.append({'row': row, 'tags': tags, 'name': name, 'recognized': recognized, 'decision': decision})
+            result.append({'row': row, 'tags': tags, 'name': name, 'recognized': recognized, 'decision': decision,
+                           'facts': accepted.get(row['path']) or verified.get(row['path'], {})})
         self._unify_artist_spellings(result)
         return result
+
+    def _accepted_positions(self, paths: set, manual: dict) -> dict:
+        """{path: facts} for songs whose saved identity (title, artist, album) is exactly the catalogue suggestion the person accepted
+        for them, when that suggestion knew where the recording sits on its one release. The person confirmed the recording, so its
+        position may be filled in; any other correction of theirs brings nothing from a catalogue."""
+        from meloshelf.infrastructure.fallback_store import FallbackStore
+        mine = [p for p in manual if p in paths]
+        if not mine:
+            return {}
+        answers = FallbackStore(self.database).get_many(mine)
+        out = {}
+        for path in mine:
+            answer = answers.get(path) or {}
+            chosen, place, saved = answer.get('chosen') or {}, answer.get('position'), manual[path]
+            if not place or answer.get('rejected') or answer.get('level') != 'METADATA_SUGGESTED':
+                continue
+            if canonical_key(saved['title']) == canonical_key(chosen.get('title', ''))                     and canonical_key(saved['artist']) == canonical_key(chosen.get('artist', ''))                     and canonical_key(saved['album']) == canonical_key(place['release_title']):
+                out[path] = {'album': place['release_title'], 'tracknumber': str(place['track']), 'tracktotal': str(place['track_total']),
+                             'discnumber': str(place['disc']), 'disctotal': str(place['disc_total']), 'date': place.get('date') or '',
+                             'confirmed_by_person': True}
+        return out
 
     def _known_artists(self) -> dict:
         """Artists the library already knows well enough to trust as an artist: named on two or more tracks."""
@@ -430,7 +457,8 @@ class OrganizeService:
             item['decision'] = plan.decision
             decision = plan.decision
             work.append(WorkItem(source=plan.source, relative=plan.relative, kind=decision.status,
-                                 tags=fields_to_write(item['tags'], decision), cover='',
+                                 tags={**fields_to_write(item['tags'], decision), **enriched_tags(item['tags'], decision, item.get('facts'))},
+                                 cover='',
                                  reason=decision.origin if decision.status == 'organize' else decision.reason_code))
         return work
 
@@ -592,6 +620,8 @@ class OrganizeService:
             elif not identify.get('nothing_to_do'):
                 self._status['recognition_blocker'] = 'recognition_not_started'     # e.g. another identification is running
 
+        if not self._enrich(offline):
+            return self._stopped()
         self._phase('planning')
         items = self.all_decisions(source, dest)
         work = self._work(source, dest, items)
@@ -630,6 +660,19 @@ class OrganizeService:
         self._cover_cache = {}                     # what a run found is only valid for that run
         self._phase(phase)
         return summary
+
+    def _enrich(self, offline: bool) -> bool:
+        """Settle the release facts (positions, dates, album artist) of what recognition approved, before the plan reads them. It is
+        a help: a failure is logged and the run goes on, and pause and cancel are honoured. False when the person stopped the run."""
+        if self.metadata is None:
+            return True
+        try:
+            result = self.metadata(lambda: self._control in ('pause', 'cancel'), bool(offline))
+            with self._lock:
+                self._status['metadata'] = {k: result.get(k, 0) for k in ('albums_processed', 'albums_unchanged', 'requests', 'failed', 'tracks_enriched')}
+        except Exception:                          # never lose a run to an enrichment problem
+            log.warning('release facts could not be settled', exc_info=True)
+        return self._control not in ('pause', 'cancel')
 
     def _artwork(self, work: list[WorkItem], items: list[dict]):
         """One cover lookup per album, between albums so pause and cancel are honoured.
