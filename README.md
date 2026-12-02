@@ -107,18 +107,24 @@ reopens the running instance instead of starting another.
 ### 2. Set up song recognition
 
 This step is only needed for recognition by sound. You can skip it and come back later. Until it is set up, Home shows a
-**Song recognition is not set up** card with a **Set it up (2 minutes)** button. Settings shows the same two steps
-with a status card.
+**Song recognition is not set up** card with a **Set it up (2 minutes)** link to the single guided setup in
+**Settings → Expert settings**.
 
 1. **Install the listening tool (Chromaprint).** Download the free Windows build from <https://acoustid.org/chromaprint>,
    open the zip and put the folder in `C:\Tools`. MeloShelf finds it on its own, on your `PATH` and in common install
-   folders. You can also give its full path under **Expert settings**. MeloShelf does not download or bundle it. Click
+   folders. You can also give its full path in the guided setup. MeloShelf does not download or bundle it. Click
    **I did it, check again**. No restart is needed.
 2. **Paste your recognition key.** Sign in on <https://acoustid.org/new-application>, create a free application key,
-   and paste it into the key box in Settings. The key is stored in the Windows Credential Manager. The key row in
-   Expert settings has a **Test** button.
+   and paste it into the key box in Settings. The key is stored in the Windows Credential Manager when its backend is
+   available. The guided setup has one **Test** button. If secure storage cannot be accessed, MeloShelf reports that
+   condition without claiming a key was saved.
 3. **Email for MusicBrainz (optional).** MusicBrainz asks applications to identify themselves. Enter an email address
-   under **Expert settings**. Without it, MeloShelf skips release details instead of sending anonymous requests.
+   in the guided setup. Without it, MeloShelf skips release details instead of sending anonymous requests.
+
+When running from source, use the project virtual environment (`.venv\Scripts\python -m meloshelf` on Windows).
+Another Python interpreter may not have the declared `keyring` dependency and cannot access the Windows credential
+backend. Settings shows the database profile path and process serving the page so you can identify a different running
+instance.
 
 ### 3. Choose the folders
 

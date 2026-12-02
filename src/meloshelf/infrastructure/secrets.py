@@ -72,6 +72,9 @@ class KeyringSecretStore:
                 self._backend_name = type(backend).__module__ + '.' + type(backend).__name__
                 # The "fail" backend means no usable store exists on this system.
                 self._available = 'fail' not in type(backend).__module__ and 'chainer' not in type(backend).__module__
+            except ModuleNotFoundError:
+                self._available = False
+                self._backend_name = 'keyring package missing'
             except Exception:  # any failure to query the backend means it is unusable
                 self._available = False
                 self._backend_name = 'unavailable'

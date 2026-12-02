@@ -76,6 +76,8 @@ class AppConfig:
             stored = self.secrets.get(ACOUSTID_KEY_NAME)
         except SecretStoreError:
             stored, store_error = None, True
+        if not stored and not self.secrets.available():
+            store_error = True
         if stored:
             log_redaction.register(stored)
             return stored, 'secure store', False
@@ -197,11 +199,11 @@ class AppConfig:
     # ── reporting (no values) ───────────────────────────────────────────────
 
     def summary(self) -> dict:
-        key, key_source = self.acoustid_key()
+        key, key_source, store_error = self.acoustid_key_detail()
         agent, agent_source = self.musicbrainz_user_agent()
         location = self.fpcalc_location()
         return {
-            'acoustid': {'configured': bool(key), 'source': key_source},
+            'acoustid': {'configured': bool(key), 'source': key_source, **({'access_error': True} if store_error else {})},
             'musicbrainz': {'configured': bool(agent), 'source': agent_source},
             'fpcalc': {'configured': location.path is not None, 'source': location.source},
             'secure_store': {'available': self.secrets.available(), 'backend': getattr(self.secrets, 'backend', '')},
@@ -247,6 +249,8 @@ def startup_diagnostics(config: AppConfig, fpcalc_check=check_fpcalc) -> list[st
     key = summary['acoustid']
     if key['configured']:
         lines.append(f"OK       AcoustID key: configured ({key['source']}).")
+    elif key.get('access_error'):
+        lines.append('FAILED   AcoustID key: the secure credential store could not be read; the saved key may still be present.')
     else:
         lines.append('MISSING  AcoustID key: identification needs your own key; use Settings or '
                      f'{ACOUSTID_ENV}. Cached results remain usable.')
@@ -258,6 +262,9 @@ def startup_diagnostics(config: AppConfig, fpcalc_check=check_fpcalc) -> list[st
     store = summary['secure_store']
     if store['available']:
         lines.append(f"OK       Secure credential store: {store['backend']}.")
+    elif store['backend'] == 'keyring package missing':
+        lines.append('MISSING  Secure credential store: keyring is not installed in this Python interpreter. '
+                     'Run MeloShelf from the project virtual environment or install its declared dependencies.')
     else:
         lines.append('MISSING  Secure credential store: unavailable; keys can only come from the environment.')
     return lines

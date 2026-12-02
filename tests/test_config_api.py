@@ -105,3 +105,17 @@ def test_configuration_names_the_process_that_answered_so_stale_pages_are_visibl
     body = json.loads(call(base, 'GET', '/api/config')[1])
     assert body['instance']['port'] == running.server_address[1]
     assert isinstance(body['instance']['process'], int) and body['instance']['process'] > 0
+
+
+def test_saved_musicbrainz_contact_matches_startup_after_server_restart(tmp_path):
+    from meloshelf.application.config import startup_diagnostics
+    path = tmp_path / 'lib.sqlite3'
+    first = create_server(db_path=path, secret_store=MemorySecretStore(), environ={})
+    first.config.set_musicbrainz_contact('contact@example.org')
+    first.server_close()
+    restarted = create_server(db_path=path, secret_store=MemorySecretStore(), environ={})
+    try:
+        assert restarted.config.summary()['musicbrainz'] == {'configured': True, 'source': 'settings'}
+        assert 'MusicBrainz contact: configured (settings)' in '\n'.join(startup_diagnostics(restarted.config))
+    finally:
+        restarted.server_close()
