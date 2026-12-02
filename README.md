@@ -36,8 +36,12 @@ It runs on your own computer. The interface opens in your web browser and is ser
 - **An easy library.** Browse your artists in a grid, search and sort them, and open an artist page to see albums,
   songs without an album and songs where the artist is featured. Play songs inside MeloShelf.
 - **Album covers and artist photographs.** Covers come from your own files, MusicBrainz and the Cover Art Archive.
-  Artist photographs come from Wikimedia Commons with attribution. Each image is labelled by how sure MeloShelf is.
-  When nothing trustworthy is found, MeloShelf says so instead of guessing.
+  Artist photographs come from Wikimedia Commons with attribution. Each image is labelled by how sure MeloShelf is, and a cover
+  whose album has several editions is only a suggestion. On an artist page you can say **Not this photo**, use **your own
+  photo**, or go back to the automatic one. When nothing trustworthy is found, MeloShelf says so instead of guessing.
+- **Details from the release.** For songs it recognised, MeloShelf reads the track number, disc, date, album artist and ISRC from
+  the one MusicBrainz release your songs agree on, and fills them in on the organized copy only where the file has none. It
+  never replaces a tag, never guesses between editions, and never writes anything from an uncertain match.
 - **One folder per primary artist.** `Artist feat. Guest` and `Artist & Guest` are filed under `Artist`, while real group
   names such as `Simon & Garfunkel` are kept whole.
 - **Plain settings.** Settings explains each choice in everyday words and saves as you change it. Expert options are
@@ -198,7 +202,9 @@ Needs Review lists the songs that could not be identified with enough certainty.
   **Use this for 12 songs**:
   - Songs found by their name. While you look, MeloShelf searches MusicBrainz for the title and artist in each file name
     and shows how far it has got. A song joins this card only when one recording has the same title, the same artist
-    and a length within 3 seconds. Check the examples, then use them.
+    and a length within 3 seconds. Each example shows its source, why it is not certain (found by name, not by sound; whether
+    the length matches; several releases) and, when the song is on exactly one release, its track and disc. **Not these**
+    hides the suggestion for good until you choose **Show them again**; using it brings its track and disc into the file.
   - Songs named `Artist - Title`. MeloShelf reads both from the file name. If the order is the other way round, switch it.
   - Songs from one folder. Give them the same artist, album or both. Leave a box empty to skip it.
   - Songs with no useful name, such as `01.mp3` or `track07.mp3`. Nothing is deleted.
@@ -240,6 +246,8 @@ Open **Settings**. Each change is saved as soon as you make it, and the page con
   **Sure (recommended)** suits most people, and **Fairly sure** sorts more songs on their own, so a few may need fixing
   later.
 - **Find album covers and artist photos.** Only pictures MeloShelf is sure about are added.
+- **Write covers into my organized copies.** Off by default. Covers are shown either way, but cover images belong to their
+  owners, so MeloShelf writes one into your files only if you switch this on. It applies to later runs and can be switched off again.
 - **Look songs up by their name.** For songs in Needs Review, the title and artist in the file name are sent to
   MusicBrainz to find a match you can confirm. Nothing else is sent, and nothing is sent after an offline run.
 - **Learned from your fixes** lists what MeloShelf learned in Needs Review, each with a **Forget** button.
@@ -288,8 +296,9 @@ Organized music/
 | Fanart.tv (optional) | Fallback artist and album images | Your own key |
 | TheAudioDB (optional) | Fallback images | A premium key. Not tested. |
 
-Only a cover that MeloShelf can confirm is written into your files. A cover you accept from a catalogue is stored as your
-choice together with its source. Images from optional providers are display-only and are never embedded. Accepting one
+No cover is written into your files unless you switch on **Write covers into my organized copies**; then only a cover MeloShelf
+can confirm is written, and an image you upload yourself. The Cover Art Archive states that its images are copyrighted by
+their owners and grants no licence. A cover you accept from a catalogue is stored as your choice together with its source. Images from optional providers are display-only and are never embedded. Accepting one
 records your choice, but it is not proof that the provider allows reuse. Read each provider's terms
 (<https://fanart.tv/api-docs/api-v3/>, <https://www.theaudiodb.com/free_music_api>) before relying on those images. The Fanart.tv
 terms could not be checked automatically when this was written.
@@ -363,13 +372,16 @@ Commits follow Conventional Commits, and the branches are `main`, `dev`, `test`,
 - Only Windows 11 on 64-bit hardware has been tested.
 - The installer and the executable are not code-signed.
 - Chromaprint is not bundled. You install it yourself.
-- The seven non-English interface languages are machine drafts that native speakers have not reviewed.
+- The seven non-English interface languages are machine drafts that native speakers have not reviewed. The newest labels (photo
+  controls, suggestion details, the cover-writing switch) are still in English in those languages.
 - Recognition accuracy has not been measured against human-labelled data.
 - The review folder name `Songs to check` is fixed in English, so it never changes with the interface language.
 - Several artists in one tag are split reliably only on commas, semicolons, `feat.`, `&`-style joiners and, between
   multi-word names, the ID3 slash. A hyphen-joined credit stays whole and can be merged later.
 - The page requests its fonts from Google Fonts and falls back to system fonts when offline.
 - Duplicate detection is not implemented.
+- Track, disc, date, album artist and ISRC are filled in only for songs recognised by sound whose album sits on a single release;
+  songs whose album has several editions get nothing until you confirm one. At most 300 new release lookups run per organize run.
 
 ## License and third-party acknowledgements
 
