@@ -1,9 +1,10 @@
 """Album artwork, looked up for the album itself and labelled by how sure MeloShelf is.
 
-confirmed  – the album's own embedded art, a cover the person chose, or the cover of a release the recognised
+confirmed  – the album's own embedded art, a cover the person chose, or the cover of the ONE release the recognised
              recordings agree on. Only a confirmed cover is ever embedded in an organized copy.
-plausible  – a catalogue search found an album with the same title and artist. Shown for the person to accept or
-             ignore; never written to a file on its own.
+plausible  – (shown as "suggested") a catalogue search found an album with the same title and artist, or the recordings agree
+             on the album but several editions remain, so the release group's cover is shown with the edition marked
+             unknown. Shown for the person to accept or ignore; never written to a file on its own.
 missing    – nothing found (or the catalogue could not be asked).
 """
 import hashlib
@@ -11,7 +12,9 @@ import json
 import time
 
 from meloshelf.domain.artists import canonical_key
+from meloshelf.domain.artwork_rights import Rights, rights_for, usage_state
 from meloshelf.domain.metadata import credits_agree
+from meloshelf.infrastructure.atomic_file import write_atomic
 from meloshelf.infrastructure.tag_writer import read_cover
 
 RETRY_AFTER = 7 * 24 * 3600          # a catalogue that found nothing is not asked again for a week
@@ -41,11 +44,16 @@ class AlbumArtService:
         album, artist = (album or '').strip(), (artist or '').strip()
         if not album:
             return {'state': 'missing', 'source': ''}
-        held = self.covers.cover(album, artist) if check_held else None
+        held = self.covers.cover_origin(album, artist) if check_held else None
+        if held and held['origin'] == 'group':
+            # The album is verified, its edition is not: the group's cover is a suggestion, labelled as such, never embedded.
+            return {'state': 'plausible', 'source': 'coverartarchive', 'edition': 'unknown', 'group_id': held['group_id'],
+                    'content_type': held['content_type'], 'data': held['data'], 'embeddable': False}
         if held:                                   # a cover the person chose, or a verified release's cover
-            out = {'state': 'confirmed', 'source': 'coverartarchive', 'content_type': held[0], 'data': held[1], 'embeddable': True}
+            out = {'state': 'confirmed', 'source': 'coverartarchive', 'content_type': held['content_type'], 'data': held['data'],
+                   'embeddable': True}
             accepted = self.store.get_setting(self._accepted_key(album, artist), None)
-            if isinstance(accepted, dict) and accepted.get('sha256') == hashlib.sha256(held[1]).hexdigest():
+            if isinstance(accepted, dict) and accepted.get('sha256') == hashlib.sha256(held['data']).hexdigest():
                 # The person chose a provider's image. The choice is theirs; the image is still the provider's, and a
                 # choice is not proof of reuse rights, so the source stays attached and the image is never embedded.
                 out.update(source=accepted['provider'], chosen=True, embeddable=False,
@@ -161,9 +169,7 @@ class AlbumArtService:
                 continue
             import hashlib
             name = hashlib.sha256(data).hexdigest()[:32] + ('.png' if real == 'image/png' else '.jpg')
-            target = self._provider_file(name)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(data)
+            write_atomic(self._provider_file(name), data)
             self._evict_provider_files(keep=name)
             record = {'sources': signature, 'file': name, 'content_type': real, 'provider': client.name, 'source_url': found.get('source_url', ''),
                       'terms_url': found.get('terms_url', ''), 'license': found.get('license', ''), 'author': found.get('author', ''), 'at': self.clock()}
@@ -207,7 +213,17 @@ class AlbumArtService:
         if found.get('attribution'):
             a = found['attribution']
             info.update(provenance=a['provider'], source_url=a['source_url'], terms_url=a['terms_url'], license=a['license'], author=a['author'])
+        if found.get('edition'):
+            info['edition'] = found['edition']
         info['embeddable'] = bool(found.get('embeddable', False))
+        provider = info.get('provenance') or ('user' if found.get('chosen') else found.get('source', ''))
+        rights = rights_for(provider if provider != 'musicbrainz_release_group' else 'coverartarchive',
+                            origin='group' if found.get('edition') == 'unknown' else 'release', accepted=bool(found.get('chosen')))
+        if info['state'] != 'missing' and not info['embeddable'] and rights.embed and found.get('source') != 'embedded':
+            rights = Rights(rights.display, False, rights.basis)         # what the lookup decided wins over the provider's default
+        info['rights'] = rights.as_dict()
+        info['usage'] = {'display': usage_state(info['state'], rights, 'display'),
+                         'embed': usage_state(info['state'], rights, 'embed')}
         return info
 
     def enrich(self, pairs, *, should_cancel=lambda: False, on_progress=lambda done, total, counts: None) -> dict:
@@ -228,6 +244,10 @@ class AlbumArtService:
 
     def accept(self, album: str, artist: str) -> bool:
         """The person accepts the suggested cover: it becomes their own confirmed choice."""
+        held = self.covers.cover_origin(album, artist)
+        if held and held['origin'] == 'group':       # an edition-unknown suggestion: the person's choice, source kept in the note
+            self.covers.set_manual(album, artist, held['content_type'], held['data'], note='accepted suggestion (edition unknown)')
+            return True
         found = self._catalogue(album, artist, False)
         if found['state'] == 'missing' or (found['state'] == 'confirmed' and found.get('embeddable', True)):
             return False                         # nothing to accept, or already the person's / a verified cover
@@ -259,6 +279,5 @@ class AlbumArtService:
         extension = _EXTENSION.get(found['content_type'], 'jpg')
         target = self.directory / f"{hashlib.sha256(found['data']).hexdigest()[:32]}.{extension}"
         if not target.exists():
-            self.directory.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(found['data'])
+            write_atomic(target, found['data'])
         return str(target)

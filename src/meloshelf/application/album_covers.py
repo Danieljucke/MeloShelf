@@ -16,6 +16,7 @@ from pathlib import Path
 from meloshelf.application.artist_photos import PhotoError
 from meloshelf.domain.artists import canonical_key
 from meloshelf.domain.artwork import EXTENSION, IMAGE_TYPES, sniff_image, verified_release
+from meloshelf.infrastructure.atomic_file import write_atomic
 
 APPROVED = ('AUTO_APPROVED', 'USER_APPROVED')
 MAX_IMAGE_BYTES = 1_000_000
@@ -82,19 +83,31 @@ class AlbumCoverService:
         return standing[-1] if standing else None
 
     def cover(self, album: str, artist: str):
+        held = self.cover_origin(album, artist)
+        return (held['content_type'], held['data']) if held else None
+
+    def cover_origin(self, album: str, artist: str):
+        """The image that applies and where it comes from, or None.
+
+        origin 'user'     a person's own choice;
+        origin 'release'  the front cover of the ONE release the approved recordings agree on (the edition is known);
+        origin 'group'    the front cover of a release group several editions share (the album is verified, the edition is not)."""
         standing = self._standing(album, artist)
         if standing is not None:
             if standing['action'] == 'clear':
                 return None
             try:
-                return standing['content_type'], (self.directory / standing['file_key']).read_bytes()
+                data = (self.directory / standing['file_key']).read_bytes()
             except OSError:
                 return None
+            return {'content_type': standing['content_type'], 'data': data, 'origin': 'user'}
         state = self.resolve(album, artist)
         if state['state'] == 'verified':
-            return self.cache.cover(state['release_id'])
+            image = self.cache.cover(state['release_id'])
+            return {'content_type': image[0], 'data': image[1], 'origin': 'release', 'release_id': state['release_id']} if image else None
         if state['state'] == 'verified_group':
-            return self.cache.cover(state['group_id'], group=True)   # the album is verified; its edition is not
+            image = self.cache.cover(state['group_id'], group=True)   # the album is verified; its edition is not
+            return {'content_type': image[0], 'data': image[1], 'origin': 'group', 'group_id': state['group_id']} if image else None
         return None
 
     def info(self, album: str, artist: str) -> dict:
@@ -153,9 +166,8 @@ class AlbumCoverService:
         if len(data) > self.max_image_bytes:
             raise PhotoError(f'The image is larger than {self.max_image_bytes // 1000} KB.')
         key = hashlib.sha256(data).hexdigest() + '.' + EXTENSION[content_type]
-        self.directory.mkdir(parents=True, exist_ok=True)
         if not (self.directory / key).exists():
-            (self.directory / key).write_bytes(data)
+            write_atomic(self.directory / key, data)
         return self._decide(album, artist, 'set', file_key=key, content_type=content_type, size=len(data), note=note[:200])
 
     def clear_manual(self, album: str, artist: str, note: str = '') -> int:

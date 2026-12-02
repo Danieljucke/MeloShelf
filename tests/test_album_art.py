@@ -23,6 +23,10 @@ class FakeCovers:
     def cover(self, album, artist):
         return self.found
 
+    def cover_origin(self, album, artist):
+        """What AlbumCoverService.cover_origin answers for a verified release's (or a person's) cover."""
+        return {'content_type': self.found[0], 'data': self.found[1], 'origin': 'release'} if self.found else None
+
     def set_manual(self, album, artist, content_type, data, note=''):
         self.accepted.append((album, artist, content_type, data, note))
         self.found = (content_type, data)
