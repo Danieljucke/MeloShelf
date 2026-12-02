@@ -248,6 +248,15 @@ def test_facts_of_a_path_that_left_the_library_are_removed(db):
     assert ReleaseMetadata(db, FakeMB({})).run()['facts_removed'] > 0 and facts(db, 'C:/m/1.mp3') == {}
 
 
+def test_verified_facts_do_not_follow_different_audio_at_the_same_path(db):
+    path = 'C:/m/1.mp3'
+    add(db, path, 1)
+    ReleaseMetadata(db, FakeMB({R1: release(R1, 'Album One', [[(1, 'Song 1', [])]])})).run()
+    assert FactStore(db).fill_facts({path})[path]['tracknumber'] == '1'
+    LibraryRepository(db).save_many([Track(path, 11, '.mp3', 2, 'Different song', 'The Band', 'Album One', '', 'tagged')])
+    assert FactStore(db).fill_facts({path}) == {}
+
+
 def test_a_recording_twice_on_the_release_only_suggests_a_position(db):
     add(db, 'C:/m/1.mp3', 1)
     ReleaseMetadata(db, FakeMB({R1: release(R1, 'Album One', [[(1, 'Song 1', []), (1, 'Song 1', [])]])})).run()

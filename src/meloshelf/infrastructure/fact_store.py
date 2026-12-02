@@ -85,9 +85,16 @@ class FactStore:
         The disc count of the release is added as ``disctotal``. ``paths`` limits the answer (a set), else every track."""
         marks = ','.join('?' * len(self.FILL))
         with self.database.read() as db:
-            rows = db.execute(f"""SELECT entity_key, field, value FROM metadata_facts
+            rows = db.execute(f"""SELECT entity_key, field, value FROM metadata_facts AS fact
                                   WHERE entity_kind='track' AND status='current' AND level<=3 AND provider='musicbrainz'
-                                    AND field IN ({marks})""", self.FILL).fetchall()
+                                    AND field IN ({marks})
+                                    AND EXISTS (SELECT 1 FROM tracks AS t JOIN match_results AS m ON m.path=t.path
+                                        WHERE t.path=fact.entity_key AND m.recording_status IN ('AUTO_APPROVED','USER_APPROVED')
+                                          AND m.file_size=t.size AND m.file_mtime_ns=t.mtime_ns
+                                          AND (COALESCE(m.instance_id,'')=''
+                                               OR EXISTS (SELECT 1 FROM file_instances AS fi
+                                                          WHERE fi.path=t.path AND fi.state='present'
+                                                            AND fi.instance_id=m.instance_id)))""", self.FILL).fetchall()
             totals = {r['entity_key']: r['value'] for r in db.execute(
                 """SELECT entity_key, value FROM metadata_facts WHERE entity_kind='release' AND field='disctotal'
                    AND status='current' AND provider='musicbrainz'""")}
