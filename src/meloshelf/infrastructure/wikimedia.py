@@ -13,7 +13,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import quote, urlencode
 
-from meloshelf.infrastructure.music_api import APIError, RateLimiter, _request_json, provider_limiter, read_complete
+from meloshelf.infrastructure.music_api import APIError, _request_json, provider_limiter, read_complete
 from meloshelf.infrastructure.redirect_policy import WIKIMEDIA_IMAGE_HOST, open_restricted
 
 MB_URL = 'https://musicbrainz.org/ws/2/artist/{mbid}?inc=url-rels&fmt=json'
@@ -23,7 +23,7 @@ THUMB_WIDTH = 256
 MAX_BYTES = 1_000_000
 _QID = re.compile(r'/(Q\d+)(?:$|[?#])')
 _TAG = re.compile(r'<[^>]+>')
-_wikimedia_limiter = RateLimiter(1.0)
+_wikimedia_limiter = provider_limiter('wikimedia')
 
 
 def _plain(value) -> str:

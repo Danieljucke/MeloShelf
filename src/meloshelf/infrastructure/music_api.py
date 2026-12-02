@@ -57,6 +57,26 @@ class RecordingCandidate:
     artist_credits: tuple[dict, ...] = ()
 
 
+SLEEP_SLICE = 0.25     # a cancellable wait is cut into pieces this long, so a cancel is noticed within a quarter of a second
+
+
+def sleep_interruptibly(sleeper, seconds: float, should_cancel=None) -> None:
+    """Sleep ``seconds``. With a cancel check the sleep is cut into short pieces and the check runs after each, so waiting out a
+    minute-long Retry-After never keeps a cancelled job alive. Without one it is a single sleep, as before."""
+    if seconds <= 0:
+        return
+    if not should_cancel or seconds <= SLEEP_SLICE:
+        sleeper(seconds)
+        return
+    remaining = seconds
+    while remaining > 0:
+        step = min(SLEEP_SLICE, remaining)
+        sleeper(step)
+        remaining -= step
+        if should_cancel():
+            raise OperationCancelled('Cancelled while waiting for the rate limit')
+
+
 class RateLimiter:
     """At most one request per interval, shared by every thread using the instance."""
 
@@ -84,13 +104,16 @@ class RateLimiter:
 
     def wait(self, should_cancel: Callable[[], bool] | None = None) -> None:
         delay = self.reserve()  # the lock is released before sleeping
-        if delay > 0:
-            self.sleeper(delay)
+        sleep_interruptibly(self.sleeper, delay, should_cancel)
         if should_cancel and should_cancel():
             raise OperationCancelled('Cancelled while waiting for the rate limit')
 
 
-_PROVIDER_INTERVALS = {'acoustid': 1 / 3, 'musicbrainz': 1.1}
+# Seconds between two requests to one provider, for the whole process: every client of a provider and every worker shares it.
+# The optional art providers keep the spacing their own pages ask for (Fanart.tv none stated, TheAudioDB 30 a minute on the free
+# key); Cover Art Archive states no limit, so a polite quarter second is kept; Wikimedia Commons and Wikidata one a second.
+_PROVIDER_INTERVALS = {'acoustid': 1 / 3, 'musicbrainz': 1.1, 'fanart.tv': 0.5, 'theaudiodb': 2.1, 'wikimedia': 1.0,
+                       'coverartarchive': 0.25}
 _provider_limiters: dict[str, RateLimiter] = {}
 _provider_guard = Lock()
 
@@ -134,7 +157,7 @@ def call_with_retry(operation, policy: RetryPolicy, *, should_cancel=None, on_th
             delay = policy.delay_before(attempt, exc.retry_after)
             if exc.status == 429 and on_throttle:
                 on_throttle(delay)
-            policy.sleeper(delay)
+            sleep_interruptibly(policy.sleeper, delay, should_cancel)
     raise AssertionError('unreachable')
 
 

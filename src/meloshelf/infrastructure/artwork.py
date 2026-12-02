@@ -14,7 +14,9 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from meloshelf.infrastructure.music_api import read_complete
+from meloshelf.domain.artwork import sniff_image
+from meloshelf.infrastructure.atomic_file import write_atomic
+from meloshelf.infrastructure.music_api import _parse_retry_after, provider_limiter, read_complete
 from meloshelf.infrastructure.redirect_policy import ARCHIVE_IMAGE_HOST, open_restricted
 
 log = logging.getLogger(__name__)
@@ -25,6 +27,7 @@ GROUP_ARCHIVE_URL = 'https://coverartarchive.org/release-group/{release}/front-5
 USER_AGENT = 'MeloShelf/0.3.1 (local music organizer)'
 MAX_IMAGE_BYTES = 5_000_000
 MAX_TOTAL_BYTES = 500_000_000
+MISSING_LIFE = 30 * 24 * 3600     # a cover the archive did not have is asked about again after a month (people upload covers)
 _MAGIC = {'image/jpeg': (b'\xff\xd8\xff',), 'image/png': (b'\x89PNG\r\n\x1a\n',)}
 _EXTENSION = {'image/jpeg': 'jpg', 'image/png': 'png'}
 
@@ -36,6 +39,8 @@ class ArtworkError(ValueError):
 def fetch_from_archive(url: str):
     """Return (status, content_type, bytes). status is 'image', 'missing' or 'other'."""
     request = urllib.request.Request(url, headers={'User-Agent': USER_AGENT, 'Accept': 'image/*'})
+    limiter = provider_limiter('coverartarchive')
+    limiter.wait()                                  # one budget for every cover request of the process, not held while downloading
     try:
         with open_restricted(request, ARCHIVE_IMAGE_HOST) as response:
             content_type = (response.headers.get('Content-Type') or '').split(';')[0].strip().lower()
@@ -43,6 +48,9 @@ def fetch_from_archive(url: str):
     except urllib.error.HTTPError as exc:
         if exc.code == 404:
             return 'missing', '', b''
+        if exc.code in (429, 503):                  # told to slow down: every later cover request waits too, and nothing is stored
+            retry_after = _parse_retry_after(exc.headers.get('Retry-After')) if exc.headers else None
+            limiter.defer(min(retry_after if retry_after is not None else 30.0, 120.0))
         raise OSError(f'Cover Art Archive answered HTTP {exc.code}') from exc
     except http.client.HTTPException as exc:  # the image stopped part-way: a network failure, not a missing cover
         raise OSError(f'Cover download interrupted: {type(exc).__name__}') from exc
@@ -72,8 +80,8 @@ class ArtworkCache:
         key = self._key(release_id, group)
         url = (GROUP_ARCHIVE_URL if group else ARCHIVE_URL).format(release=release_id.lower())
         with self.database.read() as db:
-            row = db.execute('SELECT status, content_type, path FROM artwork WHERE key=?', (key,)).fetchone()
-        if row and row['status'] == 'missing':
+            row = db.execute('SELECT status, content_type, path, fetched_at FROM artwork WHERE key=?', (key,)).fetchone()
+        if row and row['status'] == 'missing' and self._clock() - row['fetched_at'] < MISSING_LIFE:
             return None
         if row and row['status'] == 'ok':
             path = Path(row['path'])
@@ -93,16 +101,15 @@ class ArtworkCache:
         if len(data) > self.max_image_bytes:
             log.info('cover too large release=%s bytes=%d', release_id, len(data))
             return None
-        self.directory.mkdir(parents=True, exist_ok=True)
         path = self.directory / f'{key}.{_EXTENSION[content_type]}'
-        path.write_bytes(data)
+        write_atomic(path, data)
         self._remember(key, release_id, 'ok', content_type, str(path), len(data))
         self._evict(keep=key)
         return content_type, data
 
     @staticmethod
     def _valid(content_type: str, data: bytes) -> bool:
-        return any(data.startswith(magic) for magic in _MAGIC.get(content_type, ()))
+        return sniff_image(data) == content_type
 
     def _remember(self, key, release_id, status, content_type, path, size):
         with self.database.write() as db:
