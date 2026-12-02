@@ -100,7 +100,7 @@ class AlbumCoverService:
                 data = (self.directory / standing['file_key']).read_bytes()
             except OSError:
                 return None
-            return {'content_type': standing['content_type'], 'data': data, 'origin': 'user'}
+            return {'content_type': standing['content_type'], 'data': data, 'origin': 'user', 'note': standing['note'] or ''}
         state = self.resolve(album, artist)
         if state['state'] == 'verified':
             image = self.cache.cover(state['release_id'])

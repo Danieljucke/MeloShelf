@@ -35,6 +35,10 @@ class AlbumArtService:
         self._fallbacks = fallbacks                  # optional providers (Fanart.tv, TheAudioDB): fallbacks, display-only
         self.max_provider_bytes = max_provider_bytes
 
+    def embed_covers(self) -> bool:
+        """The person's switch for writing Cover Art Archive covers into their organized copies. Off unless they turned it on."""
+        return bool(self.store.get_setting('embed_covers', False))
+
     def fallbacks(self) -> list:
         return list((self._fallbacks() if callable(self._fallbacks) else self._fallbacks) or [])
 
@@ -50,8 +54,11 @@ class AlbumArtService:
             return {'state': 'plausible', 'source': 'coverartarchive', 'edition': 'unknown', 'group_id': held['group_id'],
                     'content_type': held['content_type'], 'data': held['data'], 'embeddable': False}
         if held:                                   # a cover the person chose, or a verified release's cover
+            # Own upload: the person's image, may go into their copy. A verified release's cover, or a suggestion the person only
+            # accepted, is a Cover Art Archive image: it goes into a copy only when the person switched that on.
+            uploaded = held['origin'] == 'user' and not (held.get('note') or '').startswith('accepted suggestion')
             out = {'state': 'confirmed', 'source': 'coverartarchive', 'content_type': held['content_type'], 'data': held['data'],
-                   'embeddable': True}
+                   'embeddable': True if uploaded else self.embed_covers()}
             accepted = self.store.get_setting(self._accepted_key(album, artist), None)
             if isinstance(accepted, dict) and accepted.get('sha256') == hashlib.sha256(held['data']).hexdigest():
                 # The person chose a provider's image. The choice is theirs; the image is still the provider's, and a
@@ -218,7 +225,8 @@ class AlbumArtService:
         info['embeddable'] = bool(found.get('embeddable', False))
         provider = info.get('provenance') or ('user' if found.get('chosen') else found.get('source', ''))
         rights = rights_for(provider if provider != 'musicbrainz_release_group' else 'coverartarchive',
-                            origin='group' if found.get('edition') == 'unknown' else 'release', accepted=bool(found.get('chosen')))
+                            origin='group' if found.get('edition') == 'unknown' else 'release', accepted=bool(found.get('chosen')),
+                            embed_covers=self.embed_covers())
         if info['state'] != 'missing' and not info['embeddable'] and rights.embed and found.get('source') != 'embedded':
             rights = Rights(rights.display, False, rights.basis)         # what the lookup decided wins over the provider's default
         info['rights'] = rights.as_dict()

@@ -19,17 +19,19 @@ class FakeCovers:
 
     def __init__(self, found=None):
         self.found, self.accepted = found, []
+        self.origin, self.note = 'release', ''           # where the held cover comes from: a verified release, or the person
 
     def cover(self, album, artist):
         return self.found
 
     def cover_origin(self, album, artist):
         """What AlbumCoverService.cover_origin answers for a verified release's (or a person's) cover."""
-        return {'content_type': self.found[0], 'data': self.found[1], 'origin': 'release'} if self.found else None
+        return {'content_type': self.found[0], 'data': self.found[1], 'origin': self.origin, 'note': self.note} if self.found else None
 
     def set_manual(self, album, artist, content_type, data, note=''):
         self.accepted.append((album, artist, content_type, data, note))
         self.found = (content_type, data)
+        self.origin, self.note = 'user', note
         return 1
 
 
@@ -120,9 +122,12 @@ def test_accepting_a_suggestion_makes_it_the_persons_confirmed_choice(tmp_path):
     assert svc.lookup('Anomaly', 'Lecrae', [])['state'] == 'confirmed'
 
 
-def test_a_confirmed_cover_is_handed_to_the_copy_as_a_file(tmp_path):
+def test_a_confirmed_cover_is_handed_to_the_copy_as_a_file_only_when_the_person_switched_that_on(tmp_path):
     svc = service(tmp_path, covers=FakeCovers(('image/jpeg', JPEG)))
-    path = svc.cover_for(Decision('organize', artist='A', album='B', title='T'), {'paths': []})
+    wanted = Decision('organize', artist='A', album='B', title='T')
+    assert svc.cover_for(wanted, {'paths': []}) == '', 'a Cover Art Archive cover is shown but not written into files by default'
+    svc.store.set_setting('embed_covers', True)
+    path = svc.cover_for(wanted, {'paths': []})
     assert path and open(path, 'rb').read() == JPEG
 
 

@@ -12,8 +12,8 @@ CONFIRMED, SUGGESTED, MISSING, RESTRICTED.
 
 What the providers' own pages say (checked 2026-12-02):
 * Cover Art Archive: "All images are copyrighted by their respective copyright owners" (coverartarchive.org). No licence is
-  granted. MeloShelf has always written the cover of a VERIFIED release into the person's own organized copy, as taggers do; that
-  is a convention, not a licence, and it is the one decision here that is not backed by a provider term (EMBED_VERIFIED_COVERS).
+  granted. MeloShelf (before 0.4) wrote the cover of a VERIFIED release into the person's own organized copy, as taggers do; that is a
+  convention, not a licence, so it is now an explicit setting that is off by default (embed_covers).
 * Wikimedia Commons: each file carries its own licence and author; only CC0, public domain, CC BY and CC BY-SA are accepted
   (domain.artwork.license_acceptable). Photographs are never written into music files by MeloShelf.
 * Fanart.tv: community artwork, personal non-commercial use, the site and images to be credited (art_sources docstring); display only.
@@ -24,9 +24,8 @@ from dataclasses import dataclass
 CONFIRMED, SUGGESTED, MISSING, RESTRICTED = 'confirmed', 'suggested', 'missing', 'restricted'
 USAGE_STATES = (CONFIRMED, SUGGESTED, MISSING, RESTRICTED)
 
-# The one embedding decision that rests on convention rather than a provider's terms. Turning it off stops every cover written into
-# an organized copy while still showing covers; nothing else depends on it.
-EMBED_VERIFIED_COVERS = True
+# Writing a Cover Art Archive cover into an organized copy rests on convention, not on a provider's terms, so it is OFF unless the
+# person switches "Write covers into my organized copies" on (setting ``embed_covers``). Showing covers never depends on it.
 
 
 @dataclass(frozen=True)
@@ -45,11 +44,12 @@ _DISPLAY_ONLY = {
 }
 
 
-def rights_for(provider: str, *, origin: str = '', accepted: bool = False) -> Rights:
+def rights_for(provider: str, *, origin: str = '', accepted: bool = False, embed_covers: bool = False) -> Rights:
     """The rights attached to an image from ``provider``.
 
     ``origin`` tells a verified release's own cover ('release') from a release group's (edition unknown, 'group').
-    ``accepted`` is a person's acceptance of a provider's image: their choice, not a licence, so the provider's rights stay."""
+    ``accepted`` is a person's acceptance of a provider's image: their choice, not a licence, so the provider's rights stay.
+    ``embed_covers`` is the person's explicit switch for writing Cover Art Archive covers into their own copies."""
     if provider == 'user':
         return Rights(True, True, "the person's own image")
     if provider == 'embedded':
@@ -57,9 +57,10 @@ def rights_for(provider: str, *, origin: str = '', accepted: bool = False) -> Ri
     if provider == 'coverartarchive':
         if origin == 'group':
             return Rights(True, False, 'the edition is not known: shown as a suggestion, not written into files')
-        return Rights(True, EMBED_VERIFIED_COVERS,
-                      'copyrighted by its owners (Cover Art Archive grants no licence); written only into the '
-                      "person's own copy, and only once the release or the person has confirmed it")
+        return Rights(True, embed_covers,
+                      'copyrighted by its owners (Cover Art Archive grants no licence); ' +
+                      ("written into the person's own copy only because they switched that on" if embed_covers else
+                       'shown, not written into files unless the person switches that on'))
     if provider == 'wikimedia':
         return Rights(True, False, 'shown with its licence and author; photographs are never written into files')
     if provider in _DISPLAY_ONLY:

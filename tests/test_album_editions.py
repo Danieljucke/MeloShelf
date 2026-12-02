@@ -12,7 +12,6 @@ import pytest
 
 from meloshelf.application.album_art import AlbumArtService
 from meloshelf.application.album_covers import AlbumCoverService
-from meloshelf.domain import artwork_rights as rights
 from meloshelf.domain.artwork_rights import CONFIRMED, MISSING, RESTRICTED, SUGGESTED, Rights, rights_for, usage_state
 from meloshelf.domain.models import Track
 from meloshelf.infrastructure.artwork import ArtworkCache
@@ -69,10 +68,13 @@ def decision(album, artist='Nirvana'):
 
 # ── identity ─────────────────────────────────────────────────────────────────
 
-def test_one_agreed_release_is_a_confirmed_cover_and_may_be_written_to_the_copy(env):
+def test_one_agreed_release_is_a_confirmed_cover_written_to_the_copy_only_when_the_person_allows_it(env):
     approve(env['db'], '/1.mp3', 'Nevermind', [rel(R1, 'Nevermind', G1)])
     found = env['art'].lookup('Nevermind', 'Nirvana', ())
-    assert found['state'] == 'confirmed' and found['embeddable'] is True and found['source'] == 'coverartarchive'
+    assert found['state'] == 'confirmed' and found['embeddable'] is False and found['source'] == 'coverartarchive'
+    assert env['art'].cover_for(decision('Nevermind'), {'paths': []}) == ''
+    env['art'].store.set_setting('embed_covers', True)
+    assert env['art'].lookup('Nevermind', 'Nirvana', ())['embeddable'] is True
     assert env['art'].cover_for(decision('Nevermind'), {'paths': []}) != ''
 
 
@@ -125,7 +127,8 @@ def test_the_cover_of_a_verified_release_is_requested_once(env):
 # ── rights are separate from identity ────────────────────────────────────────
 
 def test_rights_by_provider():
-    assert rights_for('coverartarchive', origin='release').embed is True
+    assert rights_for('coverartarchive', origin='release').embed is False
+    assert rights_for('coverartarchive', origin='release', embed_covers=True).embed is True
     assert rights_for('coverartarchive', origin='group') == Rights(True, False, rights_for('coverartarchive', origin='group').basis)
     for provider in ('fanart.tv', 'theaudiodb', 'wikimedia'):
         r = rights_for(provider)
@@ -139,9 +142,14 @@ def test_accepting_a_provider_image_does_not_grant_embedding():
     assert 'does not grant' in rights_for('fanart.tv', accepted=True).basis
 
 
-def test_the_embedding_decision_that_rests_on_convention_has_one_switch(monkeypatch):
-    monkeypatch.setattr(rights, 'EMBED_VERIFIED_COVERS', False)
-    assert rights.rights_for('coverartarchive', origin='release').embed is False
+def test_the_embedding_decision_that_rests_on_convention_is_the_persons_switch_and_off_by_default(env):
+    approve(env['db'], '/1.mp3', 'Nevermind', [rel(R1, 'Nevermind', G1)])
+    assert env['art'].describe('Nevermind', 'Nirvana')['rights']['embed'] is False
+    assert env['art'].describe('Nevermind', 'Nirvana')['usage']['embed'] == RESTRICTED
+    env['art'].store.set_setting('embed_covers', True)
+    assert env['art'].describe('Nevermind', 'Nirvana')['usage'] == {'display': CONFIRMED, 'embed': CONFIRMED}
+    env['art'].store.set_setting('embed_covers', False)                      # reversible for future operations
+    assert env['art'].cover_for(decision('Nevermind'), {'paths': []}) == ''
 
 
 @pytest.mark.parametrize('identity,right,purpose,expected', [

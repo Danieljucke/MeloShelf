@@ -199,11 +199,14 @@ def test_a_cover_request_cannot_read_outside_the_organized_folder(app, tmp_path)
         assert status == 404, (album, artist)
 
 
-def test_an_accepted_cover_is_added_to_the_albums_copies(app):
+def test_an_accepted_cover_is_not_written_into_the_copies_unless_the_person_allows_it(app):
     from mutagen.id3 import ID3
     begin(app)
     copy = app['dest'] / 'Lecrae' / 'Anomaly' / '01 - Give In.mp3'
     assert not ID3(copy).getall('APIC')
+    status, body = call(app, 'POST', '/api/organize/art/accept', {'album': 'Anomaly', 'artist': 'Lecrae'})
+    assert status == 200 and body['covers_added'] == 0 and not ID3(copy).getall('APIC'), 'accepting is not a licence to write the image'
+    assert call(app, 'POST', '/api/settings', {'embed_covers': True})[0] == 200
     status, body = call(app, 'POST', '/api/organize/art/accept', {'album': 'Anomaly', 'artist': 'Lecrae'})
     assert status == 200 and body['covers_added'] >= 3
     assert all(ID3(app['dest'] / 'Lecrae' / 'Anomaly' / name).getall('APIC') for name in ('01 - Give In.mp3', '02 - Fear.mp3', '03 - Broken.mp3'))
