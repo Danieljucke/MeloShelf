@@ -248,3 +248,27 @@ def test_the_rejection_log_hashes_the_exact_image(db, tmp_path):
     entry = svc.rejections(MB)[0]
     assert entry['image_sha256'] == hashlib.sha256(JPEG).hexdigest() and entry['provider'] == 'wikimedia'
     assert entry['locator'] == 'wikimedia:Adele_2016.jpg'
+
+
+# ── what the artist page may offer ────────────────────────────────────────────
+
+def test_controls_describe_the_photograph_state_for_the_page(db, tmp_path):
+    svc = service(db, tmp_path, Wiki())
+    assert svc.controls(MB) == {'provider_image': False, 'own': None, 'rejection': None}
+    svc.ensure(MB)
+    assert svc.controls(MB)['provider_image'] is True
+    event = svc.reject_image(MB)
+    assert svc.controls(MB) == {'provider_image': False, 'own': None, 'rejection': {'event_id': event, 'provider': 'wikimedia'}}
+    svc.reconsider_image(event)
+    assert svc.controls(MB)['rejection'] is None
+    mine = svc.set_manual(MB, 'image/jpeg', JPEG2)
+    assert svc.controls(MB) == {'provider_image': False, 'own': {'event_id': mine, 'cleared': False}, 'rejection': None}
+    svc.undo(mine)
+    assert svc.controls(MB)['own'] is None
+
+
+def test_rejecting_a_photograph_never_changes_the_identity(db, tmp_path):
+    svc = service(db, tmp_path, Wiki())
+    svc.ensure(MB)
+    svc.reject_image(MB)
+    assert svc.verified(MB) and MB in svc.verified_ids()

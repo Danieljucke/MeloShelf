@@ -113,7 +113,7 @@ def get(server, route: str, query: dict) -> tuple[int, dict]:
             progress = check.status()
         known = _artist_names(server)
         return 200, {'items': items, 'groups': group_review_items(waiting, known), 'counts': _review_counts(items),
-                     'name_check': progress}
+                     'name_check': progress, 'rejected_suggestions': sum(1 for i in items if i.get('rejected_suggestion'))}
     if route == '/api/organize/library':
         return 200, library(server)
     if route == '/api/organize/folders':
@@ -193,6 +193,13 @@ def post(server, path: str, payload: dict) -> tuple[int, dict]:
             return 409, ec.body('nothing_organized_yet')
         server.explorer_opener(dest)           # always the configured destination, never a path from the request
         return 200, {'opened': True}
+    if path in ('/api/organize/suggestions/reject', '/api/organize/suggestions/reconsider'):
+        paths = payload.get('paths')
+        if not isinstance(paths, list) or not paths or len(paths) > 5000 or not all(isinstance(p, str) for p in paths):
+            return 400, ec.body('paths_required')
+        from meloshelf.infrastructure.fallback_store import FallbackStore
+        reject = path.endswith('/reject')
+        return 200, {'saved': True, 'changed': FallbackStore(server.organizer.database).set_rejected(paths, reject)}
     if path == '/api/organize/art/accept':
         album, artist = str(payload.get('album') or ''), str(payload.get('artist') or '')
         if not album or not artist or not server.album_art.accept(album, artist):
@@ -216,10 +223,28 @@ def _add_catalog_matches(check, items: list[dict]) -> None:
         chosen = (answer or {}).get('chosen') or {}
         if not answer or answer.get('level') != 'METADATA_SUGGESTED' or not chosen.get('title') or not chosen.get('artist'):
             continue
+        if answer.get('rejected'):                  # the person said no: it is not offered again unless they reconsider
+            item['rejected_suggestion'] = True
+            continue
         releases = list(dict.fromkeys(r for r in chosen.get('releases') or [] if r))
-        item['candidates'].insert(0, {'source': 'catalog', 'title': chosen['title'], 'artist': chosen['artist'],
-                                      'album': releases[0] if len(releases) == 1 else '',
-                                      'strong': bool(answer.get('strong')), 'evidence': 'catalog'})
+        candidate = {'source': 'catalog', 'title': chosen['title'], 'artist': chosen['artist'],
+                     'album': releases[0] if len(releases) == 1 else '',
+                     'strong': bool(answer.get('strong')), 'evidence': 'catalog', 'why': _why(answer, releases)}
+        if answer.get('position'):
+            candidate['position'] = answer['position']
+        item['candidates'].insert(0, candidate)
+
+
+def _why(answer: dict, releases: list) -> list:
+    """Why a suggestion is not certain, as stable codes the page words: it was found by NAME, never by sound; whether the length
+    agrees; and whether the recording is on one release or several (then no album and no track number is offered)."""
+    why = ['by_name']
+    why.append('length_agrees' if answer.get('strong') else 'length_not_checked')
+    if len(releases) > 1:
+        why.append('several_releases')
+    elif not releases:
+        why.append('no_release')
+    return why
 
 
 def review_items(server) -> list[dict]:

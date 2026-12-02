@@ -37,7 +37,7 @@ def app(tmp_path):
 def test_the_artists_list_shows_provenance_and_rights_for_each_photograph(app):
     image = identities(app)['Kygo']['image']
     assert image['provenance'] == 'wikimedia' and image['usage']['embed'] == 'restricted' and image['state'] == 'confirmed'
-    assert image['url'] == f'/api/artist-image?mb={KYGO}' and 'file_key' not in json.dumps(image)
+    assert image['url'].startswith(f'/api/artist-image?mb={KYGO}&v=') and 'file_key' not in json.dumps(image)
 
 
 def test_rejecting_a_photograph_removes_it_from_the_page_and_the_pass_does_not_bring_it_back(app):
@@ -55,7 +55,7 @@ def test_reconsidering_brings_the_photograph_back(app):
     event = call(app, 'POST', '/api/artist-images/reject', {'mb_artist_id': KYGO})[1]['event_id']
     assert call(app, 'POST', '/api/artist-images/reconsider', {'event_id': event})[0] == 200
     call(app, 'POST', '/api/artist-images/fetch', {'mb_artist_id': KYGO})
-    assert identities(app)['Kygo']['image']['url'].endswith(KYGO)
+    assert identities(app)['Kygo']['image']['url'].split('&')[0].endswith(KYGO)
     assert call(app, 'POST', '/api/artist-images/reconsider', {'event_id': event})[0] == 400
 
 

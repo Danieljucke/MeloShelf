@@ -70,7 +70,7 @@ def test_generic_file_names_get_no_filename_suggestion(tmp_path):
 def test_review_response_has_groups_and_counts(world):
     status, body = organize_api.get(world['server'], '/api/organize/review', {})
     assert status == 200
-    assert set(body) == {'items', 'groups', 'counts', 'name_check'}
+    assert set(body) == {'items', 'groups', 'counts', 'name_check', 'rejected_suggestions'}
     assert isinstance(body['groups'], list)
     assert body['counts'] == {'waiting': 7, 'dismissed': 0}
     assert all(i['dismissed'] is False and i['origin_folder'] == '' for i in body['items'])

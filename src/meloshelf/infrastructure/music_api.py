@@ -351,6 +351,8 @@ class MusicBrainzClient(_ProviderClient):
                 'search_score': int(item.get('score') or 0),
                 'duration': length / 1000 if isinstance(length, (int, float)) and length > 0 else None,
                 'releases': [r.get('title', '') for r in (item.get('releases') or []) if isinstance(r, dict)][:5],
+                'release_ids': [{'id': r['id'].lower(), 'title': str(r.get('title') or '')} for r in (item.get('releases') or [])
+                                if isinstance(r, dict) and isinstance(r.get('id'), str) and self.UUID.fullmatch(r['id'])][:5],
             })
         return results
 

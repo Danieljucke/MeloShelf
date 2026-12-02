@@ -21,7 +21,7 @@ class FallbackService:
 
     @staticmethod
     def _key(title: str, artist: str, limit: int) -> str:
-        return 'mb-text-search:v1:' + hashlib.sha256(json.dumps([title, artist, limit]).encode('utf-8')).hexdigest()
+        return 'mb-text-search:v2:' + hashlib.sha256(json.dumps([title, artist, limit]).encode('utf-8')).hexdigest()
 
     def search(self, title: str, artist: str = '', *, limit: int = 5):
         """Candidates for this text, or None when no answer is available (offline, or a provider failure)."""

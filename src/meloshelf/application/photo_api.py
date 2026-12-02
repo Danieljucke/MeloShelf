@@ -81,7 +81,9 @@ def annotate(server, artists: list[dict]) -> list[dict]:
     for artist in artists:
         mb = artist.get('mb_artist_id')
         if mb and mb in summaries:
-            artist['image'] = {'url': f'/api/artist-image?mb={mb}', **summaries[mb]}
+            summary = summaries[mb]
+            version = summary.get('event_id') or int(summary.get('retrieved_at') or 0)      # a new photograph is a new address:
+            artist['image'] = {'url': f'/api/artist-image?mb={mb}&v={version}', **summary}  # the browser never keeps showing the old one
     return artists
 
 
@@ -112,6 +114,8 @@ def profile(server, name: str) -> tuple[int, dict]:
     record = next((r for r in records if canonical_key(r['name']) == canonical_key(data['name'])), None)
     if record is not None:
         annotated = annotate(server, [dict(record)])[0]
+        mb = annotated.get('mb_artist_id')
+        data.update(photo_controls=server.photos.controls(mb) if mb else None)
         data.update(mb_artist_id=annotated.get('mb_artist_id'), link_status=annotated.get('link_status'), image=annotated.get('image'),
                     aliases=annotated.get('aliases', []), collaborators=annotated.get('collaborators', []))
     for album in data['albums']:

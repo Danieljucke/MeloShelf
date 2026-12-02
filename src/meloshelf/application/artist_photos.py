@@ -391,6 +391,20 @@ class ArtistPhotoService:
                     out[mb] = self._provider_info(rows[mb])
         return out
 
+    def controls(self, mb_id: str) -> dict:
+        """What the artist page may offer for this artist's photograph, from the stored state: whether a provider photograph is
+        showing, the person's own choice (and the event that undoes it), and the latest rejection still standing (and the event that
+        reconsiders it). Identity is not touched here: rejecting a photograph never changes who the artist is."""
+        mb_id = mb_id.lower()
+        standing = self._standing(mb_id)
+        rows = self.rejections(mb_id)
+        reopened = {r['ref'] for r in rows if r['action'] == 'reconsider'}
+        open_rejections = [r for r in rows if r['action'] == 'reject' and r['id'] not in reopened]
+        return {'provider_image': standing is None and self._provider_row(mb_id) is not None,
+                'own': ({'event_id': standing['id'], 'cleared': standing['action'] == 'clear'} if standing else None),
+                'rejection': ({'event_id': open_rejections[-1]['id'], 'provider': open_rejections[-1]['provider']}
+                              if open_rejections else None)}
+
     # ── a person's choices ───────────────────────────────────────────────────────
 
     def set_manual(self, mb_id: str, content_type: str, data: bytes, note: str = '') -> int:

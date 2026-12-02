@@ -309,7 +309,7 @@ def test_the_identities_endpoint_tells_the_page_which_artists_have_a_photo(tmp_p
         request(base, 'POST', '/api/artist-images/fetch', {'mb_artist_id': MB}, token=running.token)
         artists = json.loads(request(base, 'GET', '/api/artist-identities?limit=10')[2])['artists']
         adele = next(a for a in artists if a['name'] == 'Adele')
-        assert adele['image']['url'] == f'/api/artist-image?mb={MB}' and adele['image']['license'] == 'CC BY-SA 4.0'
+        assert adele['image']['url'].startswith(f'/api/artist-image?mb={MB}&v=') and adele['image']['license'] == 'CC BY-SA 4.0'
     finally:
         running.shutdown()
         running.server_close()
