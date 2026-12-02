@@ -210,3 +210,26 @@ def test_linking_is_idempotent(db):
     first = ArtistLinks(db).all()
     summary = link_recording_artists(db, clock=lambda: 2.0)
     assert ArtistLinks(db).all() == first and summary['unchanged'] == 1
+
+
+# ── the credited name stays the library's name for the artist ────────────────────
+
+def test_a_credit_that_differs_from_the_artists_own_name_keeps_the_credited_name(db):
+    """Seen live: songs credited "Social Club" belong to the artist MusicBrainz calls "Social Club Misfits". The card, the profile
+    page and the organized folder use the name the tags carry, so the link must not rename the artist."""
+    add(db, 'C:/m/1.mp3', 'Social Club', REC1, [{'name': 'Social Club', 'joinphrase': '', 'artist': {'id': A, 'name': 'Social Club Misfits'}}])
+    link_recording_artists(db)
+    row = ArtistLinks(db).get('Social Club')
+    assert (row['status'], row['mb_artist_id'], row['mb_name']) == ('linked', A, 'Social Club')
+    assert row['candidates'][0]['name'] == 'Social Club' and 'Social Club Misfits' in row['candidates'][0]['disambiguation']
+    cards = {r['name']: r for r in LibraryRepository(db).identity_records()}
+    assert list(cards) == ['Social Club'] and cards['Social Club']['mb_artist_id'] == A
+    assert LibraryRepository(db).artist_profile('Social Club') is not None
+
+
+def test_the_folder_name_of_such_an_artist_stays_the_credited_name(db):
+    from meloshelf.application.organize_service import OrganizeService
+    add(db, 'C:/m/1.mp3', 'Social Club', REC1, [{'name': 'Social Club', 'joinphrase': '', 'artist': {'id': A, 'name': 'Social Club Misfits'}}])
+    link_recording_artists(db)
+    service = OrganizeService(db, jobs=None)
+    assert service._folder_names(['Social Club']) == {'Social Club': 'Social Club'}

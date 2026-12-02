@@ -46,6 +46,25 @@ def clear(server, payload: dict) -> tuple[int, dict]:
         return 400, ec.from_text(exc)
 
 
+def reject(server, payload: dict) -> tuple[int, dict]:
+    """"Not this photograph": the stored provider image is dropped and never applied again for this artist."""
+    try:
+        event = server.photos.reject_image(payload.get('mb_artist_id'), note=str(payload.get('note') or ''))
+    except PhotoError as exc:
+        return 400, ec.from_text(exc)
+    return 200, {'saved': True, 'event_id': event}
+
+
+def reconsider(server, payload: dict) -> tuple[int, dict]:
+    event_id = payload.get('event_id')
+    if type(event_id) is not int:
+        return 400, ec.body('correction_event_id_invalid')
+    try:
+        return 200, {'saved': True, 'event_id': server.photos.reconsider_image(event_id)}
+    except PhotoError as exc:
+        return 400, ec.from_text(exc)
+
+
 def undo(server, payload: dict) -> tuple[int, dict]:
     event_id = payload.get('event_id')
     if type(event_id) is not int:
@@ -58,7 +77,7 @@ def undo(server, payload: dict) -> tuple[int, dict]:
 
 def annotate(server, artists: list[dict]) -> list[dict]:
     """Add the image summary (url, attribution, provenance) to every artist whose verified ID has an image."""
-    summaries = server.photos.summaries(a.get('mb_artist_id') for a in artists)
+    summaries = server.photos.summaries((a.get('mb_artist_id') for a in artists), trusted=True)   # IDs of canonical artists
     for artist in artists:
         mb = artist.get('mb_artist_id')
         if mb and mb in summaries:

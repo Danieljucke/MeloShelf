@@ -173,6 +173,7 @@ def test_an_oversized_image_is_refused(db, tmp_path):
 
 def test_the_cache_stays_within_its_bound_by_evicting_the_oldest(db, tmp_path):
     ids = [f'00000000-0000-4000-8000-00000000000{n}' for n in range(4)]
+    LibraryRepository(db).save_many([Track(f'/{n}.mp3', 1, '.mp3', 1, 'T', f'Artist {n}', 'A', '', 'tagged') for n in range(4)])
     for n, mb in enumerate(ids):
         ArtistLinks(db).record(f'Artist {n}', LinkDecision('linked', mb_id=mb, name=f'Artist {n}', reason='fixture'),
                                looked_up_at=1.0)
@@ -316,6 +317,7 @@ def test_the_identities_endpoint_tells_the_page_which_artists_have_a_photo(tmp_p
 
 def test_summaries_for_a_whole_page_use_a_fixed_number_of_queries_and_read_no_image_bytes(db, tmp_path):
     ids = [f'00000000-0000-4000-8000-{n:012d}' for n in range(300)]
+    LibraryRepository(db).save_many([Track(f'/{n}.mp3', 1, '.mp3', 1, 'T', f'Artist {n}', 'A', '', 'tagged') for n in range(300)])
     for n, mb in enumerate(ids):
         ArtistLinks(db).record(f'Artist {n}', LinkDecision('linked', mb_id=mb, name=f'Artist {n}', reason='fixture'),
                                looked_up_at=1.0)

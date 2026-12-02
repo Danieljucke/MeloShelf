@@ -575,6 +575,27 @@ def _create_metadata_facts(connection: sqlite3.Connection) -> None:
         )""")       # the UNIQUE index also serves every lookup by entity, so no second index is kept
 
 
+def _create_artwork_rejections(connection: sqlite3.Connection) -> None:
+    # A person's "not this image": append-only, one row per reject or reconsider, kept apart from artwork_decisions (which
+    # decides which image to show) and from the artist link decisions (which decide who an artist is). The exact image is named
+    # by where it came from (locator) and by the hash of its bytes; a rejection is never edited, a reconsider reopens it.
+    # Additive and idempotent; nothing existing is read or changed.
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS artwork_rejections (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            kind TEXT NOT NULL CHECK (kind IN ('artist','album')),
+            key TEXT NOT NULL,
+            action TEXT NOT NULL CHECK (action IN ('reject','reconsider')),
+            ref INTEGER,
+            image_sha256 TEXT NOT NULL DEFAULT '',
+            locator TEXT NOT NULL DEFAULT '',
+            provider TEXT NOT NULL DEFAULT '',
+            note TEXT NOT NULL DEFAULT '',
+            at REAL NOT NULL
+        )""")
+    connection.execute('CREATE INDEX IF NOT EXISTS artwork_rejections_key ON artwork_rejections(kind, key, id)')
+
+
 MIGRATIONS = (_create_tables, _create_job_tables, _add_decision_state, _create_artwork, _create_human_labels,
               _create_metadata_decisions, _create_correction_events, _create_fallback_results,
               _create_artist_corrections, _create_artist_links_and_names, _widen_artist_link_statuses,
@@ -583,7 +604,7 @@ MIGRATIONS = (_create_tables, _create_job_tables, _add_decision_state, _create_a
               _create_human_label_history, _create_human_label_batches,
               _create_human_version_labels, _add_track_numbers, _add_embedded_art_flag,
               _bind_decisions_to_instances, _create_organizer_journal, _create_manual_identities, _add_move_journal,
-              _create_name_lessons, _create_metadata_facts)
+              _create_name_lessons, _create_metadata_facts, _create_artwork_rejections)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 

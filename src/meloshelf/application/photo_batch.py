@@ -8,8 +8,11 @@ Permanent answers (no photograph, a licence that does not allow reuse, an unusab
 A transient failure is not stored; two in a row mean the provider is probably unavailable, so the pass stops instead of
 sending more requests.
 """
+import logging
 import threading
 import time
+
+log = logging.getLogger(__name__)
 
 SETTING = 'photo_batch'
 IDLE = {'state': 'idle', 'done': 0, 'total': 0, 'counts': {}, 'updated_at': None}
@@ -34,23 +37,22 @@ class PhotoBatch:
         self.store.set_setting(SETTING, {**status, 'updated_at': self.clock()})
 
     def pending(self) -> list[str]:
-        """Verified artist IDs with no stored answer yet, once each, most-played artists first."""
+        """Verified artist IDs with no stored answer yet, once each, most-played artists first. The artists the approved
+        recordings credit are linked first (no request is made), so a pass never waits for a name search to know who they are."""
+        from meloshelf.application.artist_lookup import link_recording_artists
+        link_recording_artists(self.repo.database, clock=self.clock)
         current = ','.join(sorted(c.name for c in self.photos.extras()))
         with self.repo.database.read() as db:
             # A stored 'no photograph' stays final, unless an optional source has been switched on since it was given.
             known = {r['mb_artist_id'] for r in db.execute('SELECT mb_artist_id, status, reason FROM artist_images')
                      if r['status'] not in self.photos.NEGATIVE or not current or self.photos._answered_with(r['reason']) == current}
-        ids, seen, offset = [], set(), 0
-        while True:
-            artists, total = self.repo.artist_identities(limit=300, offset=offset)
-            for a in artists:
-                mb = a.get('mb_artist_id')
-                if mb and a.get('link_status') in ('linked', 'accepted') and mb not in known and mb not in seen:
-                    seen.add(mb)
-                    ids.append(mb)
-            offset += len(artists)
-            if not artists or offset >= total:
-                return ids
+        ids, seen = [], set()
+        for a in self.repo.identity_records():          # one pass over the credits, after a person's rejections and merges
+            mb = a.get('mb_artist_id')
+            if mb and a.get('link_status') in ('linked', 'accepted') and mb not in known and mb not in seen:
+                seen.add(mb)
+                ids.append(mb)
+        return ids
 
     def start(self) -> dict:
         with self._lock:
@@ -77,13 +79,15 @@ class PhotoBatch:
         started = self.status().get('started_at')
         failures = done = 0
         state = 'done'
+        verified = set(ids)          # decided once for the whole pass; ensure() need not recompute it per artist
         for mb in ids:
             if self._cancel.is_set():
                 state = 'cancelled'
                 break
             try:
-                result = self.photos.ensure(mb)['status']
+                result = self.photos.ensure(mb, verified_ids=verified)['status']
             except Exception:
+                log.warning('photo pass: artist %s failed unexpectedly', mb, exc_info=True)
                 result = 'failed'
             counts[result] = counts.get(result, 0) + 1
             done += 1

@@ -1,4 +1,4 @@
-"""Migration 28 adds metadata_facts. It is additive: a v0.3.1 database (schema 27) keeps every row, and running the
+"""Migrations 28 (metadata_facts) and 29 (artwork_rejections) are additive: a v0.3.1 database (schema 27) keeps every row, and running the
 step twice changes nothing. The test works on a database built in a temporary folder, never on a real library."""
 import sqlite3
 
@@ -28,8 +28,8 @@ def counts(path):
         connection.close()
 
 
-def test_schema_is_28():
-    assert SCHEMA_VERSION == 28
+def test_schema_is_29():
+    assert SCHEMA_VERSION == 29
 
 
 def test_a_v031_database_upgrades_without_losing_rows(tmp_path):
@@ -40,7 +40,7 @@ def test_a_v031_database_upgrades_without_losing_rows(tmp_path):
     assert counts(path) == before
     connection = sqlite3.connect(str(path))
     try:
-        assert connection.execute('PRAGMA user_version').fetchone()[0] == 28
+        assert connection.execute('PRAGMA user_version').fetchone()[0] == 29
         columns = {r[1] for r in connection.execute('PRAGMA table_info(metadata_facts)')}
         assert {'entity_kind', 'entity_key', 'field', 'value', 'provider', 'provider_id', 'level', 'status', 'evidence',
                 'source_url', 'retrieved_at'} <= columns
@@ -53,8 +53,9 @@ def test_the_step_is_idempotent(tmp_path):
     build_v031(path)
     connection = sqlite3.connect(str(path), isolation_level=None)
     try:
-        MIGRATIONS[27](connection)
-        MIGRATIONS[27](connection)
+        for step in MIGRATIONS[27:]:
+            step(connection)
+            step(connection)
     finally:
         connection.close()
     Database(path).initialize()
@@ -66,7 +67,25 @@ def test_a_newer_database_is_still_refused(tmp_path):
     path = tmp_path / 'new.sqlite3'
     Database(path).initialize()
     connection = sqlite3.connect(str(path), isolation_level=None)
-    connection.execute('PRAGMA user_version=29')
+    connection.execute('PRAGMA user_version=30')
     connection.close()
     with pytest.raises(sqlite3.DatabaseError):
         Database(path).initialize()
+
+
+def test_migration_29_adds_the_image_rejection_log(tmp_path):
+    path = tmp_path / 'old.sqlite3'
+    build_v031(path)
+    Database(path).initialize()
+    connection = sqlite3.connect(str(path))
+    try:
+        columns = {r[1] for r in connection.execute('PRAGMA table_info(artwork_rejections)')}
+        assert {'kind', 'key', 'action', 'ref', 'image_sha256', 'locator', 'provider', 'note', 'at'} <= columns
+        connection.execute("INSERT INTO artwork_rejections(kind,key,action,at) VALUES('artist','k','reject',1)")
+        try:
+            connection.execute("INSERT INTO artwork_rejections(kind,key,action,at) VALUES('artist','k','delete',1)")
+            raise AssertionError('an unknown action must be refused')
+        except sqlite3.IntegrityError:
+            pass
+    finally:
+        connection.close()

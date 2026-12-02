@@ -87,10 +87,15 @@ def link_recording_artists(database, *, clock=time.time) -> dict:
             continue
         n = counts[key]
         plural = '' if n == 1 else 's'
-        candidates = tuple({'mb_artist_id': i, 'name': artist_names[i], 'score': 100, 'aliases': [], 'disambiguation': ''}
+        # The library calls this artist by the name its tags credit, and that name decides the card, the profile page and the
+        # folder (organize_service._folder_names reads it). So the link carries the credited name; the artist's own MusicBrainz
+        # name, when it differs ("Social Club" credited, "Social Club Misfits" in the catalogue), is kept as evidence.
+        credited = shown[key]
+        candidates = tuple({'mb_artist_id': i, 'name': credited, 'score': 100, 'aliases': [],
+                            'disambiguation': (f'MusicBrainz name: {artist_names[i]}' if canonical_key(artist_names[i]) != key else '')}
                            for i in usable)
         if len(usable) == 1:
-            decision = LinkDecision(LINKED, mb_id=usable[0], name=artist_names[usable[0]], provenance=RECORDING_PROVENANCE,
+            decision = LinkDecision(LINKED, mb_id=usable[0], name=credited, provenance=RECORDING_PROVENANCE,
                                     reason=f'{n} approved recording{plural} credit this artist ID', candidates=candidates)
         else:
             decision = LinkDecision(AMBIGUOUS, provenance=RECORDING_PROVENANCE, matched=tuple(usable), candidates=candidates,

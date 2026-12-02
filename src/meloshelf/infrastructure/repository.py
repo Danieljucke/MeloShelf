@@ -219,6 +219,15 @@ class LibraryRepository:
         return [dict(r) for r in rows],total
 
     def artist_identities(self, *, limit:int=60, offset:int=0, query:str='') -> tuple[list[dict], int]:
+        records=self.identity_records(query)
+        return records[offset:offset+min(300,max(1,limit))],len(records)
+
+    def verified_artist_ids(self) -> set[str]:
+        """Every MusicBrainz artist ID that currently identifies a canonical artist of the library: a strong provider link or a
+        person's accept, after a person's rejections and merges. One pass over the credits, however many artists there are."""
+        return {r['mb_artist_id'] for r in self.identity_records('') if r['mb_artist_id']}
+
+    def identity_records(self, query:str='') -> list[dict]:
         """Canonical artists: variants merged, collaborations split, featured appearances counted.
 
         Raw tags are never rewritten; grouping is computed from the distinct credit strings,
@@ -323,7 +332,7 @@ class LibraryRepository:
                       **info(k)) for k in keys
                  if not query or query.casefold() in display_of[k].casefold()]
         records.sort(key=lambda r:(-r['tracks'],-r['featured_tracks'],r['name'].casefold()))
-        return records[offset:offset+min(300,max(1,limit))], len(records)
+        return records
 
     def artist_profile(self, name: str) -> dict | None:
         """Everything about ONE canonical artist: albums, singles, tracks as primary artist, collaborations, counts and

@@ -661,9 +661,11 @@ class ApiHandler(BaseHTTPRequestHandler):
             from meloshelf.application import album_cover_api
             handler={'manual':album_cover_api.manual,'clear':album_cover_api.clear,'undo':album_cover_api.undo}[path.rsplit('/',1)[1]]
             return handler_json(self,*handler(self.server,payload))
-        if path in ('/api/artist-images/fetch','/api/artist-images/manual','/api/artist-images/clear','/api/artist-images/undo'):
+        if path in ('/api/artist-images/fetch','/api/artist-images/manual','/api/artist-images/clear','/api/artist-images/undo',
+                    '/api/artist-images/reject','/api/artist-images/reconsider'):
             from meloshelf.application import photo_api
-            handler={'fetch':photo_api.fetch,'manual':photo_api.manual,'clear':photo_api.clear,'undo':photo_api.undo}[path.rsplit('/',1)[1]]
+            handler={'fetch':photo_api.fetch,'manual':photo_api.manual,'clear':photo_api.clear,'undo':photo_api.undo,
+                     'reject':photo_api.reject,'reconsider':photo_api.reconsider}[path.rsplit('/',1)[1]]
             return handler_json(self,*handler(self.server,payload))
         if path=='/api/artist-links/lookup':
             from meloshelf.application.artist_lookup import ArtistLookup

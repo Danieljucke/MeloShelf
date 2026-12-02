@@ -7,7 +7,9 @@ from meloshelf.domain.artist_identity import ArtistCandidate, decide_link
 from meloshelf.domain.organize import Decision
 from meloshelf.infrastructure.art_sources import SourceError
 from meloshelf.infrastructure.artist_identity_store import ArtistLinks
+from meloshelf.domain.models import Track
 from meloshelf.infrastructure.database import Database
+from meloshelf.infrastructure.repository import LibraryRepository
 from meloshelf.infrastructure.match_store import MatchStore
 from meloshelf.infrastructure.music_api import APIError
 from test_album_art import FakeCache, FakeCovers, Searcher, hit
@@ -53,6 +55,7 @@ class Extra:
 def db(tmp_path):
     database = Database(tmp_path / 'lib.sqlite3')
     database.initialize()
+    LibraryRepository(database).save_many([Track('/kygo.mp3', 1, '.mp3', 1, 'T', 'Kygo', 'A', '', 'tagged')])   # a verified artist of the library
     ArtistLinks(database).record('Kygo', decide_link('Kygo', [ArtistCandidate(MB, 'Kygo', 100)]), looked_up_at=1.0)
     return database
 
