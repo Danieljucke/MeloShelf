@@ -16,9 +16,9 @@ Text-only suggestions (name check) and unapproved results are never used. No mus
 request stores nothing and stops the run when the provider is busy; a finished release is cached, so a stopped or
 interrupted run resumes without asking again. Offline, only cached releases are used.
 """
+import hashlib
 import json
 import time
-from collections import defaultdict
 
 from meloshelf.domain.artwork import verified_release
 from meloshelf.domain.provider_facts import (ACOUSTIC, CURRENT, HUMAN, SUGGESTED, VERIFIED, Fact, chosen_candidate,
@@ -26,13 +26,16 @@ from meloshelf.domain.provider_facts import (ACOUSTIC, CURRENT, HUMAN, SUGGESTED
 from meloshelf.domain.release_metadata import parse_release, positions_of, version_mismatch
 from meloshelf.domain.artists import canonical_key
 from meloshelf.infrastructure.fact_store import FactStore
-from meloshelf.infrastructure.match_store import NOT_FOUND, MatchStore
+from meloshelf.infrastructure.match_store import NOT_FOUND, MatchStore, ttl_for
 from meloshelf.infrastructure.music_api import APIError, OperationCancelled
 
 APPROVED = ('AUTO_APPROVED', 'USER_APPROVED')
 RELEASE_CACHE = 'musicbrainz-release:v1:'
 RELEASE_URL = 'https://musicbrainz.org/release/'
 RECORDING_URL = 'https://musicbrainz.org/recording/'
+FLUSH_FACTS = 4000          # facts committed together; an interrupted run loses at most the albums of the last batch, which it redoes
+SIG_FIELD, SIG_PROVIDER = 'signature', 'meloshelf'
+SCHEME = 'settle-v1'        # bump when the way facts are made changes: every album is then settled once more
 STOPPING_KINDS = ('rate_limited', 'provider_error', 'dns', 'tls', 'timeout', 'connection', 'invalid_key')
 # The file's own tag each field is compared with: a non-empty, different tag value makes the fact a conflict.
 TAG_OF = {'title': 'title', 'artist': 'artist', 'album': 'album', 'year': 'year', 'tracknumber': 'track_no',
@@ -40,76 +43,158 @@ TAG_OF = {'title': 'title', 'artist': 'artist', 'album': 'album', 'year': 'year'
 
 
 class ReleaseMetadata:
-    def __init__(self, database, client, *, clock=time.time, should_cancel=None, offline=False):
+    def __init__(self, database, client, *, clock=time.time, should_cancel=None, offline=False, max_requests=None):
         self.database = database
         self.client = client
         self.clock = clock
         self.should_cancel = should_cancel or (lambda: False)
         self.offline = offline
+        self.max_requests = max_requests          # at most this many MusicBrainz requests in one run; the rest waits for the next
         self.cache = MatchStore(database)
         self.facts = FactStore(database)
+        self._pending: list = []
+        self._reader = None
+        self._stale_used = False
 
     # ── reading the library ────────────────────────────────────────────────────
 
-    def _approved(self) -> list[dict]:
+    def _groups(self):
+        """((album, artist), [rows]) for the approved recordings, one album at a time, so memory follows the largest album and
+        never the library. Rows carry the stored match result as raw text: it is parsed only for an album that changed."""
         with self.database.read() as db:
-            rows = db.execute(f"""SELECT t.path, t.title, t.artist, t.album, t.year, t.track_no, t.disc_no,
-                                         m.data, m.selected_recording_id
-                                  FROM match_results m JOIN tracks t ON t.path = m.path
-                                  WHERE m.recording_status IN ({','.join('?' * len(APPROVED))})""", APPROVED).fetchall()
+            cursor = db.execute(f"""SELECT t.path, t.title, t.artist, t.album, t.year, t.track_no, t.disc_no,
+                                           m.data, m.selected_recording_id, m.recording_status
+                                    FROM match_results m JOIN tracks t ON t.path = m.path
+                                    WHERE m.recording_status IN ({','.join('?' * len(APPROVED))})
+                                    ORDER BY t.album, t.artist, t.path""", APPROVED)
+            current, rows = None, []
+            for row in cursor:
+                key = (row['album'], row['artist'])
+                if key != current and rows:
+                    yield current, rows
+                    rows = []
+                current = key
+                rows.append(row)
+            if rows:
+                yield current, rows
+
+    @staticmethod
+    def _tracks(rows) -> list[dict]:
         out = []
         for row in rows:
             candidate = chosen_candidate(json.loads(row['data']).get('candidates'), row['selected_recording_id'] or '')
             if candidate and candidate.get('recording_id'):
-                out.append({**dict(row), 'candidate': candidate})
+                out.append({**{k: row[k] for k in row.keys() if k != 'data'}, 'candidate': candidate})
         return out
 
     def _manual(self) -> dict:
         with self.database.read() as db:
             return {r['path']: dict(r) for r in db.execute('SELECT * FROM manual_identities')}
 
+    # ── what is already settled ────────────────────────────────────────────────
+
+    @staticmethod
+    def group_key(album: str, artist: str) -> str:
+        return 'album:' + hashlib.sha1(json.dumps([album, artist], ensure_ascii=False).encode('utf-8')).hexdigest()
+
+    @staticmethod
+    def _input_digest(rows, manual) -> str:
+        """Everything an album's facts are made from, as one digest: each file's tags, its stored match result (hashed as the raw
+        text, not parsed), the choice a person made and any identity a person typed in. Any change to one file changes the
+        digest of its album only."""
+        h = hashlib.blake2b(digest_size=16)
+        h.update(SCHEME.encode())
+        for row in rows:
+            m = manual.get(row['path'])
+            h.update(repr((row['path'], row['title'], row['artist'], row['album'], row['year'], row['track_no'], row['disc_no'],
+                           row['selected_recording_id'], row['recording_status'],
+                           (m['title'], m['artist'], m['album'], m['created_at']) if m else None)).encode('utf-8'))
+            h.update(row['data'].encode('utf-8'))
+        return h.hexdigest()
+
+    def _stored_signatures(self) -> dict:
+        with self.database.read() as db:
+            rows = db.execute("""SELECT entity_key, value FROM metadata_facts
+                                 WHERE entity_kind='release' AND field=? AND provider=?""", (SIG_FIELD, SIG_PROVIDER)).fetchall()
+        out = {}
+        for r in rows:
+            try:
+                out[r['entity_key']] = json.loads(r['value'])
+            except ValueError:
+                pass                                          # an unreadable signature just means "process this album again"
+        return out
+
+    def _release_states(self, now: float) -> dict:
+        """{release id: (created_at, not-found?, still fresh?)} for every cached release answer, in one query."""
+        neg_text = json.dumps(NOT_FOUND, ensure_ascii=False)
+        with self.database.read() as db:
+            rows = db.execute("""SELECT cache_key, created_at, data = ? AS neg FROM remote_cache
+                                 WHERE cache_key >= ? AND cache_key < ?""",
+                              (neg_text, RELEASE_CACHE, RELEASE_CACHE[:-1] + chr(ord(RELEASE_CACHE[-1]) + 1))).fetchall()
+        out = {}
+        for r in rows:
+            life = ttl_for(r['cache_key'], NOT_FOUND if r['neg'] else {'id': 'x'})
+            out[r['cache_key'][len(RELEASE_CACHE):]] = (r['created_at'], bool(r['neg']), life is None or now - r['created_at'] <= life)
+        return out
+
+    @staticmethod
+    def _settled_before(old, digest, states) -> bool:
+        if not old or old.get('input') != digest:
+            return False
+        release = old.get('release') or ''
+        return True if not release else list(states.get(release, ())) == old.get('cache')
+
+    def _remember(self, key: str, digest: str, release: str, states: dict, now: float) -> None:
+        cache = list(states.get(release, ())) if release else None
+        self._queue([Fact('release', key, SIG_FIELD, json.dumps({'input': digest, 'release': release, 'cache': cache}),
+                          provider=SIG_PROVIDER, level=VERIFIED, status=CURRENT, retrieved_at=now)])
+
     # ── the run ────────────────────────────────────────────────────────────────
 
     def run(self) -> dict:
+        """Settle the facts of every approved album that changed since it was last settled. An album whose inputs and release answer
+        are unchanged is skipped without reconstructing its facts, so a repeated run costs one pass over the stored results."""
         summary = {'tracks': 0, 'releases_planned': 0, 'requests': 0, 'cache_hits': 0, 'not_found': 0, 'failed': 0,
-                   'stopped': '', 'cancelled': False, 'offline_skipped': 0, 'tracks_enriched': 0, 'uncertain_albums': 0}
-        tracks = self._approved()
-        summary['tracks'] = len(tracks)
-        manual = self._manual()
+                   'stopped': '', 'cancelled': False, 'offline_skipped': 0, 'tracks_enriched': 0, 'uncertain_albums': 0,
+                   'albums_unchanged': 0, 'albums_processed': 0}
         now = self.clock()
-        human = [Fact('track', path, f, m[f], provider='human', level=HUMAN, status=CURRENT,
-                      evidence={'source': 'manual identity'}, retrieved_at=float(m['created_at']))
-                 for path, m in manual.items() for f in ('title', 'artist', 'album') if m.get(f)]
+        manual = self._manual()
         summary['facts_removed'] = self.facts.drop_missing_tracks()
-        stored = self.facts.facts_for('track', [t['path'] for t in tracks])
-        if human:
-            self._write(human, {path: stored.get(path, []) for path in manual})
-            stored = self.facts.facts_for('track', [t['path'] for t in tracks])
-        summary['facts_written'] = 0
-        summary['facts_written'] += self._write([f for t in tracks for f in self._recording_facts(t, stored[t['path']], now)],
-                                                stored)
+        summary['facts_written'] = self._write_human(manual, now)
+        self._flush()
+        signatures = self._stored_signatures()
+        states = self._release_states(now)
+        seen = set()
+        with self.database.read() as reader:
+            self._reader = reader                         # one connection for the many small reads of an album
+            try:
+                self._settle_all(summary, manual, signatures, states, seen, now)
+            finally:
+                self._reader = None
+                self._flush()
+        if not summary['cancelled'] and not summary['stopped'] and not summary.get('limited'):
+            stale = [k for k in signatures if k not in seen]       # albums that left the library
+            if stale:
+                self.facts.drop_signatures(stale)
+        return summary
 
-        albums = defaultdict(list)
-        for t in tracks:
-            albums[(t['album'], t['artist'])].append(t)
-        to_fetch = defaultdict(list)                    # release id -> tracks of albums verified on it
-        for (album, _artist), members in albums.items():
-            state = verified_release(album, [m['candidate'].get('release_details') or [] for m in members])
-            if state['state'] == 'verified':
-                to_fetch[state['release_id']].extend(members)
-            elif state['state'] in ('verified_group', 'ambiguous'):
-                summary['uncertain_albums'] += 1
-                summary['facts_written'] += self._write(
-                    [f for m in members for f in self._edition_facts(m, state, stored[m['path']], now)],
-                    {m['path']: stored[m['path']] for m in members})
-        summary['releases_planned'] = len(to_fetch)
-
-        for release_id in sorted(to_fetch):
+    def _settle_all(self, summary, manual, signatures, states, seen, now) -> None:
+        for (album, artist), rows in self._groups():
+            summary['tracks'] += len(rows)
+            key = self.group_key(album, artist)
+            seen.add(key)
+            digest = self._input_digest(rows, manual)
+            if self._settled_before(signatures.get(key), digest, states):
+                summary['albums_unchanged'] += 1
+                continue
             if self.should_cancel():
                 summary['cancelled'] = True
                 break
+            if self.max_requests is not None and summary['requests'] >= self.max_requests:
+                summary['limited'] = True            # the budget of this run is spent: remaining albums are settled by a later run
+                break
             try:
-                payload = self._release(release_id, summary)
+                self._settle_album(key, digest, rows, manual, states, summary, now)
             except OperationCancelled:
                 summary['cancelled'] = True
                 break
@@ -119,16 +204,67 @@ class ReleaseMetadata:
                     summary['stopped'] = exc.kind or 'provider_error'
                     break
                 continue
-            if payload is None:
-                continue
-            release = parse_release(payload)
-            written = self._release_entity_facts(release, now)
-            for member in to_fetch[release_id]:
-                written += self._release_facts(member, release, stored[member['path']], manual.get(member['path']), now)
-            summary['facts_written'] += self._write(written, {m['path']: stored[m['path']] for m in to_fetch[release_id]},
-                                                    {release['id']: self.facts.facts('release', release['id'])})
-            summary['tracks_enriched'] += len(to_fetch[release_id])
-        return summary
+            summary['albums_processed'] += 1
+            if len(self._pending) >= FLUSH_FACTS:
+                self._flush()
+
+    def _write_human(self, manual: dict, now: float) -> int:
+        """A person's typed identity as level-1 facts. Small by nature, so it is settled on every run."""
+        human = [Fact('track', path, f, m[f], provider='human', level=HUMAN, status=CURRENT,
+                      evidence={'source': 'manual identity'}, retrieved_at=float(m['created_at']))
+                 for path, m in manual.items() for f in ('title', 'artist', 'album') if m.get(f)]
+        if not human:
+            return 0
+        return self._write(human, self.facts.facts_for('track', list(manual)))
+
+    def _settle_album(self, key, digest, rows, manual, states, summary, now) -> bool:
+        tracks = self._tracks(rows)
+        if not tracks:
+            return False
+        paths = [t['path'] for t in tracks]
+        stored = self.facts.facts_for('track', paths, self._reader)
+        summary['facts_written'] += self._write([f for t in tracks for f in self._recording_facts(t, stored[t['path']], now)], stored)
+        album, artist = rows[0]['album'], rows[0]['artist']
+        state = verified_release(album, [t['candidate'].get('release_details') or [] for t in tracks])
+        if state['state'] in ('verified_group', 'ambiguous'):
+            summary['uncertain_albums'] += 1
+            summary['facts_written'] += self._write([f for t in tracks for f in self._edition_facts(t, state, stored[t['path']], now)],
+                                                    stored)
+            self._remember(key, digest, '', states, now)
+            return True
+        if state['state'] != 'verified':
+            self._remember(key, digest, '', states, now)       # nothing is verified: nothing to fetch until the inputs change
+            return True
+        release_id = state['release_id']
+        summary['releases_planned'] += 1
+        self._stale_used = False
+        payload = self._release(release_id, summary)
+        states[release_id] = self._release_states_for(release_id, now) or states.get(release_id, ())
+        if payload is None:
+            if not self.offline or self._offline_known_missing(release_id):
+                self._remember(key, digest, release_id, states, now)      # a definitive "not found" is settled until it expires
+            return True
+        release = parse_release(payload)
+        written = self._release_entity_facts(release, now)
+        for t in tracks:
+            written += self._release_facts(t, release, stored[t['path']], manual.get(t['path']), now)
+        summary['facts_written'] += self._write(written, stored, {release['id']: self.facts.facts('release', release['id'], self._reader)})
+        summary['tracks_enriched'] += len(tracks)
+        if not self._stale_used:
+            self._remember(key, digest, release_id, states, now)      # an expired answer used offline is asked about again online
+        return True
+
+    def _release_states_for(self, release_id: str, now: float):
+        with self.database.read() as db:
+            r = db.execute("SELECT created_at, data = ? AS neg FROM remote_cache WHERE cache_key=?",
+                           (json.dumps(NOT_FOUND, ensure_ascii=False), RELEASE_CACHE + release_id)).fetchone()
+        if r is None:
+            return None
+        life = ttl_for(RELEASE_CACHE + release_id, NOT_FOUND if r['neg'] else {'id': 'x'})
+        return (r['created_at'], bool(r['neg']), life is None or now - r['created_at'] <= life)
+
+    def _offline_known_missing(self, release_id: str) -> bool:
+        return self.cache.get_cache(RELEASE_CACHE + release_id) == NOT_FOUND
 
     def _write(self, facts, stored_tracks, stored_releases=None) -> int:
         """Write only facts that differ from what is stored (value, status, level, source or evidence); a repeated run
@@ -144,20 +280,29 @@ class ReleaseMetadata:
             if old is None or (old.value, old.status, old.level, old.provider_id, old.evidence) != \
                     (f.value, f.status, f.level, f.provider_id, f.evidence):
                 changed.append(f)
-        if changed:
-            self.facts.put_many(changed)
+        self._queue(changed)
         return len(changed)
+
+    def _queue(self, facts) -> None:
+        """Facts wait here and are committed together (see FLUSH_FACTS): a disk flush per album was most of the first pass."""
+        self._pending.extend(facts)
+
+    def _flush(self) -> None:
+        if self._pending:
+            pending, self._pending = self._pending, []
+            self.facts.put_many(pending)
 
     def _release(self, release_id: str, summary: dict):
         """The release payload, or None (not found, or offline with nothing cached). Raises APIError for a failure that
         stores nothing (busy, unreachable, malformed)."""
         key = RELEASE_CACHE + release_id
-        cached = self.cache.get_fresh(key)
+        cached = self.cache.get_fresh(key, now=self.clock())
         if cached is None and self.offline:
             cached = self.cache.get_cache(key)
             if cached is None:
                 summary['offline_skipped'] += 1
                 return None
+            self._stale_used = True
         if cached is not None:
             summary['cache_hits'] += 1
             if cached == NOT_FOUND:

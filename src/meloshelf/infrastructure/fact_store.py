@@ -13,22 +13,26 @@ class FactStore:
     def __init__(self, database):
         self.database = database
 
+    _UPSERT = """
+        INSERT INTO metadata_facts(entity_kind,entity_key,field,value,provider,provider_id,source_url,level,status,evidence,retrieved_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?)
+        ON CONFLICT(entity_kind,entity_key,field,provider) DO UPDATE SET value=excluded.value,
+            provider_id=excluded.provider_id, source_url=excluded.source_url, level=excluded.level,
+            status=excluded.status, evidence=excluded.evidence, retrieved_at=excluded.retrieved_at
+        WHERE excluded.retrieved_at >= metadata_facts.retrieved_at"""
+
     def put_many(self, facts) -> int:
-        written = 0
+        """All the facts in one transaction. Committing is what costs time (one disk flush per transaction), so callers with
+        many facts hand them over in large batches rather than a few at a time."""
+        facts = list(facts)
+        if not facts:
+            return 0
+        rows = [(f.entity_kind, f.entity_key, f.field, str(f.value), f.provider, f.provider_id, f.source_url, f.level, f.status,
+                 json.dumps(f.evidence, ensure_ascii=False, sort_keys=True), f.retrieved_at) for f in facts]
         with self.database.write() as db:
-            for f in facts:
-                cursor = db.execute("""
-                    INSERT INTO metadata_facts(entity_kind,entity_key,field,value,provider,provider_id,source_url,level,status,
-                                               evidence,retrieved_at)
-                    VALUES(?,?,?,?,?,?,?,?,?,?,?)
-                    ON CONFLICT(entity_kind,entity_key,field,provider) DO UPDATE SET value=excluded.value,
-                        provider_id=excluded.provider_id, source_url=excluded.source_url, level=excluded.level,
-                        status=excluded.status, evidence=excluded.evidence, retrieved_at=excluded.retrieved_at
-                    WHERE excluded.retrieved_at >= metadata_facts.retrieved_at""",
-                    (f.entity_kind, f.entity_key, f.field, str(f.value), f.provider, f.provider_id, f.source_url, f.level,
-                     f.status, json.dumps(f.evidence, ensure_ascii=False, sort_keys=True), f.retrieved_at))
-                written += cursor.rowcount
-        return written
+            before = db.total_changes
+            db.executemany(self._UPSERT, rows)
+            return db.total_changes - before
 
     @staticmethod
     def _fact(row) -> Fact:
@@ -37,23 +41,32 @@ class FactStore:
                     evidence=json.loads(row['evidence'] or '{}'), source_url=row['source_url'],
                     retrieved_at=row['retrieved_at'])
 
-    def facts(self, kind: str, key: str) -> list[Fact]:
-        with self.database.read() as db:
-            rows = db.execute('SELECT * FROM metadata_facts WHERE entity_kind=? AND entity_key=? ORDER BY field, level',
-                              (kind, key)).fetchall()
-        return [self._fact(r) for r in rows]
+    def facts(self, kind: str, key: str, db=None) -> list[Fact]:
+        """The facts of one entity. ``db`` is an open read connection to reuse (opening one costs a few milliseconds)."""
+        sql = 'SELECT * FROM metadata_facts WHERE entity_kind=? AND entity_key=? ORDER BY field, level'
+        if db is not None:
+            return [self._fact(r) for r in db.execute(sql, (kind, key)).fetchall()]
+        with self.database.read() as own:
+            return [self._fact(r) for r in own.execute(sql, (kind, key)).fetchall()]
 
-    def facts_for(self, kind: str, keys) -> dict:
-        """{key: [Fact]} for many entities in one query."""
+    def facts_for(self, kind: str, keys, db=None) -> dict:
+        """{key: [Fact]} for many entities, 500 per query; ``db`` is an open read connection to reuse."""
         keys = sorted(set(keys))
         out = {k: [] for k in keys}
-        for start in range(0, len(keys), 500):
-            chunk = keys[start:start + 500]
-            with self.database.read() as db:
+        own = None
+        if db is None:
+            own = self.database.read()
+            db = own.__enter__()
+        try:
+            for start in range(0, len(keys), 500):
+                chunk = keys[start:start + 500]
                 rows = db.execute(f"""SELECT * FROM metadata_facts WHERE entity_kind=? AND entity_key IN
                                       ({','.join('?' * len(chunk))}) ORDER BY field, level""", (kind, *chunk)).fetchall()
-            for r in rows:
-                out[r['entity_key']].append(self._fact(r))
+                for r in rows:
+                    out[r['entity_key']].append(self._fact(r))
+        finally:
+            if own is not None:
+                own.__exit__(None, None, None)
         return out
 
     def current(self, kind: str, key: str) -> dict:
@@ -64,12 +77,45 @@ class FactStore:
                 out[f.field] = f.value
         return out
 
+    FILL = ('album', 'albumartist', 'tracknumber', 'tracktotal', 'discnumber', 'date', 'isrc', 'release_id')
+
+    def fill_facts(self, paths=None) -> dict:
+        """{path: {field: value}} of the facts a file's tags may be filled in from: CURRENT, from a verified release (level 3 or
+        stronger) and supplied by MusicBrainz. A suggested or conflicting fact is never in the answer, so it can never be written.
+        The disc count of the release is added as ``disctotal``. ``paths`` limits the answer (a set), else every track."""
+        marks = ','.join('?' * len(self.FILL))
+        with self.database.read() as db:
+            rows = db.execute(f"""SELECT entity_key, field, value FROM metadata_facts
+                                  WHERE entity_kind='track' AND status='current' AND level<=3 AND provider='musicbrainz'
+                                    AND field IN ({marks})""", self.FILL).fetchall()
+            totals = {r['entity_key']: r['value'] for r in db.execute(
+                """SELECT entity_key, value FROM metadata_facts WHERE entity_kind='release' AND field='disctotal'
+                   AND status='current' AND provider='musicbrainz'""")}
+        out = {}
+        for r in rows:
+            if paths is None or r['entity_key'] in paths:
+                out.setdefault(r['entity_key'], {})[r['field']] = r['value']
+        for facts in out.values():
+            if facts.get('release_id') in totals:
+                facts['disctotal'] = totals[facts['release_id']]
+        return out
+
     def drop_missing_tracks(self) -> int:
         """Forget track facts whose path is no longer in the library (a file removed, or moved and re-scanned). They are
         derived data: a later enrichment rebuilds them from the stored results and the cache, without a request."""
         with self.database.write() as db:
             return db.execute("""DELETE FROM metadata_facts WHERE entity_kind='track'
                                  AND entity_key NOT IN (SELECT path FROM tracks)""").rowcount
+
+    def drop_signatures(self, keys) -> int:
+        """Forget the settled-album markers of albums that left the library."""
+        keys, removed = list(keys), 0
+        for start in range(0, len(keys), 500):
+            chunk = keys[start:start + 500]
+            with self.database.write() as db:
+                removed += db.execute(f"""DELETE FROM metadata_facts WHERE entity_kind='release' AND field='signature'
+                                       AND provider='meloshelf' AND entity_key IN ({','.join('?' * len(chunk))})""", chunk).rowcount
+        return removed
 
     def counts(self) -> dict:
         """{(field, status): rows} over every track, for reports."""
