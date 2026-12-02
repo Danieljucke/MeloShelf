@@ -352,6 +352,11 @@ main>section[data-v].on{display:flex;flex-direction:column;gap:var(--s3);width:1
 .back{display:inline-flex;align-items:center;gap:var(--s1);color:var(--text-2);font-weight:600;font-size:14px;text-decoration:none}
 .back:hover{color:var(--text)}
 .artist-head{display:flex;align-items:center;gap:var(--s3);flex-wrap:wrap}
+.artist-skeleton{display:grid;gap:var(--s2);padding-top:var(--s2)}
+.skeleton-album,.skeleton-tracks{height:112px;border-radius:var(--r2);background:var(--surface-2);animation:artist-pulse 1.3s ease-in-out infinite alternate}
+.skeleton-tracks{height:180px}
+@keyframes artist-pulse{to{opacity:.45}}
+@media (prefers-reduced-motion:reduce){.skeleton-album,.skeleton-tracks{animation:none}}
 .artist-title{display:flex;flex-direction:column;gap:var(--s1);min-width:0}
 @media (max-width:600px){.trk-player{width:132px}}
 .empty-icon{width:48px;height:48px;border-radius:50%;background:var(--success-soft);color:var(--success);display:grid;place-items:center}
@@ -998,6 +1003,7 @@ const UI=(()=>{
   }
   function show(view,arg=''){
     if(!V.includes(view))view='home';
+    if(view!=='artist')profileGeneration++;
     document.querySelectorAll('[data-v]').forEach(s=>s.classList.toggle('on',s.dataset.v===view));
     document.body.dataset.route=view;
     document.querySelectorAll('.nav-item').forEach(a=>{const on=a.getAttribute('href')==='#'+view;a.classList.toggle('on',on);on?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current')});
@@ -1894,6 +1900,8 @@ const UI=(()=>{
     if(box)box.innerHTML=initials(box.dataset.fallback);
   },true);
   let libArtists=[];
+  let libPhotos=new Map(),libPhotosAt=0,libPhotoLoading=null;
+  let profileGeneration=0;
   const albumCount=a=>a.albums.filter(al=>!isUnknownAlbum(al.name)).length;
   const libMeta=a=>[albumCount(a)?TN('lib.card.albums',albumCount(a),{one:'1 album',other:'{n} albums'}):'',TN('lib.card.songs',a.songs,{one:'1 song',other:'{n} songs'})].filter(Boolean).join(' · ');
   // The artists in the organized folder, as the Library grid and an artist header both count them.
@@ -1919,18 +1927,39 @@ const UI=(()=>{
       $('libTools').hidden=empty;
       $('libEmpty').hidden=!empty;
       renderLibrary();
+      loadLibraryPhotos();
     }catch(err){report(err);if(!libArtists.length)showLoadFailed('libLoading',loadLibrary)}
+  }
+  async function loadLibraryPhotos(){
+    if(libPhotoLoading||Date.now()-libPhotosAt<300000)return;
+    libPhotoLoading=(async()=>{
+      const found=new Map();
+      let offset=0,total=0;
+      do{
+        const page=await api('/api/artist-identities?limit=300&offset='+offset);
+        for(const artist of listOf(page.artists)){
+          const url=imageUrl(artist.image&&artist.image.url);
+          if(url)found.set(String(artist.name||'').toLowerCase(),url);
+        }
+        offset+=listOf(page.artists).length;
+        total=Number(page.total)||0;
+      }while(offset<total&&offset>0);
+      libPhotos=found;libPhotosAt=Date.now();
+      if(document.body.dataset.route==='library')renderLibrary();
+    })();
+    try{await libPhotoLoading}catch(_){/* Photo loading never blocks the library. */}
+    finally{libPhotoLoading=null}
   }
   function renderLibrary(){
     const q=$('libSearch').value.trim().toLowerCase();
     const picked=$('libSort').querySelector('.option[aria-selected="true"]');
     const mode=picked?picked.dataset.value:'az';
     if(picked)$('libSort').querySelector('.select-value').textContent=picked.textContent.trim();
-    const hit=a=>!q||a.name.toLowerCase().includes(q)||a.albums.some(al=>String(al.name||'').toLowerCase().includes(q)||listOf(al.tracks).some(t=>String(t.file||'').toLowerCase().includes(q)));
+    const hit=a=>!q||a.name.toLowerCase().includes(q);
     const byName=(a,b)=>a.name.replace(/^The /i,'').localeCompare(b.name.replace(/^The /i,''));
     const order=mode==='most'?(a,b)=>(b.songs-a.songs)||byName(a,b):mode==='recent'?(a,b)=>(b.added-a.added)||byName(a,b):byName;
     const list=libArtists.filter(hit).sort(order);
-    $('artistGrid').innerHTML=list.map(a=>`<button class="artist-card" type="button" data-artist="${esc(a.name)}"><span class="avatar" style="background:${colourOf(a.name)}">${initials(a.name)}</span><span class="artist-name ellipsis">${esc(a.name)}</span><span class="small muted">${esc(libMeta(a))}</span></button>`).join('');
+    $('artistGrid').innerHTML=list.map(a=>{const photo=libPhotos.get(a.name.toLowerCase());return `<button class="artist-card" type="button" data-artist="${esc(a.name)}"><span class="avatar" data-fallback="${esc(a.name)}" style="background:${colourOf(a.name)}">${photo?`<img src="${esc(photo)}" alt="" loading="lazy" decoding="async" width="48" height="48">`:initials(a.name)}</span><span class="artist-name ellipsis">${esc(a.name)}</span><span class="small muted">${esc(libMeta(a))}</span></button>`}).join('');
     $('libNone').hidden=!libArtists.length||list.length>0;
   }
   UI.select($('libSort'));
@@ -2417,11 +2446,20 @@ ${examples}${matched?`<p class="xs faint">${esc(T('need.fix.matched','Names that
   }
   async function loadProfile(name){
     const box=$('artistAlbums');
-    box.innerHTML='';
+    const generation=++profileGeneration;
     if(!name){location.hash='#library';return}
+    const card=libArtists.find(a=>a.name===name);
+    $('artistName').textContent=name;
+    $('artistMeta').textContent=card?libMeta(card):'';
+    $('artistCredit').textContent='';
+    $('artistPhotoTools').innerHTML='';
+    $('artistAvatar').style.background=colourOf(name);
+    $('artistAvatar').dataset.fallback=name;
+    $('artistAvatar').innerHTML=initials(name);
+    box.innerHTML=`<div class="artist-skeleton" role="status" aria-label="Loading artist"><div class="skeleton-album"></div><div class="skeleton-album"></div><div class="skeleton-tracks"></div></div>`;
     try{
-      const [p,library]=await Promise.all([api('/api/artist-profile?name='+encodeURIComponent(name)),api('/api/organize/library').catch(()=>({}))]);
-      const card=libraryArtists(library).find(a=>a.name===name);
+      const p=await api('/api/artist-profile?name='+encodeURIComponent(name));
+      if(generation!==profileGeneration)return;
       const albums=listOf(p.albums).filter(a=>!isUnknownAlbum(a.name));
       const loose=[...listOf(p.singles),...listOf(p.albums).filter(a=>isUnknownAlbum(a.name)).flatMap(a=>listOf(a.track_list))];
       const featured=listOf(p.collaborations);
@@ -2451,6 +2489,7 @@ ${examples}${matched?`<p class="xs faint">${esc(T('need.fix.matched','Names that
       box.querySelectorAll('.trk-player').forEach(el=>UI.player(el,el.dataset.src));
       box.querySelectorAll('.art-accept').forEach(b=>b.onclick=async()=>{try{await api('/api/organize/art/accept',{album:b.dataset.album,artist:b.dataset.artist});loadProfile(name)}catch(err){report(err)}});
     }catch(err){
+      if(generation!==profileGeneration)return;
       if(err.status===404){
         // An unknown artist is not an error: say so, and offer the way back to the Library.
         $('artistName').textContent=T('artist.not_found_title','Artist not found');
@@ -2458,7 +2497,8 @@ ${examples}${matched?`<p class="xs faint">${esc(T('need.fix.matched','Names that
         box.innerHTML=`<p class="muted">${esc(T('artist.not_found','This artist is not in your library.'))}</p><p><a class="back" href="#library"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-arrow-left"/></svg>${esc(T('artist.back','Back to Library'))}</a></p>`;
         return;
       }
-      report(err);
+      box.innerHTML=`<p class="muted">${esc(T('ui.load-failed','This could not be loaded.'))}</p><button class="btn btn-secondary" type="button" id="artistRetry">${esc(T('ui.retry','Try again'))}</button>`;
+      $('artistRetry').onclick=()=>loadProfile(name);
     }
   }
   // Consolidation of collaboration folders in the organized destination: a dry run first, a confirmation, an undo.

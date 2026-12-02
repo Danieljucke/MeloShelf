@@ -108,8 +108,37 @@ def test_artist_page_lists_songs_where_the_artist_is_a_guest_and_hides_it_when_e
 
 def test_artist_header_counts_come_from_the_same_library_entry_as_the_card():
     load = function_text(app_script(), 'async function loadProfile(', 1200)
-    assert "api('/api/organize/library')" in load and 'libMeta(card)' in load
+    assert "api('/api/organize/library')" not in load and 'libMeta(card)' in load
     assert 'const avatar=' not in load, 'the header avatar variable does not shadow anything'
+
+
+def test_artist_navigation_clears_stale_content_and_ignores_old_responses():
+    script = app_script()
+    load = script[script.index('async function loadProfile('):script.index('// Consolidation of collaboration folders')]
+    assert 'const generation=++profileGeneration' in load
+    assert "$('artistName').textContent=name" in load
+    assert 'artist-skeleton' in load
+    assert 'if(generation!==profileGeneration)return' in load
+    assert 'if(generation!==profileGeneration)return' in load[load.index('}catch(err){'):]
+    assert 'profileGeneration++' in script[script.index('function show('):script.index('function route()')]
+
+
+def test_library_artist_search_matches_artist_names_only():
+    render = function_text(app_script(), 'function renderLibrary()', 1100)
+    assert "a.name.toLowerCase().includes(q)" in render
+    assert 'a.albums.some' not in render
+
+
+def test_artist_cards_use_cached_photos_without_waiting_for_them():
+    script = app_script()
+    library = script[script.index('async function loadLibrary()'):script.index('function renderLibrary()')]
+    render = function_text(script, 'function renderLibrary()', 1600)
+    assert 'renderLibrary();' in library
+    assert 'loadLibraryPhotos();' in library
+    assert library.index('renderLibrary();') < library.index('loadLibraryPhotos();')
+    assert '/api/artist-identities?limit=300&offset=' in script
+    assert 'libPhotos.get(' in render
+    assert 'loading="lazy"' in render
 
 
 def test_the_summary_is_plural_aware_in_every_language():

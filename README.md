@@ -179,7 +179,7 @@ need you, **Help with N songs** takes you to Needs Review. **Open organized musi
 ### 7. Explore your library
 
 Click **Library**. It shows a grid of your artists with a summary of how many songs and artists you have. Use the search
-box to find an artist, album or song, and sort by **Artist A to Z**, **Recently added** or **Most songs**.
+box to find an artist by name, and sort by **Artist A to Z**, **Recently added** or **Most songs**.
 
 Open an artist to see the albums with their covers, **Songs without an album**, and **Also featured on** for songs where
 the artist appears as a guest. Songs play inside MeloShelf. A banner at the top shows how many songs still need your help,

@@ -27,6 +27,7 @@ log = logging.getLogger(__name__)
 
 MAX_IMAGE_BYTES = 1_000_000
 MAX_TOTAL_BYTES = 100_000_000
+MISSING_RETRY_SECONDS = 30 * 86400
 
 
 class PhotoError(ValueError):
@@ -104,11 +105,13 @@ class ArtistPhotoService:
         if not self.verified(mb_id, verified_ids=verified_ids):
             return {'status': 'unverified', 'reason': 'This artist identity is not verified, so no photograph is fetched.'}
         with self.database.read() as db:
-            existing = db.execute('SELECT status, reason FROM artist_images WHERE mb_artist_id=?', (mb_id,)).fetchone()
+            existing = db.execute('SELECT status, reason, fetched_at FROM artist_images WHERE mb_artist_id=?', (mb_id,)).fetchone()
         if existing:
-            # A stored 'no photograph' is final unless a new optional source has been switched on since it was given.
+            # Retry a missing image after a month or when a new optional source becomes available.
             current = ','.join(sorted(c.name for c in self.extras()))
-            if not (existing['status'] in self.NEGATIVE and current and self._answered_with(existing['reason']) != current):
+            expired_missing = (existing['status'] == 'none' and
+                               self.clock() - (existing['fetched_at'] or 0) >= MISSING_RETRY_SECONDS)
+            if not expired_missing and not (existing['status'] in self.NEGATIVE and current and self._answered_with(existing['reason']) != current):
                 return {'status': existing['status']}
         provider = self.provider()
         if provider is None and not self.extras():

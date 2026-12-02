@@ -152,6 +152,17 @@ def test_no_photograph_is_remembered_and_not_requested_again(db, tmp_path):
     assert provider.find_calls == [MB]
 
 
+def test_expired_missing_photo_is_retried_without_reopening_a_human_choice(db, tmp_path):
+    now = [1_000_000.0]
+    provider = FakeProvider(found={'status': 'none', 'reason': 'no Wikidata image'})
+    svc = service(db, tmp_path, provider, clock=lambda: now[0])
+    assert svc.ensure(MB)['status'] == 'none'
+    now[0] += 31 * 86400
+    provider.found = FakeProvider().found
+    assert svc.ensure(MB)['status'] == 'available'
+    assert provider.find_calls == [MB, MB]
+
+
 def test_a_provider_failure_is_not_remembered_so_a_later_try_can_succeed(db, tmp_path):
     provider = FakeProvider(fail=True)
     svc = service(db, tmp_path, provider)
