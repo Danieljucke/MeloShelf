@@ -71,6 +71,9 @@ then **Run anyway**. The exact source for these binaries is the tag
 [v0.3.1](https://github.com/Danieljucke/MeloShelf/tree/v0.3.1) of this repository, and `packaging\build.ps1` rebuilds them
 (see [Build from source](#build-from-source)).
 
+Development of 0.4.0 adds Library Health and local backup and restore. These changes are being qualified and are not part
+of the published 0.3.1 download. See [release status](docs/ROADMAP.md) and the [candidate notes](docs/RELEASE_NOTES_0.4.0_CANDIDATE.md).
+
 **From source.** You need Python 3.11 or newer.
 
 ```powershell

@@ -42,7 +42,7 @@ def test_contact_precedence_is_stored_then_environment(tmp_path):
     settings = config(tmp_path, env={'MELOSHELF_MUSICBRAINZ_USER_AGENT': 'MeloShelf/0.3.1 (env@example.org)'})
     assert settings.musicbrainz_user_agent() == ('MeloShelf/0.3.1 (env@example.org)', 'environment')
     settings.set_musicbrainz_contact('ana@example.org')
-    assert settings.musicbrainz_user_agent() == ('MeloShelf/0.3.1 (ana@example.org)', 'settings')
+    assert settings.musicbrainz_user_agent() == ('MeloShelf/0.4.0 (ana@example.org)', 'settings')
 
 
 def test_musicbrainz_contact_survives_a_new_process_configuration(tmp_path):
@@ -164,7 +164,7 @@ def test_a_project_url_is_an_accepted_musicbrainz_contact(tmp_path, good):
     # MusicBrainz accepts a contact URL or an email address; a project page is a valid, non-personal contact.
     settings = config(tmp_path)
     settings.set_musicbrainz_contact(good)
-    assert settings.musicbrainz_user_agent() == (f'MeloShelf/0.3.1 ({good})', 'settings')
+    assert settings.musicbrainz_user_agent() == (f'MeloShelf/0.4.0 ({good})', 'settings')
 
 
 @pytest.mark.parametrize('bad', ['ftp://example.org', 'https://', 'javascript:alert(1)', 'https://exa mple.org'])

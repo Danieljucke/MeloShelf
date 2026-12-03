@@ -32,7 +32,7 @@ ART_KEYS = {'fanart_project_key': ('fanart-project-key', 'MELOSHELF_FANART_PROJE
 ART_SOURCE_NAMES = ('fanart', 'theaudiodb')
 _KEY_PATTERN = re.compile(r'^[A-Za-z0-9_-]{8,128}$')
 _CONTACT_PATTERN = re.compile(r'^[^@\s]{1,64}@[^@\s]+\.[^@\s]+$')
-APP_VERSION = '0.3.1'
+APP_VERSION = '0.4.0'
 
 
 def _is_web_url(value: str) -> bool:
