@@ -135,6 +135,16 @@ class FactStore:
                                       WHERE fi.path=t.path AND fi.state='present'
                                         AND fi.instance_id=m.instance_id)))""").rowcount
 
+    def mark_stale_human_facts(self) -> int:
+        """Keep historical corrections but stop presenting one for a replaced file."""
+        with self.database.write() as db:
+            return db.execute("""UPDATE metadata_facts SET status='suggested'
+                WHERE entity_kind='track' AND provider='human' AND field IN ('title','artist','album')
+                  AND status='current' AND evidence LIKE '%manual identity%'
+                  AND NOT EXISTS (SELECT 1 FROM manual_identities m
+                    JOIN tracks t ON t.path=m.path AND t.size=m.size AND t.mtime_ns=m.mtime_ns
+                    WHERE m.path=metadata_facts.entity_key)""").rowcount
+
     def drop_signatures(self, keys) -> int:
         """Forget the settled-album markers of albums that left the library."""
         keys, removed = list(keys), 0

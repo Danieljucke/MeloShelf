@@ -95,7 +95,8 @@ class ReleaseMetadata:
 
     def _manual(self) -> dict:
         with self.database.read() as db:
-            return {r['path']: dict(r) for r in db.execute('SELECT * FROM manual_identities')}
+            return {r['path']: dict(r) for r in db.execute('''SELECT m.* FROM manual_identities m
+                JOIN tracks t ON t.path=m.path AND t.size=m.size AND t.mtime_ns=m.mtime_ns''')}
 
     # ── what is already settled ────────────────────────────────────────────────
 
@@ -167,6 +168,7 @@ class ReleaseMetadata:
         manual = self._manual()
         summary['facts_removed'] = self.facts.drop_missing_tracks()
         summary['facts_stale'] = self.facts.mark_stale_tracks()
+        summary['human_facts_stale'] = self.facts.mark_stale_human_facts()
         summary['facts_written'] = self._write_human(manual, now)
         self._flush()
         signatures = self._stored_signatures()

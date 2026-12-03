@@ -25,6 +25,25 @@ def test_html_and_empty_stats(app):
     with urlopen(base+'/') as response: assert 'TOKEN: ' in response.read().decode()
     with urlopen(base+'/api/stats') as response: assert json.load(response)['total']==0
 
+
+def test_health_and_backup_routes_are_local_and_authenticated(app, tmp_path):
+    server, base = app
+    with pytest.raises(HTTPError) as denied:
+        post(server, base, '/api/library-backup/create', {'archive': str(tmp_path / 'x.zip')}, token='wrong')
+    assert denied.value.code == 403
+    with post(server, base, '/api/library-health/start', {}) as response:
+        assert json.load(response)['state'] in ('running', 'completed')
+    archive = tmp_path / 'library.zip'
+    with post(server, base, '/api/library-backup/create', {'archive': str(archive)}) as response:
+        assert json.load(response)['backup']['schema'] >= 30
+    with post(server, base, '/api/library-backup/validate', {'archive': str(archive)}) as response:
+        assert json.load(response)['backup']['files']['library.sqlite3']
+    restored = tmp_path / 'new-profile'
+    with post(server, base, '/api/library-backup/restore-isolated',
+              {'archive': str(archive), 'destination': str(restored)}) as response:
+        assert response.status == 200
+    assert (restored / 'library.sqlite3').is_file()
+
 def test_token_and_missing_folder_rejected(app):
     server,base=app
     with pytest.raises(HTTPError) as exc:post(server,base,'/api/scan',{'folder':'/'},token='wrong')

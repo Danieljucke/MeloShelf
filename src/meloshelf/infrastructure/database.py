@@ -596,6 +596,22 @@ def _create_artwork_rejections(connection: sqlite3.Connection) -> None:
     connection.execute('CREATE INDEX IF NOT EXISTS artwork_rejections_key ON artwork_rejections(kind, key, id)')
 
 
+def _create_health_repairs(connection: sqlite3.Connection) -> None:
+    connection.execute("""CREATE TABLE IF NOT EXISTS health_repairs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        path TEXT NOT NULL,
+        action TEXT NOT NULL,
+        before_json TEXT NOT NULL,
+        after_json TEXT NOT NULL,
+        at REAL NOT NULL
+    )""")
+
+
+def _add_file_os_identity(connection: sqlite3.Connection) -> None:
+    if 'os_identity' not in {row[1] for row in connection.execute('PRAGMA table_info(file_instances)')}:
+        connection.execute("ALTER TABLE file_instances ADD COLUMN os_identity TEXT NOT NULL DEFAULT ''")
+
+
 MIGRATIONS = (_create_tables, _create_job_tables, _add_decision_state, _create_artwork, _create_human_labels,
               _create_metadata_decisions, _create_correction_events, _create_fallback_results,
               _create_artist_corrections, _create_artist_links_and_names, _widen_artist_link_statuses,
@@ -604,7 +620,8 @@ MIGRATIONS = (_create_tables, _create_job_tables, _add_decision_state, _create_a
               _create_human_label_history, _create_human_label_batches,
               _create_human_version_labels, _add_track_numbers, _add_embedded_art_flag,
               _bind_decisions_to_instances, _create_organizer_journal, _create_manual_identities, _add_move_journal,
-              _create_name_lessons, _create_metadata_facts, _create_artwork_rejections)
+              _create_name_lessons, _create_metadata_facts, _create_artwork_rejections,
+              _create_health_repairs, _add_file_os_identity)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 

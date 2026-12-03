@@ -441,7 +441,10 @@ class LibraryRepository:
             return [dict(row) for row in rows]
 
     _CURRENT_MATCH = '''LEFT JOIN match_results m
-          ON m.path=t.path AND m.file_size=t.size AND m.file_mtime_ns=t.mtime_ns'''
+          ON m.path=t.path AND m.file_size=t.size AND m.file_mtime_ns=t.mtime_ns
+             AND (NOT EXISTS (SELECT 1 FROM file_instances f WHERE f.path=t.path AND f.state='present')
+                  OR EXISTS (SELECT 1 FROM file_instances f WHERE f.path=t.path AND f.state='present'
+                               AND f.instance_id=m.instance_id))'''
 
     def record_embedded_art(self, path: str, present: bool) -> None:
         """The thumbnail endpoint learned whether a usable picture exists; keep the answer so it is not asked again."""

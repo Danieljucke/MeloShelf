@@ -14,6 +14,8 @@ import pytest
 from meloshelf.domain.models import Track
 from meloshelf.infrastructure.database import Database
 from meloshelf.infrastructure.file_identity import SAMPLE, FileRegistry
+from meloshelf.infrastructure.decision_binding import bind_after_scan
+from meloshelf.infrastructure.match_store import MatchStore
 from meloshelf.infrastructure.repository import LibraryRepository
 
 
@@ -75,6 +77,44 @@ def test_a_rename_keeps_the_same_instance(env):
     summary = FileRegistry(db).reconcile()
     assert summary['moved'] == 1 and summary['new'] == 0
     assert ids(db)[new] == before
+
+
+def test_unique_rename_preserves_path_bound_match_and_manual_identity(env):
+    db, music = env
+    old = put(music, 'old.mp3', content('A'))
+    rescan(db, [old])
+    FileRegistry(db).reconcile()
+    before = os.stat(old)
+    MatchStore(db).put_result(old, before.st_size, before.st_mtime_ns, 'review', {'candidates': []},
+                              recording_status='USER_APPROVED')
+    with db.write() as connection:
+        connection.execute("UPDATE match_results SET decision='accepted' WHERE path=?", (old,))
+        connection.execute("""INSERT INTO manual_identities(path,size,mtime_ns,title,artist,album,created_at)
+                              VALUES(?,?,?,?,?,?,1)""", (old, before.st_size, before.st_mtime_ns,
+                                                     'Fixed title', 'Fixed artist', 'Fixed album'))
+    new = str(music / 'new.mp3')
+    os.rename(old, new)
+    rescan(db, [new])
+    assert FileRegistry(db).reconcile()['moved'] == 1
+    assert bind_after_scan(db)['transferred'] == 1
+    with db.read() as connection:
+        assert connection.execute('SELECT path FROM match_results').fetchone()[0] == new
+        assert connection.execute('SELECT path,title FROM manual_identities').fetchone()[:] == (new, 'Fixed title')
+
+
+def test_delete_and_recreate_same_path_size_and_mtime_gets_new_instance(env):
+    db, music = env
+    path = put(music, 'reused.mp3', content('A'))
+    rescan(db, [path])
+    FileRegistry(db).reconcile()
+    original = ids(db)[path]
+    stat = os.stat(path)
+    os.unlink(path)
+    put(music, 'reused.mp3', content('B'))
+    os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+    rescan(db, [path])
+    assert FileRegistry(db).reconcile()['changed'] == 1
+    assert ids(db)[path] != original
 
 
 def test_a_move_to_another_folder_keeps_the_same_instance(env):

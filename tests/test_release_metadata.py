@@ -272,6 +272,20 @@ def test_replaced_file_cannot_rebuild_old_release_facts(db):
                    for f in FactStore(db).facts('track', path))
 
 
+def test_manual_identity_facts_do_not_follow_replaced_file(db):
+    path = 'C:/m/manual.mp3'
+    LibraryRepository(db).save_many([Track(path, 10, '.mp3', 1, '', '', '', '', 'review')])
+    with db.write() as connection:
+        connection.execute("""INSERT INTO manual_identities(path,size,mtime_ns,title,artist,album,created_at)
+                              VALUES(?,?,?,?,?,?,?)""", (path, 10, 1, 'My song', 'My artist', 'My album', 1.0))
+    ReleaseMetadata(db, FakeMB({})).run()
+    assert FactStore(db).current('track', path)['artist'] == 'My artist'
+    LibraryRepository(db).save_many([Track(path, 11, '.mp3', 2, 'Other', 'Other', '', '', 'tagged')])
+    ReleaseMetadata(db, FakeMB({})).run()
+    assert FactStore(db).current('track', path).get('artist') != 'My artist'
+    assert FactStore(db).facts('track', path)  # retained for reconciliation/history
+
+
 def test_a_recording_twice_on_the_release_only_suggests_a_position(db):
     add(db, 'C:/m/1.mp3', 1)
     ReleaseMetadata(db, FakeMB({R1: release(R1, 'Album One', [[(1, 'Song 1', []), (1, 'Song 1', [])]])})).run()

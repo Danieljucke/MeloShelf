@@ -103,6 +103,8 @@ class MeloShelfServer(ThreadingHTTPServer):
         self.database=Database(self.db_path)
         self.database.initialize()
         self.repo=LibraryRepository(self.database)
+        from meloshelf.application.library_health import LibraryHealth
+        self.health=LibraryHealth(self.database)
         self.store=MatchStore(self.database)
         self.qa=QaStore(self.database)
         self.config=AppConfig(self.store,secret_store or KeyringSecretStore(),env=environ)
@@ -572,6 +574,8 @@ class ApiHandler(BaseHTTPRequestHandler):
             self.send_header('Content-Length',str(len(data)));self.end_headers();self.wfile.write(data);return
         if route=='/api/settings':
             return handler_json(self,200,server.store.automation_settings())
+        if route=='/api/library-health':
+            return handler_json(self,200,server.health.status())
         if route=='/api/preview-work':
             return handler_json(self,200,server.preview_cleanup.preview())
         if route=='/api/artist-identities':
@@ -656,6 +660,43 @@ class ApiHandler(BaseHTTPRequestHandler):
         if path=='/api/preview-work/clear':
             if payload.get('confirm') is not True:return handler_json(self,400,errors.body('confirmation_required'))
             return handler_json(self,200,self.server.preview_cleanup.clear())
+        if path in ('/api/library-health/start','/api/library-health/control',
+                    '/api/library-health/preview-reindex','/api/library-health/reindex'):
+            from meloshelf.application.library_health import HealthError
+            try:
+                if path.endswith('/start'):
+                    result=self.server.health.start(payload.get('root',''),deep=payload.get('deep') is True)
+                elif path.endswith('/control'):
+                    result=self.server.health.control(payload.get('action',''))
+                elif path.endswith('/preview-reindex'):
+                    result=self.server.health.preview_reindex(payload.get('path',''))
+                else:
+                    if payload.get('confirm') is not True:
+                        return handler_json(self,400,errors.body('confirmation_required'))
+                    result=self.server.health.apply_reindex(payload.get('path',''),payload.get('size'),
+                                                             payload.get('mtime_ns'))
+                return handler_json(self,200,result)
+            except (HealthError, OSError) as exc:
+                return handler_json(self,409,{'error':str(exc)})
+        if path in ('/api/library-backup/create','/api/library-backup/validate','/api/library-backup/restore-isolated'):
+            from meloshelf.application.library_backup import (BackupError, create_backup, validate_backup,
+                                                                restore_isolated)
+            archive=payload.get('archive')
+            if not isinstance(archive,str) or not archive.strip():
+                return handler_json(self,400,{'error':'Choose a backup file.'})
+            try:
+                if path.endswith('/create'):
+                    result=create_backup(self.server.database,archive)
+                elif path.endswith('/validate'):
+                    result=validate_backup(archive)
+                else:
+                    destination=payload.get('destination')
+                    if not isinstance(destination,str) or not destination.strip():
+                        return handler_json(self,400,{'error':'Choose a new profile folder.'})
+                    result=restore_isolated(archive,destination)
+                return handler_json(self,200,{'backup':result})
+            except BackupError as exc:
+                return handler_json(self,409,{'error':str(exc)})
         if path=='/api/scan':
             folder=payload.get('folder')
             if not isinstance(folder,str) or not folder.strip() or not Path(folder).expanduser().is_dir():

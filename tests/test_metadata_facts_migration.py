@@ -30,8 +30,8 @@ def counts(path):
         connection.close()
 
 
-def test_schema_is_29():
-    assert SCHEMA_VERSION == 29
+def test_schema_is_31():
+    assert SCHEMA_VERSION == 31
 
 
 def test_a_v031_database_upgrades_without_losing_rows(tmp_path):
@@ -42,7 +42,7 @@ def test_a_v031_database_upgrades_without_losing_rows(tmp_path):
     assert counts(path) == before
     connection = sqlite3.connect(str(path))
     try:
-        assert connection.execute('PRAGMA user_version').fetchone()[0] == 29
+        assert connection.execute('PRAGMA user_version').fetchone()[0] == 31
         columns = {r[1] for r in connection.execute('PRAGMA table_info(metadata_facts)')}
         assert {'entity_kind', 'entity_key', 'field', 'value', 'provider', 'provider_id', 'level', 'status', 'evidence',
                 'source_url', 'retrieved_at'} <= columns
@@ -69,7 +69,7 @@ def test_a_newer_database_is_still_refused(tmp_path):
     path = tmp_path / 'new.sqlite3'
     Database(path).initialize()
     connection = sqlite3.connect(str(path), isolation_level=None)
-    connection.execute('PRAGMA user_version=30')
+    connection.execute('PRAGMA user_version=32')
     connection.close()
     with pytest.raises(sqlite3.DatabaseError):
         Database(path).initialize()
@@ -144,7 +144,7 @@ def test_an_older_library_upgrades_to_29_with_every_record_unchanged(tmp_path, v
     assert table_rows(path) == before
     connection = sqlite3.connect(str(path))
     try:
-        assert connection.execute('PRAGMA user_version').fetchone()[0] == SCHEMA_VERSION == 29
+        assert connection.execute('PRAGMA user_version').fetchone()[0] == SCHEMA_VERSION == 31
         assert connection.execute('SELECT COUNT(*) FROM artwork_rejections').fetchone()[0] == 0
         assert connection.execute('SELECT COUNT(*) FROM metadata_facts').fetchone()[0] == (1 if version >= 28 else 0)
     finally:
