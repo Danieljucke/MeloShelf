@@ -171,6 +171,17 @@ def test_a_provider_failure_is_not_remembered_so_a_later_try_can_succeed(db, tmp
     assert svc.ensure(MB)['status'] == 'available'
 
 
+def test_a_previous_missing_answer_is_rechecked_after_a_new_wikimedia_lookup_path(db, tmp_path):
+    import time
+    provider = FakeProvider()
+    svc = service(db, tmp_path, provider)
+    with db.write() as connection:
+        connection.execute('INSERT INTO artist_images(mb_artist_id,status,reason,fetched_at) VALUES(?,?,?,?)',
+                           (MB, 'none', 'the Wikidata item has no image', time.time()))
+    assert svc.ensure(MB)['status'] == 'available'
+    assert provider.find_calls == [MB]
+
+
 def test_bytes_that_are_not_an_image_are_refused(db, tmp_path):
     svc = service(db, tmp_path, FakeProvider(bytes_=b'<html>not an image</html>', content_type='image/jpeg'))
     assert svc.ensure(MB)['status'] == 'rejected_image'

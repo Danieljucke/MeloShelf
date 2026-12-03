@@ -28,6 +28,7 @@ log = logging.getLogger(__name__)
 MAX_IMAGE_BYTES = 1_000_000
 MAX_TOTAL_BYTES = 100_000_000
 MISSING_RETRY_SECONDS = 30 * 86400
+WIKIMEDIA_DISCOVERY_VERSION = 'pageimage-v1'
 
 
 class PhotoError(ValueError):
@@ -85,7 +86,7 @@ class ArtistPhotoService:
 
     def _sources_marker(self) -> str:
         names = sorted(c.name for c in self.extras())
-        return f' [sources:{",".join(names)}]' if names else ''
+        return f' [wikimedia:{WIKIMEDIA_DISCOVERY_VERSION}]' + (f' [sources:{",".join(names)}]' if names else '')
 
     def _answered_with(self, reason: str) -> str:
         """The optional sources a stored negative answer was given with ('' for the original Commons-only answer)."""
@@ -111,7 +112,9 @@ class ArtistPhotoService:
             current = ','.join(sorted(c.name for c in self.extras()))
             expired_missing = (existing['status'] == 'none' and
                                self.clock() - (existing['fetched_at'] or 0) >= MISSING_RETRY_SECONDS)
-            if not expired_missing and not (existing['status'] in self.NEGATIVE and current and self._answered_with(existing['reason']) != current):
+            stale_discovery = (existing['status'] == 'none' and
+                               f'[wikimedia:{WIKIMEDIA_DISCOVERY_VERSION}]' not in (existing['reason'] or ''))
+            if not expired_missing and not stale_discovery and not (existing['status'] in self.NEGATIVE and current and self._answered_with(existing['reason']) != current):
                 return {'status': existing['status']}
         provider = self.provider()
         if provider is None and not self.extras():
@@ -119,22 +122,33 @@ class ArtistPhotoService:
         rejected_shas, rejected_locators = self._rejected(mb_id)
         skipped = False
         wiki = {'status': 'none', 'reason': ''}
+        wiki_failure = None
+        wiki_download_failure = None
         if provider is not None:
             try:
                 wiki = provider.find(mb_id)
             except APIError as exc:
-                return {'status': 'failed', 'reason': str(exc)}
+                wiki_failure = exc
         if wiki.get('status') == 'found' and license_acceptable(wiki.get('license', '')):
             if 'wikimedia:' + wiki.get('file', '') in rejected_locators:
                 skipped = True             # the exact file was rejected: it is not downloaded again
             else:
                 outcome = self._fetch_wikimedia(mb_id, provider, wiki, rejected_shas)
                 if outcome is not None:
-                    return outcome
-                skipped = True
+                    if outcome['status'] != 'failed':
+                        return outcome
+                    wiki_download_failure = outcome
+                else:
+                    skipped = True
         outcome = self._try_extras(mb_id, rejected_shas, rejected_locators)
         if isinstance(outcome, dict):
             return outcome
+        if wiki_download_failure is not None:
+            return wiki_download_failure
+        if wiki_failure is not None:
+            return {'status': 'failed', 'reason': str(wiki_failure), 'provider': 'wikimedia',
+                    'kind': wiki_failure.kind, 'http_status': wiki_failure.status,
+                    'retry_after': wiki_failure.retry_after, 'retryable': wiki_failure.retryable}
         skipped = skipped or bool(outcome)
         marker = self._sources_marker()
         if skipped:

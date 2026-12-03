@@ -36,7 +36,8 @@ It runs on your own computer. The interface opens in your web browser and is ser
 - **An easy library.** Browse your artists in a grid, search and sort them, and open an artist page to see albums,
   songs without an album and songs where the artist is featured. Play songs inside MeloShelf.
 - **Album covers and artist photographs.** Covers come from your own files, MusicBrainz and the Cover Art Archive.
-  Artist photographs come from Wikimedia Commons with attribution. Each image is labelled by how sure MeloShelf is, and a cover
+  Artist photographs come from Wikimedia Commons through a verified Wikidata artist or its exact linked Wikipedia page, with
+  licence and photographer attribution. Temporary provider failures are retried in bounded background passes. Each image is labelled by how sure MeloShelf is, and a cover
   whose album has several editions is only a suggestion. On an artist page you can say **Not this photo**, use **your own
   photo**, or go back to the automatic one. When nothing trustworthy is found, MeloShelf says so instead of guessing.
   Opening an existing library also queues missing pictures in the background when automatic pictures and MusicBrainz are

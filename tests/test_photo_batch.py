@@ -122,6 +122,13 @@ def test_old_missing_photo_is_eligible_for_another_batch(app):
     assert KYGO in app['server'].photo_batch.pending()
 
 
+def test_missing_photo_from_before_wikipedia_page_image_support_is_eligible_now(app):
+    with app['server'].database.write() as db:
+        db.execute('INSERT INTO artist_images(mb_artist_id,status,reason,fetched_at) VALUES(?,?,?,?)',
+                   (KYGO, 'none', 'the Wikidata item has no image', time.time()))
+    assert KYGO in app['server'].photo_batch.pending()
+
+
 def test_licence_author_and_source_are_reported_with_the_photo(app):
     call(app, 'POST', '/api/artist-images/batch')
     wait(app)
@@ -157,13 +164,14 @@ def test_an_unreachable_provider_stops_the_pass_without_storing_a_failure(tmp_pa
     provider = FakeProvider(fail=True)
     server, base = build(tmp_path, provider)
     app = {'server': server, 'base': base, 'tmp': tmp_path}
+    server.photo_batch.outage_delay = 0
     try:
         server.jobs.wait(server.jobs.start_scan(str(music))['job_id'], 60)
         for name, mb in (('Kygo', KYGO), ('Lecrae', LECRAE), ('Adele', 'aaaaaaaa-b7bc-4b8b-84d8-4fbd8779e493')):
             ArtistLinks(server.database).record(name, decide_link(name, [ArtistCandidate(mb, name, 100)]), looked_up_at=1.0)
         call(app, 'POST', '/api/artist-images/batch')
         done = wait(app)
-        assert done['state'] == 'provider_unavailable' and len(provider.find_calls) == 2, 'it stops instead of hammering the provider'
+        assert done['state'] == 'provider_unavailable' and len(provider.find_calls) <= 6, 'bounded retries stop instead of hammering the provider'
         assert not any('image' in a for a in identities(app).values())
         provider.fail = False
         call(app, 'POST', '/api/artist-images/batch')
@@ -171,6 +179,25 @@ def test_an_unreachable_provider_stops_the_pass_without_storing_a_failure(tmp_pa
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_two_transient_failures_do_not_abandon_remaining_verified_artists(app):
+    provider = app['provider']
+    original = provider.find
+    attempts = [0]
+    def briefly_unavailable(mb_id):
+        attempts[0] += 1
+        if attempts[0] <= 2:
+            from meloshelf.infrastructure.music_api import APIError
+            raise APIError('temporary 503', status=503, kind='provider_error', retryable=True)
+        return original(mb_id)
+    provider.find = briefly_unavailable
+    app['server'].photo_batch.outage_delay = 0
+    call(app, 'POST', '/api/artist-images/batch')
+    done = wait(app)
+    assert done['state'] == 'done'
+    assert done['counts']['available'] == 2
+    assert identities(app)['Kygo']['image']['url'] and identities(app)['Lecrae']['image']['url']
 
 
 def test_the_photos_and_the_pass_status_survive_a_restart(app):

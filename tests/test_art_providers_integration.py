@@ -82,6 +82,23 @@ def test_a_fallback_supplies_the_photograph_when_commons_has_none_and_keeps_its_
     assert service.image(MB) == ('image/jpeg', JPEG)
 
 
+def test_a_fallback_can_recover_a_transient_commons_failure_without_caching_a_missing_answer(db, tmp_path):
+    wiki = FakeProvider(fail=True)
+    fanart = Extra('fanart.tv')
+    service = photos(db, tmp_path, wiki, [fanart])
+    assert service.ensure(MB)['status'] == 'available'
+    assert service.info(MB)['provenance'] == 'fanart.tv'
+
+
+def test_fallback_recovers_when_commons_thumbnail_download_fails(db, tmp_path):
+    class BrokenThumbnail(FakeProvider):
+        def download(self, url):
+            raise APIError('temporary 503', status=503, retryable=True)
+    service = photos(db, tmp_path, BrokenThumbnail(), [Extra('fanart.tv')])
+    assert service.ensure(MB)['status'] == 'available'
+    assert service.info(MB)['provenance'] == 'fanart.tv'
+
+
 def test_commons_stays_primary_and_the_fallbacks_are_not_consulted_when_it_has_a_licensed_photo(db, tmp_path):
     fanart = Extra('fanart.tv')
     service = photos(db, tmp_path, FakeProvider(), [fanart])
