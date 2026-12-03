@@ -202,7 +202,8 @@ class OrganizeService:
 
     def _manual(self, paths) -> dict:
         with self.database.read() as db:
-            rows = db.execute('SELECT * FROM manual_identities').fetchall()
+            rows = db.execute("""SELECT m.* FROM manual_identities m JOIN file_instances fi
+                ON fi.path=m.path AND fi.state='present' AND fi.instance_id=m.instance_id""").fetchall()
         return {r['path']: dict(r) for r in rows}
 
     def decisions(self, source: str) -> list[dict]:
@@ -956,10 +957,12 @@ class OrganizeService:
         with self.database.write() as db:
             for r in usable:
                 stat = os.stat(r['path'])
-                db.execute("""INSERT INTO manual_identities(path,size,mtime_ns,title,artist,album,created_at) VALUES(?,?,?,?,?,?,?)
+                instance = db.execute("SELECT instance_id FROM file_instances WHERE path=? AND state='present'", (r['path'],)).fetchone()
+                db.execute("""INSERT INTO manual_identities(path,size,mtime_ns,title,artist,album,created_at,instance_id) VALUES(?,?,?,?,?,?,?,?)
                               ON CONFLICT(path) DO UPDATE SET size=excluded.size, mtime_ns=excluded.mtime_ns, title=excluded.title,
-                              artist=excluded.artist, album=excluded.album, created_at=excluded.created_at""",
-                           (r['path'], stat.st_size, stat.st_mtime_ns, r['title'], r['artist'], r['album'], now))
+                              artist=excluded.artist, album=excluded.album, created_at=excluded.created_at, instance_id=excluded.instance_id""",
+                           (r['path'], stat.st_size, stat.st_mtime_ns, r['title'], r['artist'], r['album'], now,
+                            instance['instance_id'] if instance else ''))
 
     def source_folders(self, dest: str) -> dict:
         """{destination-relative path: the folder the song was taken from}. The latest run wins. Moves inside the library
@@ -1190,7 +1193,9 @@ class OrganizeService:
             raise ValueError('A title and an artist are required.')
         stat = os.stat(path)
         with self.database.write() as db:
-            db.execute("""INSERT INTO manual_identities(path,size,mtime_ns,title,artist,album,created_at) VALUES(?,?,?,?,?,?,?)
+            instance = db.execute("SELECT instance_id FROM file_instances WHERE path=? AND state='present'", (path,)).fetchone()
+            db.execute("""INSERT INTO manual_identities(path,size,mtime_ns,title,artist,album,created_at,instance_id) VALUES(?,?,?,?,?,?,?,?)
                           ON CONFLICT(path) DO UPDATE SET size=excluded.size, mtime_ns=excluded.mtime_ns, title=excluded.title,
-                          artist=excluded.artist, album=excluded.album, created_at=excluded.created_at""",
-                       (path, stat.st_size, stat.st_mtime_ns, title, artist, album, self.clock()))
+                          artist=excluded.artist, album=excluded.album, created_at=excluded.created_at, instance_id=excluded.instance_id""",
+                       (path, stat.st_size, stat.st_mtime_ns, title, artist, album, self.clock(),
+                        instance['instance_id'] if instance else ''))

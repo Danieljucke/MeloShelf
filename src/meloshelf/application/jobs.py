@@ -297,6 +297,13 @@ class JobService:
         counter for the whole run); without it unchanged files are never read again."""
         known = {path: (row['size'], row['mtime_ns'], bool(row['numbers_indexed']))
                  for path, row in self.repo.get_many(paths).items()}
+        file_ids = {}
+        with self.database.read() as db:
+            for offset in range(0, len(paths), 500):
+                batch = paths[offset:offset + 500]
+                file_ids.update({r['path']: r['os_identity'] for r in db.execute(
+                    f"SELECT path,os_identity FROM file_instances WHERE state='present' "
+                    f"AND path IN ({','.join('?' for _ in batch)})", batch)})
         tracks, updates, last = [], [], ''
         started = self._clock()
         for text in paths:
@@ -308,7 +315,8 @@ class JobService:
             try:
                 info = path.stat()
                 before = known.get(text)
-                if before is not None and before[:2] == (info.st_size, info.st_mtime_ns):
+                same_file = not file_ids.get(text) or not info.st_ino or file_ids[text] == f'{info.st_dev}:{info.st_ino}'
+                if before is not None and before[:2] == (info.st_size, info.st_mtime_ns) and same_file:
                     if before[2] or not backfill or backfill[0] <= 0:
                         updates.append((text, 'skipped', '', ''))
                         continue

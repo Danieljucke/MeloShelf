@@ -2,18 +2,25 @@
 
 This document describes local development work. No 0.4.0 package has been published.
 
-**Qualification verdict: NOT READY.** The local candidate passes the regression suite and builds on Windows, but it
+**Qualification verdict: NOT READY.** The local candidate passes 2,073 tests (6 skipped) and builds on Windows, but it
 does not yet offer a guarded current-profile restore, and the installer has not completed an isolated install/uninstall
 cycle. Library Health reports changed files conservatively; it does not always distinguish a metadata-only edit from
 different audio without a deeper recording-level check.
 
 - Release metadata tied to an approved recording is retired when the file at its path changes. Path-bound manual identity
-  facts are retained as history but stop applying to a different file version.
+  facts are retained as history but stop applying to a different file instance, including a replacement with the same
+  path, size and timestamp. Schema 32 binds verified manual identities to the physical file; legacy corrections without
+  sufficient file identity evidence remain available for review.
 - Library → Health checks indexed paths and metadata in the background. An optional folder check finds unindexed audio.
   Reindexing one changed file requires a preview and confirmation and refuses an unresolved organizer journal.
 - Settings → Library Backup & Restore creates a consistent SQLite snapshot using SQLite's online backup API, includes
   locally cached pictures, verifies checksums and integrity, and restores only to a new profile. It contains no audio
   files or Windows Credential Manager secrets. Saved source paths may need reconciliation after restore.
+- Shared 4 px spacing tokens and card group rules align Health, Settings and Backup controls. Segmented options have
+  44 px minimum touch targets and grow for long labels; the mobile grid keeps one stable shared header row. The local
+  browser audit captures Home, Library, Artist, Needs Review, Settings, Sorting and Backup/Restore at 320, 375, 390,
+  768 and 1280 px in both themes, plus eight 200% long-label checks. The 57 px mobile header, 32 px logo and 40 px
+  menu button have consistent measured dimensions across routes. No clipping or horizontal overflow was measured.
 
 Existing limits remain: photo coverage depends on providers; recognition accuracy lacks sufficient labelled ground truth;
 some album editions are ambiguous; non-English translations need native review; installer signing may be unavailable.

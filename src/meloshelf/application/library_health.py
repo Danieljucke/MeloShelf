@@ -118,10 +118,12 @@ class LibraryHealth:
                 except OSError:
                     self._issue('unreadable', row, 'The file cannot be opened.')
                 else:
-                    if (stat.st_size, stat.st_mtime_ns) != (row['size'], row['mtime_ns']):
-                        instance = instances.get(path)
+                    instance = instances.get(path)
+                    replaced = bool(instance and instance['os_identity'] and stat.st_ino and
+                                    instance['os_identity'] != f'{stat.st_dev}:{stat.st_ino}')
+                    if replaced or (stat.st_size, stat.st_mtime_ns) != (row['size'], row['mtime_ns']):
                         same = (instance and instance['size'] == stat.st_size and instance['fingerprint']
-                                and self.registry._fingerprint(path, stat.st_size) == instance['fingerprint'])
+                                and not replaced and self.registry._fingerprint(path, stat.st_size) == instance['fingerprint'])
                         reason = ('File bytes match the registered instance; metadata or timestamp changed.' if same
                                   else 'File evidence changed; it may be modified or replaced. Recheck before using old decisions.')
                         self._issue('changed', row, reason, 'reindex')
@@ -159,6 +161,7 @@ class LibraryHealth:
     def preview_reindex(self, path: str) -> dict:
         with self.database.read() as db:
             before = db.execute('SELECT * FROM tracks WHERE path=?', (path,)).fetchone()
+            instance = db.execute("SELECT os_identity FROM file_instances WHERE path=? AND state='present'", (path,)).fetchone()
             unresolved = db.execute("""SELECT 1 FROM organize_items WHERE
                 (state IN ('planned','staged','finalizing') OR (state='failed' AND error='source_not_removed'))
                 LIMIT 1""").fetchone()
@@ -174,7 +177,9 @@ class LibraryHealth:
                 raise HealthError('The file changed while it was being read')
         except OSError as exc:
             raise HealthError('The file cannot be read') from exc
-        if (stat.st_size, stat.st_mtime_ns) == (before['size'], before['mtime_ns']):
+        replaced = bool(instance and instance['os_identity'] and stat.st_ino and
+                        instance['os_identity'] != f'{stat.st_dev}:{stat.st_ino}')
+        if not replaced and (stat.st_size, stat.st_mtime_ns) == (before['size'], before['mtime_ns']):
             raise HealthError('The indexed file has not changed')
         return {'path': path, 'before': dict(before), 'after': asdict(after),
                 'reason': 'Reindex this file and invalidate old recording-specific facts; audio bytes stay unchanged.'}
@@ -190,6 +195,8 @@ class LibraryHealth:
         from meloshelf.domain.models import Track
         self.repo.save_many([Track(**after)])
         identity = self.registry.reconcile(only=[path])
+        from meloshelf.infrastructure.decision_binding import bind_after_scan
+        bind_after_scan(self.database)
         facts = FactStore(self.database)
         facts.mark_stale_tracks()
         facts.mark_stale_human_facts()

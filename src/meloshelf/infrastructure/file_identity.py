@@ -222,9 +222,9 @@ class FileRegistry:
                     if previous != path and 'same size and fingerprint' in next(
                             (reason for ident, new_path, reason in history if ident == instance_id and new_path == path), ''):
                         manual = db.execute("""UPDATE manual_identities SET path=?, size=?, mtime_ns=?
-                            WHERE path=? AND size=? AND mtime_ns=?
+                            WHERE path=? AND size=? AND mtime_ns=? AND instance_id=?
                               AND NOT EXISTS (SELECT 1 FROM manual_identities WHERE path=?)""",
-                                   (path, size, mtime, previous, size, mtime, path))
+                                   (path, size, mtime, previous, size, mtime, instance_id, path))
                         if manual.rowcount:
                             db.execute("""UPDATE OR IGNORE metadata_facts SET entity_key=?
                                 WHERE entity_kind='track' AND provider='human' AND entity_key=?""", (path, previous))

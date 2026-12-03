@@ -11,14 +11,15 @@ packaging, documentation and translations. A feature is complete only after its 
 
 | Gate | Status |
 |---|---|
-| Same-path replacement cannot reuse stale release or path-bound human facts | Passed synthetic and real-file tests, including preserved size and timestamp |
+| Same-path replacement cannot reuse stale release or path-bound human facts | Passed synthetic and real-file tests, including preserved size and timestamp; schema 32 binds manual corrections to file instances |
 | Library Health diagnostics and previewed one-file reindex | Implemented; quick check benchmarked through 50,000 disposable files; some diagnostic distinctions remain incomplete |
 | WAL-safe backup, validation and isolated restore | Passed representative 2,163-track isolated restore and byte checks |
 | Replace the current profile from Settings | Not implemented; release gap |
 | Organizer journal and move recovery regression | Passed automated tests; a complete packaged organization scenario remains unverified |
 | Portable Windows build and startup | Built, checksummed, extracted and cold-started |
-| Windows installer build and installation cycle | Built and checksummed; install/uninstall cycle unverified |
-| Full regression, migration and artwork preservation | 2,069 passed, 6 skipped; schema 29→31 and 349/847 cached photos retained |
+| Windows installer build and installation cycle | Built and checksummed; install/uninstall cycle unverified because this account has a systemwide 0.3.1 installation |
+| Full regression, migration and artwork preservation | 2,073 passed, 6 skipped; isolated schema 29→32 integrity verified and 349/847 cached photos retained |
+| Responsive UI spacing and header consistency | 70 local screenshots across five widths and two themes, plus eight 200% long-label checks; no measured overflow, clipping or route header variation |
 
 The quick Health check took 0.238 s for 5,000 files, 0.526 s for 10,000, and 2.400 s for 50,000 on synthetic
 present-file libraries. These measurements exclude file creation and do not establish performance on slow or removable

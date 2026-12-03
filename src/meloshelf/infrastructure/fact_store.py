@@ -143,7 +143,9 @@ class FactStore:
                   AND status='current' AND evidence LIKE '%manual identity%'
                   AND NOT EXISTS (SELECT 1 FROM manual_identities m
                     JOIN tracks t ON t.path=m.path AND t.size=m.size AND t.mtime_ns=m.mtime_ns
-                    WHERE m.path=metadata_facts.entity_key)""").rowcount
+                    LEFT JOIN file_instances fi ON fi.path=m.path AND fi.state='present'
+                    WHERE m.path=metadata_facts.entity_key
+                      AND (fi.instance_id=m.instance_id OR fi.instance_id IS NULL))""").rowcount
 
     def drop_signatures(self, keys) -> int:
         """Forget the settled-album markers of albums that left the library."""

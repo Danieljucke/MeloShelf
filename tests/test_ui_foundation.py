@@ -13,9 +13,10 @@ BUILD = (ROOT / 'scripts/build_assets.py').read_text(encoding='utf-8')
 BRIEF_ICONS = ['house', 'library', 'list-checks', 'settings', 'folder', 'arrow-down', 'arrow-right', 'arrow-left',
                'chevron-down', 'check', 'play', 'pause', 'search', 'undo-2', 'triangle-alert', 'text', 'inbox',
                'audio-lines', 'external-link', 'eye', 'lock', 'menu', 'x']
-SPACE_TOKENS = ('var(--s1)', 'var(--s2)', 'var(--s3)')
+SPACE_TOKENS = ('var(--s0)', 'var(--s1)', 'var(--s1h)', 'var(--s2)', 'var(--s3)', 'var(--s4)')
 # The only non-scale values allowed in spacing properties: a 72px input suffix gutter and the icon inset.
-SPACE_EXCEPTIONS = ('calc(var(--s2) + 20px + var(--s1))', '72px')
+SPACE_EXCEPTIONS = ('calc(var(--s2) + 20px + var(--s1))',
+                    'calc(var(--s1) + env(safe-area-inset-top))', '72px')
 
 
 def ms_blocks():
@@ -53,8 +54,24 @@ def test_spacing_values_use_only_the_scale():
         rest = value.strip()
         for exception in SPACE_EXCEPTIONS:
             rest = rest.replace(exception, ' ')
-        for token in re.findall(r'var\(--s\d\)|[^\s]+', rest):
-            assert token == '0' or token in SPACE_TOKENS, f'{prop}:{value.strip()} uses {token}, not the 8/16/24 scale'
+        for token in re.findall(r'var\(--s[\dh]+\)|[^\s]+', rest):
+            assert token == '0' or token in SPACE_TOKENS, f'{prop}:{value.strip()} uses {token}, not the 4px spacing scale'
+
+
+def test_segmented_controls_keep_wrapped_labels_padded_and_touchable():
+    css = ms_css()
+    rule = re.search(r'\.seg-btn\{([^}]*)\}', css).group(1)
+    assert 'min-height:44px' in rule and 'height:auto' in rule
+    assert 'padding:var(--s1) var(--s1h)' in rule
+    assert 'white-space:normal' in rule and 'align-items:center' in rule
+    assert '@media(max-width:420px){.seg{grid-auto-flow:row' in css
+
+
+def test_mobile_header_uses_one_nonstretching_grid_row():
+    css = ms_css()
+    assert '.app{grid-template-columns:minmax(0,1fr);align-content:start}' in css
+    assert 'min-height:calc(56px + env(safe-area-inset-top))' in css
+    assert '.sidebar .menu-btn{display:inline-flex}' in css
 
 
 def test_no_gradient_anywhere_in_the_page():

@@ -11,6 +11,7 @@ Concurrency model
   ``BEGIN IMMEDIATE``; other processes are handled by SQLite's busy timeout.
 """
 import logging
+import os
 import sqlite3
 import threading
 import time
@@ -612,6 +613,23 @@ def _add_file_os_identity(connection: sqlite3.Connection) -> None:
         connection.execute("ALTER TABLE file_instances ADD COLUMN os_identity TEXT NOT NULL DEFAULT ''")
 
 
+def _bind_manual_identities(connection: sqlite3.Connection) -> None:
+    if 'instance_id' not in {row[1] for row in connection.execute('PRAGMA table_info(manual_identities)')}:
+        connection.execute("ALTER TABLE manual_identities ADD COLUMN instance_id TEXT NOT NULL DEFAULT ''")
+    # Carry a legacy correction only when the same physical file is still at its path.
+    for path, size, mtime, instance_id, os_identity in connection.execute("""
+            SELECT m.path,m.size,m.mtime_ns,fi.instance_id,fi.os_identity
+            FROM manual_identities m JOIN file_instances fi ON fi.path=m.path AND fi.state='present'
+            WHERE m.instance_id='' AND m.size=fi.size AND m.mtime_ns=fi.mtime_ns AND fi.os_identity<>''""").fetchall():
+        try:
+            stat = os.stat(path, follow_symlinks=False)
+        except OSError:
+            continue
+        if (stat.st_size, stat.st_mtime_ns, f'{stat.st_dev}:{stat.st_ino}') == (size, mtime, os_identity):
+            connection.execute("UPDATE manual_identities SET instance_id=? WHERE path=? AND instance_id=''",
+                               (instance_id, path))
+
+
 MIGRATIONS = (_create_tables, _create_job_tables, _add_decision_state, _create_artwork, _create_human_labels,
               _create_metadata_decisions, _create_correction_events, _create_fallback_results,
               _create_artist_corrections, _create_artist_links_and_names, _widen_artist_link_statuses,
@@ -621,7 +639,7 @@ MIGRATIONS = (_create_tables, _create_job_tables, _add_decision_state, _create_a
               _create_human_version_labels, _add_track_numbers, _add_embedded_art_flag,
               _bind_decisions_to_instances, _create_organizer_journal, _create_manual_identities, _add_move_journal,
               _create_name_lessons, _create_metadata_facts, _create_artwork_rejections,
-              _create_health_repairs, _add_file_os_identity)
+              _create_health_repairs, _add_file_os_identity, _bind_manual_identities)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 

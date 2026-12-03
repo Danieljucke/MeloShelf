@@ -8,13 +8,11 @@
 <style id="ms-tokens">
 /* =========================================================
    TOKENS
-   Spacing scale: 8 / 16 / 24 only.
-   8  = inside one control group (label to input, icon to text, buttons in a row)
-   16 = between related items inside a card, row padding, compact card padding
-   24 = between sections, card padding, page gutter (16 on phones)
+   Spacing scale: 4 / 8 / 12 / 16 / 24 / 32.
+   Use the smaller steps within controls and the larger steps between groups.
    ========================================================= */
 :root{
-  --s1:8px; --s2:16px; --s3:24px;
+  --s0:4px; --s1:8px; --s1h:12px; --s2:16px; --s3:24px; --s4:32px;
   --r1:8px; --r2:12px; --r-pill:999px;
   --control:40px;
   --content:960px;
@@ -93,6 +91,16 @@ a{color:var(--accent)}
    ========================================================= */
 .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r2);padding:var(--s3);display:flex;flex-direction:column;gap:var(--s2)}
 .card.flush{padding:0;gap:0}
+.card details{min-width:0}
+details.card{display:block}
+details.card > :not(summary){margin-top:var(--s1h)}
+details.card > summary + *{margin-top:var(--s2)}
+details.card > .btn-row + [role="status"]{margin-top:var(--s1)}
+.card-group{display:flex;flex-direction:column;align-items:flex-start;gap:var(--s1);min-width:0}
+.card-group > .field,.card-group > .btn-row{align-self:stretch}
+.card-group > .btn{align-self:flex-start}
+.card-group > :empty{display:none}
+.card-group + .divider{margin-top:var(--s1)}
 .card-row{display:flex;align-items:center;justify-content:space-between;gap:var(--s2)}
 .divider{height:1px;background:var(--border);border:0;margin:0}
 
@@ -172,10 +180,13 @@ a{color:var(--accent)}
 .check[aria-checked="true"] .i{visibility:visible}
 
 /* Segmented */
-.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:var(--s1)}
-.seg-btn{appearance:none;height:var(--control);padding:0 var(--s2);border-radius:var(--r1);border:1px solid var(--border);background:var(--surface-2);cursor:pointer;font-weight:600;font-size:14px;color:var(--text-2)}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:var(--s1);align-items:stretch}
+.seg-btn{appearance:none;min-width:0;min-height:44px;height:auto;padding:var(--s1) var(--s1h);border-radius:var(--r1);border:1px solid var(--border);background:var(--surface-2);cursor:pointer;font-weight:600;font-size:14px;line-height:1.35;color:var(--text-2);text-align:center;white-space:normal;overflow-wrap:anywhere;display:flex;align-items:center;justify-content:center}
+.seg-btn:active{background:var(--surface-3)}
+.seg-btn:disabled{opacity:.45;cursor:not-allowed}
 .seg-btn:hover{border-color:var(--border-strong);color:var(--text)}
 .seg-btn[aria-checked="true"]{background:var(--accent-soft);border-color:var(--accent);color:var(--text)}
+@media(max-width:420px){.seg{grid-auto-flow:row;grid-template-columns:minmax(0,1fr)}}
 
 /* Pills */
 .pill{display:inline-flex;align-items:center;gap:var(--s1);height:24px;padding:0 var(--s1);border-radius:var(--r-pill);font-size:12px;font-weight:600;background:var(--surface-2);color:var(--text-2);white-space:nowrap}
@@ -236,7 +247,7 @@ main{min-width:0;display:flex;flex-direction:column;align-items:center}
 main>section[data-v]{display:none}
 main>section[data-v].on{display:flex;flex-direction:column;gap:var(--s3);width:100%;max-width:960px;padding:var(--s3)}
 @media (max-width:900px){
-  .app{grid-template-columns:1fr}
+  .app{grid-template-columns:minmax(0,1fr);align-content:start}
   .sidebar{position:static;height:auto;flex-direction:row;align-items:center;flex-wrap:wrap;padding:var(--s1) var(--s3);gap:var(--s2);border-right:0;border-bottom:1px solid var(--border)}
   .nav{flex-direction:row;flex-wrap:wrap;flex:0 1 auto}
   .sidebar-foot{display:none}
@@ -244,13 +255,29 @@ main>section[data-v].on{display:flex;flex-direction:column;gap:var(--s3);width:1
 @media (max-width:600px){
   main>section[data-v].on{padding:var(--s2)}
   /* Tight mode: brand left, menu button right, nav opens as a popover */
-  .sidebar{position:sticky;top:0;z-index:40;padding:var(--s1) var(--s2);flex-wrap:nowrap;justify-content:space-between}
+  .sidebar{position:sticky;top:0;z-index:40;min-height:calc(56px + env(safe-area-inset-top));padding:calc(var(--s1) + env(safe-area-inset-top)) var(--s2) var(--s1);flex-wrap:nowrap;justify-content:space-between}
   .sidebar .menu-btn{display:inline-flex}
   .nav{display:none;position:absolute;top:calc(100% + var(--s1));right:var(--s2);width:240px;flex-direction:column;flex-wrap:nowrap;padding:var(--s1);background:var(--surface);border:1px solid var(--border-strong);border-radius:var(--r1);box-shadow:var(--shadow);z-index:70}
   .sidebar.menu-open .nav{display:flex}
   .sidebar.menu-open .menu-btn{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
   .nav-item[aria-current="page"]{background:var(--surface-2);border-color:transparent}
   h1{font-size:24px}
+}
+@media (max-width:240px){
+  main>section[data-v].on{padding:var(--s1)}
+  .sidebar{padding-left:var(--s1);padding-right:var(--s1)}
+  .brand-name{display:none}
+  .card{padding:var(--s1)}
+  main .set-row .text{min-width:0}
+  .select{min-width:0;max-width:100%}
+  .select-trigger .select-value{min-width:0;overflow-wrap:anywhere}
+  .input,.setup-step .body,main .recog .text,main .credential-row .input{min-width:0}
+  main .setup-step,main .key-row{grid-template-columns:minmax(0,1fr)}
+  .folder{flex-wrap:wrap;padding:var(--s1)}
+  .folder-text{flex-basis:100%}
+  .folder .btn{max-width:100%}
+  .btn{height:auto;min-height:var(--control);white-space:normal;text-align:center;padding:var(--s1)}
+  .btn-row .btn{max-width:100%}
 }
 /* Home */
 .page-head{display:flex;flex-direction:column;gap:var(--s1)}
@@ -388,6 +415,7 @@ body[data-route="needs"] .toast{bottom:calc(var(--s3) + var(--need-bar-h,0px) + 
 .set-row{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);flex-wrap:wrap}
 .set-row .text{display:flex;flex-direction:column;gap:var(--s1);flex:1;min-width:220px}
 .set-row .control{flex:none}
+@media(max-width:600px){.set-row:has(.switch){flex-wrap:nowrap}.set-row:has(.switch) .text{min-width:0}}
 .recog{flex-direction:row;align-items:center;gap:var(--s2);flex-wrap:wrap}
 .recog-icon{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;flex:none}
 .recog-icon.ok{background:var(--success-soft);color:var(--success)}
@@ -558,7 +586,7 @@ a.btn{text-decoration:none}
 <div class="set-row"><div class="text"><h3 data-i18n="set.pictures.title">Find album covers and artist photos</h3><span class="small muted" data-i18n="set.pictures.text">Only pictures MeloShelf is sure about are added.</span></div><button class="switch control" type="button" role="switch" id="autoPictures" aria-checked="true" data-i18n-attr="aria-label:set.pictures.title"></button></div>
 <div class="btn-row"><button class="btn btn-secondary" type="button" id="enrichExisting" data-i18n="set.pictures.existing">Find pictures for existing music</button><span class="small muted" id="pictureProgress" role="status"></span></div>
 <div class="btn-row"><button class="btn btn-ghost" type="button" id="pausePictures" hidden data-i18n="set.pictures.pause">Pause picture search</button><button class="btn btn-secondary" type="button" id="resumePictures" hidden data-i18n="set.pictures.resume">Resume picture search</button></div>
-<div role="group" aria-labelledby="previewWorkTitle" style="padding:var(--s2) 0"><h3 id="previewWorkTitle" data-i18n="set.preview.title">Preview and temporary work</h3><p class="small muted" id="previewWorkSummary" role="status" data-i18n="set.preview.checking">Checking preview work…</p><p class="small muted" id="previewWorkLast"></p><button class="btn btn-secondary" type="button" id="clearPreviewWork" data-i18n="set.preview.clear">Clear preview work</button></div>
+<div class="card-group" role="group" aria-labelledby="previewWorkTitle"><h3 id="previewWorkTitle" data-i18n="set.preview.title">Preview and temporary work</h3><p class="small muted" id="previewWorkSummary" role="status" data-i18n="set.preview.checking">Checking preview work…</p><p class="small muted" id="previewWorkLast"></p><button class="btn btn-secondary" type="button" id="clearPreviewWork" data-i18n="set.preview.clear">Clear preview work</button></div>
 <hr class="divider">
 <div class="set-row"><div class="text"><h3 data-i18n="set.embed.title">Write covers into my organized copies</h3><span class="small muted" data-i18n="set.embed.text">Covers are shown either way. Cover images belong to their owners, so MeloShelf writes them into your files only if you ask.</span></div><button class="switch control" type="button" role="switch" id="embedCovers" aria-checked="false" data-i18n-attr="aria-label:set.embed.title"></button></div>
 <hr class="divider">

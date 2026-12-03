@@ -96,7 +96,9 @@ class ReleaseMetadata:
     def _manual(self) -> dict:
         with self.database.read() as db:
             return {r['path']: dict(r) for r in db.execute('''SELECT m.* FROM manual_identities m
-                JOIN tracks t ON t.path=m.path AND t.size=m.size AND t.mtime_ns=m.mtime_ns''')}
+                JOIN tracks t ON t.path=m.path AND t.size=m.size AND t.mtime_ns=m.mtime_ns
+                LEFT JOIN file_instances fi ON fi.path=m.path AND fi.state='present'
+                WHERE (fi.instance_id=m.instance_id OR fi.instance_id IS NULL)''')}
 
     # ── what is already settled ────────────────────────────────────────────────
 

@@ -89,9 +89,10 @@ def test_unique_rename_preserves_path_bound_match_and_manual_identity(env):
                               recording_status='USER_APPROVED')
     with db.write() as connection:
         connection.execute("UPDATE match_results SET decision='accepted' WHERE path=?", (old,))
-        connection.execute("""INSERT INTO manual_identities(path,size,mtime_ns,title,artist,album,created_at)
-                              VALUES(?,?,?,?,?,?,1)""", (old, before.st_size, before.st_mtime_ns,
-                                                     'Fixed title', 'Fixed artist', 'Fixed album'))
+        instance_id = connection.execute("SELECT instance_id FROM file_instances WHERE path=? AND state='present'", (old,)).fetchone()[0]
+        connection.execute("""INSERT INTO manual_identities(path,size,mtime_ns,title,artist,album,created_at,instance_id)
+                              VALUES(?,?,?,?,?,?,1,?)""", (old, before.st_size, before.st_mtime_ns,
+                                                     'Fixed title', 'Fixed artist', 'Fixed album', instance_id))
     new = str(music / 'new.mp3')
     os.rename(old, new)
     rescan(db, [new])
