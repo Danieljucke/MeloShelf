@@ -20,9 +20,10 @@ CONSECUTIVE_FAILURES = 2
 
 
 class PhotoBatch:
-    def __init__(self, store, repo, photos, *, identity_client=None, clock=time.time):
+    def __init__(self, store, repo, photos, *, identity_client=None, identity_busy=lambda: False, clock=time.time):
         self.store, self.repo, self.photos, self.clock = store, repo, photos, clock
         self.identity_client = identity_client
+        self.identity_busy = identity_busy
         self._thread = None
         self._cancel = threading.Event()
         self._pause = threading.Event()
@@ -84,7 +85,7 @@ class PhotoBatch:
     def _run(self, ids: list[str]) -> None:
         # Existing tagged artists may have never passed through acoustic recognition. Resolve a bounded set
         # off the request thread, then fetch photos only for names with an unambiguous strong link.
-        client = self.identity_client() if callable(self.identity_client) else self.identity_client
+        client = None if self.identity_busy() else (self.identity_client() if callable(self.identity_client) else self.identity_client)
         if client is not None and not self._cancel.is_set():
             try:
                 from meloshelf.application.artist_lookup import ArtistLookup

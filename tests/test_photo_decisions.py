@@ -122,6 +122,18 @@ def test_the_batch_never_asks_for_a_rejected_identity(db, tmp_path):
     assert batch.pending() == [MB2]
 
 
+def test_photo_batch_does_not_start_second_identity_lookup_while_one_is_running(db, tmp_path):
+    from meloshelf.application.photo_batch import PhotoBatch
+    from meloshelf.infrastructure.match_store import MatchStore
+    svc = service(db, tmp_path, Wiki())
+    batch = PhotoBatch(MatchStore(db), LibraryRepository(db), svc,
+                       identity_client=lambda: (_ for _ in ()).throw(AssertionError('duplicate identity lookup')),
+                       identity_busy=lambda: True)
+    assert batch.start()['started']
+    assert batch.wait(5)
+    assert batch.status()['state'] == 'done'
+
+
 # ── image rejection ───────────────────────────────────────────────────────────
 
 def test_a_rejected_image_is_not_applied_again_and_not_downloaded_again(db, tmp_path):

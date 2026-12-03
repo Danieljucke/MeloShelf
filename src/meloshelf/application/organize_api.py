@@ -380,6 +380,8 @@ def library(server) -> dict:
     artists: dict[str, dict[str, list]] = {}
     added: dict[str, float] = {}                       # when MeloShelf last organized into each artist
     root = Path(dest)
+    with server.database.read() as db:
+        embedded_paths = {row['path'] for row in db.execute('SELECT path FROM tracks WHERE embedded_art=1')}
     review = organized = 0
     for entry in sorted(known.values(), key=lambda e: e['relative'].lower()):
         parts = entry['relative'].split('/')
@@ -389,17 +391,32 @@ def library(server) -> dict:
         organized += 1
         added[parts[0]] = max(added.get(parts[0], 0.0), float(entry.get('created_at') or 0.0))
         artists.setdefault(parts[0], {}).setdefault(parts[1], []).append({'file': parts[-1], 'relative': entry['relative']})
+    from meloshelf.application.album_covers import album_key
+    pairs = [(album, name) for name, grouped in artists.items() for album in grouped]
+    manual_keys = {row['key'] for row in server.covers.decisions()}
+    verified = set()
+    for start in range(0, len(pairs), 300):
+        verified.update(pair for pair, state in server.covers.states(pairs[start:start + 300]).items()
+                        if state['state'] == 'verified')
     return {'dest': dest, 'review_count': review, 'organized_count': organized,
             'artists': [{'name': name, 'added': added.get(name, 0.0),
-                         'albums': [{'name': album, 'tracks': tracks, 'art': album_art(server, root, name, album, tracks)}
+                         'albums': [{'name': album, 'tracks': tracks, 'art': album_art(server, root, name, album, tracks,
+                                                                                   embedded_paths=embedded_paths,
+                                                                                   fast_embedded=(album, name) not in verified
+                                                                                   and album_key(album, name) not in manual_keys)}
                                     for album, tracks in albums.items()]}
                         for name, albums in artists.items()]}
 
 
-def album_art(server, root: Path, artist: str, album: str, tracks: list) -> dict:
+def album_art(server, root: Path, artist: str, album: str, tracks: list, *, embedded_paths: set[str] | None = None,
+              fast_embedded: bool = False) -> dict:
     """How sure MeloShelf is about an album's cover. Never asks the catalogue: a listing must stay instant."""
     paths = [str(root / track['relative']) for track in tracks]
-    found = server.album_art.lookup(album, artist, paths, network=False)
+    embedded_available = any(path in embedded_paths for path in paths) if embedded_paths is not None else None
+    if fast_embedded and embedded_available:
+        return {'state': 'confirmed', 'source': 'embedded', 'embeddable': True}
+    found = server.album_art.lookup(album, artist, paths, network=False, metadata_only=True,
+                                    embedded_available=embedded_available)
     out = {'state': found['state'], 'source': found.get('source', ''), 'embeddable': bool(found.get('embeddable', False))}
     if found.get('chosen'):
         out['chosen'] = True

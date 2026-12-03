@@ -102,6 +102,50 @@ def test_bulk_enrichment_finds_covers_by_canonical_artist_and_album_and_labels_e
     assert status == 200 and image == JPEG
 
 
+def test_existing_embedded_cover_appears_on_album_card_without_catalogue_search(tmp_path):
+    from mutagen.id3 import APIC, ID3
+    music = tmp_path / 'Music'
+    song = write_mp3(music / 'song.mp3', tags={'title': 'Song', 'artist': 'Lecrae', 'album': 'Anomaly'})
+    tags = ID3(song)
+    tags.add(APIC(encoding=3, mime='image/jpeg', type=3, desc='front', data=JPEG))
+    tags.save(song)
+    server, base = start(tmp_path)
+    test_app = {'server': server, 'base': base}
+    try:
+        server.jobs.wait(server.jobs.start_scan(str(music))['job_id'], 30)
+        SEARCHES.clear()
+        assert post(test_app, '/api/albums/enrich')[0] == 202
+        assert finish(test_app)['state'] == 'done'
+        album = albums(test_app)['Anomaly']
+        assert album['cover']['url'].startswith('/api/album-art/image?')
+        assert get(test_app, album['cover']['url'])[1] == JPEG
+        assert SEARCHES == []
+    finally:
+        stop(server)
+
+
+def test_embedded_cover_is_not_borrowed_from_another_artist_with_same_album_title(tmp_path):
+    from mutagen.id3 import APIC, ID3
+    music = tmp_path / 'Music'
+    pictured = write_mp3(music / 'a.mp3', tags={'title': 'A', 'artist': 'Lecrae', 'album': 'Shared'})
+    write_mp3(music / 'b.mp3', tags={'title': 'B', 'artist': 'Kygo', 'album': 'Shared'})
+    tags = ID3(pictured)
+    tags.add(APIC(encoding=3, mime='image/jpeg', type=3, desc='front', data=JPEG))
+    tags.save(pictured)
+    server, base = start(tmp_path)
+    test_app = {'server': server, 'base': base}
+    try:
+        server.jobs.wait(server.jobs.start_scan(str(music))['job_id'], 30)
+        assert post(test_app, '/api/albums/enrich')[0] == 202
+        assert finish(test_app)['state'] == 'done'
+        found = get(test_app, '/api/albums?limit=100')[1]['albums']
+        by_artist = {album['artist']: album for album in found}
+        assert by_artist['Lecrae']['cover']['art']['source'] == 'embedded'
+        assert by_artist['Kygo']['cover']['art']['state'] == 'missing'
+    finally:
+        stop(server)
+
+
 def test_album_pass_pauses_then_resumes_with_cached_results(app):
     entered, release = threading.Event(), threading.Event()
     original = app['server'].album_art.lookup

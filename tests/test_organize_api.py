@@ -187,6 +187,27 @@ def test_the_library_labels_each_album_cover_honestly(app):
     assert album_of(view, 'Queen', 'A Night at the Opera')['art']['state'] == 'missing'
 
 
+def test_library_listing_uses_scanned_embedded_art_without_opening_audio(app, monkeypatch):
+    from mutagen.id3 import APIC, ID3
+    from meloshelf.application import album_art as album_art_module
+    begin(app)
+    copy = app['dest'] / 'Lecrae' / 'Anomaly' / '01 - Give In.mp3'
+    tags = ID3(copy)
+    tags.add(APIC(encoding=3, mime='image/jpeg', type=3, desc='front', data=JPEG))
+    tags.save(copy)
+    with app['server'].database.write() as db:
+        db.execute('UPDATE tracks SET embedded_art=1 WHERE path=?', (str(copy),))
+    monkeypatch.setattr(album_art_module, 'read_cover', lambda path: (_ for _ in ()).throw(AssertionError('listing opened audio')))
+    original = app['server'].covers.cover_origin
+    def no_repeated_cover_lookup(album, artist):
+        if (album, artist) == ('Anomaly', 'Lecrae'):
+            raise AssertionError('listing repeated album cover lookup')
+        return original(album, artist)
+    monkeypatch.setattr(app['server'].covers, 'cover_origin', no_repeated_cover_lookup)
+    _, view = call(app, 'GET', '/api/organize/library')
+    assert album_of(view, 'Lecrae', 'Anomaly')['art']['state'] == 'confirmed'
+
+
 def test_a_suggested_cover_can_be_previewed_then_accepted(app):
     begin(app)
     status, _, raw = request(app['base'], 'GET', '/api/organize/art/image?album=Anomaly&artist=Lecrae')

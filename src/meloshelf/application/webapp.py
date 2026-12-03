@@ -144,7 +144,8 @@ class MeloShelfServer(ThreadingHTTPServer):
         self.album_art=AlbumArtService(self.store,self.covers,self.artwork,self.db_path.parent/'organize-covers',search=self._release_group_search,fallbacks=self._art_extras)
         self.organizer=OrganizeService(self.database,self.jobs,tagger=write_tags,covers=self.album_art,metadata=self._settle_release_facts)
         from meloshelf.application.photo_batch import PhotoBatch
-        self.photo_batch=PhotoBatch(self.store,self.repo,self.photos,identity_client=self._artist_client_for_pictures)
+        self.photo_batch=PhotoBatch(self.store,self.repo,self.photos,identity_client=self._artist_client_for_pictures,
+                                    identity_busy=lambda: bool(getattr(self,'enrichment_thread',None) and self.enrichment_thread.is_alive()))
         from meloshelf.application.album_enrichment import AlbumEnrichment
         self.album_enrichment=AlbumEnrichment(self.store,self.repo,self.album_art)
         from meloshelf.application.preview_cleanup import PreviewCleanup

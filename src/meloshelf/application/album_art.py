@@ -45,7 +45,8 @@ class AlbumArtService:
 
     # ── looking up ───────────────────────────────────────────────────────
 
-    def lookup(self, album: str, artist: str, paths=(), *, network: bool = True, year: str = '', check_held: bool = True) -> dict:
+    def lookup(self, album: str, artist: str, paths=(), *, network: bool = True, year: str = '', check_held: bool = True,
+               metadata_only: bool = False, embedded_available: bool | None = None) -> dict:
         album, artist = (album or '').strip(), (artist or '').strip()
         if not album:
             return {'state': 'missing', 'source': ''}
@@ -67,11 +68,32 @@ class AlbumArtService:
                 out.update(source=accepted['provider'], chosen=True, embeddable=False,
                            attribution={k: accepted.get(k, '') for k in ('provider', 'source_url', 'terms_url', 'license', 'author')})
             return out
-        for path in paths:
-            embedded = read_cover(path)
-            if embedded:
-                return {'state': 'confirmed', 'source': 'embedded', 'content_type': embedded[0], 'data': embedded[1], 'embeddable': True}
+        standing = self.covers._standing(album, artist) if hasattr(self.covers, '_standing') else None
+        if standing is not None and standing['action'] == 'clear':
+            return {'state': 'missing', 'source': 'user'}
+        if metadata_only:
+            has_embedded = embedded_available if embedded_available is not None else bool(self._embedded_paths(album, artist))
+            if has_embedded:
+                return {'state': 'confirmed', 'source': 'embedded', 'embeddable': True}
+        else:
+            for path in (*paths, *self._embedded_paths(album, artist)):
+                embedded = read_cover(path)
+                if embedded:
+                    return {'state': 'confirmed', 'source': 'embedded', 'content_type': embedded[0], 'data': embedded[1], 'embeddable': True}
         return self._catalogue(album, artist, network, str(year or '')[:4])
+
+    def _embedded_paths(self, album: str, artist: str):
+        """Existing local art for this canonical album, without copying image bytes into another cache."""
+        from meloshelf.domain.primary_artist import analyse_credit, known_artists
+        if not hasattr(self.covers, 'database'):
+            return []
+        with self.covers.database.read() as db:
+            rows = db.execute("SELECT path, artist, album FROM tracks WHERE album=? COLLATE NOCASE AND embedded_art=1",
+                              (album,)).fetchall()
+        rows = [r for r in rows if canonical_key(r['album']) == canonical_key(album)]
+        known = known_artists([artist, *(r['artist'] for r in rows)])
+        wanted = canonical_key(artist)
+        return [r['path'] for r in rows if canonical_key(analyse_credit(r['artist'], known=known).primary) == wanted]
 
     @staticmethod
     def _year_of(date: str) -> str:
