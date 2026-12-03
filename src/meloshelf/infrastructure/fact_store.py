@@ -91,7 +91,8 @@ class FactStore:
                                     AND EXISTS (SELECT 1 FROM tracks AS t JOIN match_results AS m ON m.path=t.path
                                         WHERE t.path=fact.entity_key AND m.recording_status IN ('AUTO_APPROVED','USER_APPROVED')
                                           AND m.file_size=t.size AND m.file_mtime_ns=t.mtime_ns
-                                          AND (COALESCE(m.instance_id,'')=''
+                                          AND (NOT EXISTS (SELECT 1 FROM file_instances AS fi
+                                                           WHERE fi.path=t.path AND fi.state='present')
                                                OR EXISTS (SELECT 1 FROM file_instances AS fi
                                                           WHERE fi.path=t.path AND fi.state='present'
                                                             AND fi.instance_id=m.instance_id)))""", self.FILL).fetchall()
@@ -113,6 +114,26 @@ class FactStore:
         with self.database.write() as db:
             return db.execute("""DELETE FROM metadata_facts WHERE entity_kind='track'
                                  AND entity_key NOT IN (SELECT path FROM tracks)""").rowcount
+
+    def mark_stale_tracks(self) -> int:
+        """Retire provider facts when the approved recording no longer belongs to this file instance.
+
+        Human facts remain as history; a new approval can rebuild provider facts. Legacy
+        path-only matches are not trusted once a file instance is registered.
+        """
+        with self.database.write() as db:
+            return db.execute("""UPDATE metadata_facts SET status='suggested'
+                WHERE entity_kind='track' AND provider='musicbrainz' AND status='current'
+                  AND EXISTS (SELECT 1 FROM tracks t WHERE t.path=metadata_facts.entity_key)
+                  AND NOT EXISTS (SELECT 1 FROM tracks t JOIN match_results m ON m.path=t.path
+                    WHERE t.path=metadata_facts.entity_key
+                      AND m.recording_status IN ('AUTO_APPROVED','USER_APPROVED')
+                      AND m.file_size=t.size AND m.file_mtime_ns=t.mtime_ns
+                      AND (NOT EXISTS (SELECT 1 FROM file_instances fi
+                                       WHERE fi.path=t.path AND fi.state='present')
+                           OR EXISTS (SELECT 1 FROM file_instances fi
+                                      WHERE fi.path=t.path AND fi.state='present'
+                                        AND fi.instance_id=m.instance_id)))""").rowcount
 
     def drop_signatures(self, keys) -> int:
         """Forget the settled-album markers of albums that left the library."""

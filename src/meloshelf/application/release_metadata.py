@@ -66,6 +66,12 @@ class ReleaseMetadata:
                                            m.data, m.selected_recording_id, m.recording_status
                                     FROM match_results m JOIN tracks t ON t.path = m.path
                                     WHERE m.recording_status IN ({','.join('?' * len(APPROVED))})
+                                      AND m.file_size=t.size AND m.file_mtime_ns=t.mtime_ns
+                                      AND (NOT EXISTS (SELECT 1 FROM file_instances fi
+                                                       WHERE fi.path=t.path AND fi.state='present')
+                                           OR EXISTS (SELECT 1 FROM file_instances fi
+                                                      WHERE fi.path=t.path AND fi.state='present'
+                                                        AND fi.instance_id=m.instance_id))
                                     ORDER BY t.album, t.artist, t.path""", APPROVED)
             current, rows = None, []
             for row in cursor:
@@ -160,6 +166,7 @@ class ReleaseMetadata:
         now = self.clock()
         manual = self._manual()
         summary['facts_removed'] = self.facts.drop_missing_tracks()
+        summary['facts_stale'] = self.facts.mark_stale_tracks()
         summary['facts_written'] = self._write_human(manual, now)
         self._flush()
         signatures = self._stored_signatures()
