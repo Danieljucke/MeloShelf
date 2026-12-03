@@ -308,6 +308,10 @@ Organized music/
 | Fanart.tv (optional) | Fallback artist and album images | Your own key |
 | TheAudioDB (optional) | Fallback images | A premium key. Not tested. |
 
+TheAudioDB's shared free key is not used by MeloShelf. Its [published terms](https://www.theaudiodb.com/docs_terms_of_use.php) describe free use for development projects and
+restrict app-store publication; they do not clearly cover this public Windows distribution. MusicBrainz artist-image links
+are not used as photo licences: an image needs independent identity, source and usage-rights evidence before automatic display.
+
 No cover is written into your files unless you switch on **Write covers into my organized copies**; then only a cover MeloShelf
 can confirm is written, and an image you upload yourself. The Cover Art Archive states that its images are copyrighted by
 their owners and grants no licence. A cover you accept from a catalogue is stored as your choice together with its source. Images from optional providers are display-only and are never embedded. Accepting one
