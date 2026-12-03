@@ -39,6 +39,9 @@ It runs on your own computer. The interface opens in your web browser and is ser
   Artist photographs come from Wikimedia Commons with attribution. Each image is labelled by how sure MeloShelf is, and a cover
   whose album has several editions is only a suggestion. On an artist page you can say **Not this photo**, use **your own
   photo**, or go back to the automatic one. When nothing trustworthy is found, MeloShelf says so instead of guessing.
+  Opening an existing library also queues missing pictures in the background when automatic pictures and MusicBrainz are
+  configured. You can pause and resume a picture search in Settings. Saved pictures display from the local application
+  cache on later launches, including when offline.
 - **Details from the release.** For songs it recognised, MeloShelf reads the track number, disc, date, album artist and ISRC from
   the one MusicBrainz release your songs agree on, and fills them in on the organized copy only where the file has none. It
   never replaces a tag, never guesses between editions, and never writes anything from an uncertain match.
@@ -252,6 +255,8 @@ Open **Settings**. Each change is saved as soon as you make it, and the page con
   **Sure (recommended)** suits most people, and **Fairly sure** sorts more songs on their own, so a few may need fixing
   later.
 - **Find album covers and artist photos.** Only pictures MeloShelf is sure about are added.
+- **Preview and temporary work.** The Clear preview work button shows a confirmation and removes only finished scan records
+  explicitly created for organization previews. It preserves songs, corrections, pictures, active jobs and move recovery.
 - **Write covers into my organized copies.** Off by default. Covers are shown either way, but cover images belong to their
   owners, so MeloShelf writes one into your files only if you switch this on. It applies to later runs and can be switched off again.
 - **Look songs up by their name.** For songs in Needs Review, the title and artist in the file name are sent to

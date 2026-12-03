@@ -20,10 +20,12 @@ CONSECUTIVE_FAILURES = 2
 
 
 class PhotoBatch:
-    def __init__(self, store, repo, photos, *, clock=time.time):
+    def __init__(self, store, repo, photos, *, identity_client=None, clock=time.time):
         self.store, self.repo, self.photos, self.clock = store, repo, photos, clock
+        self.identity_client = identity_client
         self._thread = None
         self._cancel = threading.Event()
+        self._pause = threading.Event()
         self._lock = threading.Lock()
         saved = self.store.get_setting(SETTING, None)
         if isinstance(saved, dict) and saved.get('state') in ('running', 'cancelling'):
@@ -44,8 +46,9 @@ class PhotoBatch:
         current = ','.join(sorted(c.name for c in self.photos.extras()))
         with self.repo.database.read() as db:
             # A stored 'no photograph' stays final, unless an optional source has been switched on since it was given.
-            known = {r['mb_artist_id'] for r in db.execute('SELECT mb_artist_id, status, reason FROM artist_images')
-                     if r['status'] not in self.photos.NEGATIVE or not current or self.photos._answered_with(r['reason']) == current}
+            known = {r['mb_artist_id'] for r in db.execute('SELECT mb_artist_id, status, reason, fetched_at FROM artist_images')
+                     if (r['status'] != 'none' or self.clock() - (r['fetched_at'] or 0) < 30 * 86400)
+                     and (r['status'] not in self.photos.NEGATIVE or not current or self.photos._answered_with(r['reason']) == current)}
         ids, seen = [], set()
         for a in self.repo.identity_records():          # one pass over the credits, after a person's rejections and merges
             mb = a.get('mb_artist_id')
@@ -60,6 +63,7 @@ class PhotoBatch:
                 return {'started': False, 'code': 'photo_batch_running'}
             ids = self.pending()
             self._cancel.clear()
+            self._pause.clear()
             self._save({'state': 'running', 'done': 0, 'total': len(ids), 'counts': {}, 'started_at': self.clock()})
             self._thread = threading.Thread(target=self._run, args=(ids,), name='photo-batch', daemon=True)
             self._thread.start()
@@ -68,6 +72,9 @@ class PhotoBatch:
     def cancel(self) -> None:
         self._cancel.set()
 
+    def pause(self) -> None:
+        self._pause.set()
+
     def wait(self, timeout=None) -> bool:
         if self._thread:
             self._thread.join(timeout)
@@ -75,6 +82,16 @@ class PhotoBatch:
         return True
 
     def _run(self, ids: list[str]) -> None:
+        # Existing tagged artists may have never passed through acoustic recognition. Resolve a bounded set
+        # off the request thread, then fetch photos only for names with an unambiguous strong link.
+        client = self.identity_client() if callable(self.identity_client) else self.identity_client
+        if client is not None and not self._cancel.is_set():
+            try:
+                from meloshelf.application.artist_lookup import ArtistLookup
+                ArtistLookup(self.repo.database, client).run(limit=200)
+                ids = self.pending()
+            except Exception:
+                log.warning('photo pass: artist identity lookup failed', exc_info=True)
         counts: dict = {}
         started = self.status().get('started_at')
         failures = done = 0
@@ -83,6 +100,9 @@ class PhotoBatch:
         for mb in ids:
             if self._cancel.is_set():
                 state = 'cancelled'
+                break
+            if self._pause.is_set():
+                state = 'paused'
                 break
             try:
                 result = self.photos.ensure(mb, verified_ids=verified)['status']

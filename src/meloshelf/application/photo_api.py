@@ -97,10 +97,11 @@ def batch_start(server) -> tuple[int, dict]:
 
 
 def batch_control(server, payload: dict) -> tuple[int, dict]:
-    if payload.get('action') != 'cancel':
-        return 400, ec.body('organize_action_invalid')
-    server.photo_batch.cancel()
-    return 200, {'ok': True}
+    action = payload.get('action')
+    if action == 'cancel':server.photo_batch.cancel();return 200, {'ok': True}
+    if action == 'pause':server.photo_batch.pause();return 200, {'ok': True}
+    if action == 'resume':return batch_start(server)
+    return 400, ec.body('organize_action_invalid')
 
 
 def profile(server, name: str) -> tuple[int, dict]:

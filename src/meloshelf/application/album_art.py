@@ -18,6 +18,7 @@ from meloshelf.infrastructure.atomic_file import write_atomic
 from meloshelf.infrastructure.tag_writer import read_cover
 
 RETRY_AFTER = 7 * 24 * 3600          # a catalogue that found nothing is not asked again for a week
+SEARCH_CACHE_VERSION = 3             # refresh old misses and choices that preferred a same-title single
 MIN_SCORE = 90
 RELEASE_TYPES = ('Album', 'EP', 'Single')
 EXCLUDED_TYPES = {'Live', 'Compilation', 'Remix', 'DJ-mix', 'Mixtape/Street', 'Demo', 'Interview', 'Audiobook', 'Spokenword'}
@@ -108,7 +109,9 @@ class AlbumArtService:
         typed = [h for h in fits if h.get('primary_type') in RELEASE_TYPES]
         if len(fits) == 1 and typed and not doubtful_tag and not doubtful(fits[0]):
             return {'group_id': fits[0]['group_id'], 'state': 'confirmed', 'primary_type': fits[0]['primary_type']}
-        best = sorted(fits, key=lambda h: (doubtful(h), -h.get('score', 0), h.get('first_release_date') or '9999'))[0]
+        type_order = {'Album': 0, 'EP': 1, 'Single': 2}
+        best = sorted(fits, key=lambda h: (doubtful(h), type_order.get(h.get('primary_type'), 3),
+                                          -h.get('score', 0), h.get('first_release_date') or '9999'))[0]
         return {'group_id': best['group_id'], 'state': 'plausible', 'primary_type': best.get('primary_type', '')}
 
     def _catalogue(self, album: str, artist: str, network: bool = True, year: str = '') -> dict:
@@ -116,7 +119,8 @@ class AlbumArtService:
             return {'state': 'missing', 'source': ''}
         key = 'album_art_search:' + _key(album, artist)
         remembered = self.store.get_setting(key, None)
-        if isinstance(remembered, dict) and self.clock() - remembered.get('at', 0) < RETRY_AFTER \
+        if isinstance(remembered, dict) and remembered.get('version') == SEARCH_CACHE_VERSION \
+                and self.clock() - remembered.get('at', 0) < RETRY_AFTER \
                 and (not year or remembered.get('year', year) == year):
             choice = remembered
         elif not network:
@@ -126,7 +130,8 @@ class AlbumArtService:
                 hits = self.search(album, artist) or []
             except Exception:                      # offline, rate limited, malformed: the cover stays missing, nothing is remembered
                 return {'state': 'missing', 'source': ''}
-            choice = {**self._choose(hits, album, artist, year), 'at': self.clock(), 'year': year}
+            choice = {**self._choose(hits, album, artist, year), 'at': self.clock(), 'year': year,
+                      'version': SEARCH_CACHE_VERSION}
             self.store.set_setting(key, choice)
         group = choice.get('group_id') or ''
         if not group:

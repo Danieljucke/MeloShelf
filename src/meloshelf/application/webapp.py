@@ -5,6 +5,7 @@ import os
 import re
 import secrets
 import sqlite3
+import threading
 from pathlib import Path
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
@@ -143,9 +144,39 @@ class MeloShelfServer(ThreadingHTTPServer):
         self.album_art=AlbumArtService(self.store,self.covers,self.artwork,self.db_path.parent/'organize-covers',search=self._release_group_search,fallbacks=self._art_extras)
         self.organizer=OrganizeService(self.database,self.jobs,tagger=write_tags,covers=self.album_art,metadata=self._settle_release_facts)
         from meloshelf.application.photo_batch import PhotoBatch
-        self.photo_batch=PhotoBatch(self.store,self.repo,self.photos)
+        self.photo_batch=PhotoBatch(self.store,self.repo,self.photos,identity_client=self._artist_client_for_pictures)
         from meloshelf.application.album_enrichment import AlbumEnrichment
         self.album_enrichment=AlbumEnrichment(self.store,self.repo,self.album_art)
+        from meloshelf.application.preview_cleanup import PreviewCleanup
+        self.preview_cleanup=PreviewCleanup(self.database,self.store)
+        self._artwork_auto_started=False
+        self._artwork_auto_lock=threading.Lock()
+
+    def start_missing_artwork(self):
+        """Queue one background pass after the library is opened, never on the request thread."""
+        with self._artwork_auto_lock:
+            if self._artwork_auto_started:return
+            self._artwork_auto_started=True
+        def launch():
+            try:
+                if (not self.store.automation_settings()['auto_pictures'] or
+                        not self.config.musicbrainz_user_agent()[0] or self.repo.count_tracks() == 0):
+                    with self._artwork_auto_lock:self._artwork_auto_started=False
+                    return
+                self.photo_batch.start()
+                self.album_enrichment.start()
+            except Exception:
+                log.warning('automatic artwork pass could not start',exc_info=True)
+        threading.Thread(target=launch,name='auto-artwork',daemon=True).start()
+
+    def _artist_client_for_pictures(self):
+        if self.artist_client is not None:
+            return self.artist_client
+        agent = self.config.musicbrainz_user_agent()[0]
+        if not agent:
+            return None
+        from meloshelf.infrastructure.music_api import MusicBrainzClient
+        return MusicBrainzClient(agent)
 
     METADATA_REQUESTS_PER_RUN = 300     # new MusicBrainz release lookups one organize run may make (about six minutes at the shared rate)
 
@@ -368,7 +399,9 @@ class ApiHandler(BaseHTTPRequestHandler):
         if route in ('/','/index.html'):return self._page()
         if route.startswith('/api/organize/') and route!='/api/organize/art/image':
             from meloshelf.application import organize_api
-            return handler_json(self,*organize_api.get(server,route,q))
+            result=organize_api.get(server,route,q)
+            if route=='/api/organize/library':server.start_missing_artwork()
+            return handler_json(self,*result)
         if route=='/api/status':return handler_json(self,200,server.jobs.status())
         if route=='/api/activity':return handler_json(self,200,server.jobs.activity())
         if route=='/api/config':
@@ -378,6 +411,7 @@ class ApiHandler(BaseHTTPRequestHandler):
               'fpcalc_available':summary['fpcalc']['configured'],
               'acoustid_configured':summary['acoustid']['configured'],
               'musicbrainz_configured':summary['musicbrainz']['configured'],
+              'setup_dismissed_issue':server.store.get_setting('setup_dismissed_issue',''),
               'configuration':summary,
               'instance':{'process':os.getpid(),'port':server.server_address[1]},
               'max_identify_batch':MAX_IDENTIFY_BATCH})
@@ -537,6 +571,8 @@ class ApiHandler(BaseHTTPRequestHandler):
             self.send_header('Content-Length',str(len(data)));self.end_headers();self.wfile.write(data);return
         if route=='/api/settings':
             return handler_json(self,200,server.store.automation_settings())
+        if route=='/api/preview-work':
+            return handler_json(self,200,server.preview_cleanup.preview())
         if route=='/api/artist-identities':
             limit,offset=_paging(q)
             artists,total=server.repo.artist_identities(limit=limit,offset=offset,query=_text(q,'q'))
@@ -616,6 +652,9 @@ class ApiHandler(BaseHTTPRequestHandler):
         if path in ('/api/albums/enrich','/api/albums/enrich/control'):
             from meloshelf.application import album_art_api
             return handler_json(self,*(album_art_api.start(self.server) if path=='/api/albums/enrich' else album_art_api.control(self.server,payload)))
+        if path=='/api/preview-work/clear':
+            if payload.get('confirm') is not True:return handler_json(self,400,errors.body('confirmation_required'))
+            return handler_json(self,200,self.server.preview_cleanup.clear())
         if path=='/api/scan':
             folder=payload.get('folder')
             if not isinstance(folder,str) or not folder.strip() or not Path(folder).expanduser().is_dir():
@@ -637,6 +676,12 @@ class ApiHandler(BaseHTTPRequestHandler):
             try:reevaluated=self.server.store.update_automation_settings(payload)
             except ValueError as exc:return handler_json(self,400,errors.from_text(exc))
             return handler_json(self,200,{'settings':self.server.store.automation_settings(),'reevaluated':reevaluated})
+        if path=='/api/config/setup-dismiss':
+            issue=payload.get('issue')
+            if issue not in ('fpcalc','acoustid','fpcalc|acoustid'):
+                return handler_json(self,400,errors.body('invalid_json'))
+            self.server.store.set_setting('setup_dismissed_issue',issue)
+            return handler_json(self,200,{'dismissed':issue})
         if path=='/api/config':
             try:
                 for name,value in payload.items():

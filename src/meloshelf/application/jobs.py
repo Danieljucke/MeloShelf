@@ -72,7 +72,7 @@ class JobService:
 
     # ── commands ─────────────────────────────────────────────────────────────
 
-    def start_scan(self, folder: str) -> dict:
+    def start_scan(self, folder: str, *, purpose: str = '') -> dict:
         root = str(Path(folder).expanduser().resolve())
         with self._lock:
             running = self._running('scan')
@@ -85,7 +85,7 @@ class JobService:
             if unfinished:
                 self._launch(unfinished)
                 return {'started': True, 'job_id': unfinished['id'], 'resumed': True}
-            job_id = self.store.create('scan', root=root)
+            job_id = self.store.create('scan', root=root, params={'purpose': 'organize_preview'} if purpose == 'organize_preview' else None)
             self._launch(self.store.get(job_id))
             return {'started': True, 'job_id': job_id, 'resumed': False}
 

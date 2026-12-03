@@ -112,6 +112,27 @@ def test_the_catalogue_is_asked_once_per_album(tmp_path):
     assert searcher.calls == 1
 
 
+def test_old_negative_catalogue_answer_is_refreshed_for_existing_library(tmp_path):
+    searcher = Searcher([{'group_id': GROUP, 'title': 'Anomaly', 'artist': 'Lecrae', 'score': 100}])
+    svc = service(tmp_path, cache=FakeCache({GROUP: ('image/jpeg', JPEG)}), search=searcher, clock=lambda: 1000)
+    svc.store.set_setting('album_art_search:anomaly|lecrae', {'group_id': '', 'state': 'missing', 'at': 999, 'year': ''})
+    assert svc.lookup('Anomaly', 'Lecrae')['state'] == 'plausible'
+    assert searcher.calls == 1
+
+
+def test_same_title_album_is_preferred_to_single_but_remains_a_suggestion(tmp_path):
+    album_group = 'aaaaaaaa-2222-3333-4444-555555555555'
+    hits = [
+        {'group_id': GROUP, 'title': 'Dangerous Woman', 'artist': 'Ariana Grande', 'score': 100,
+         'primary_type': 'Single', 'first_release_date': '2016-03-11'},
+        {'group_id': album_group, 'title': 'Dangerous Woman', 'artist': 'Ariana Grande', 'score': 100,
+         'primary_type': 'Album', 'first_release_date': '2016-05-20'},
+    ]
+    svc = service(tmp_path, cache=FakeCache({album_group: ('image/jpeg', JPEG)}), search=Searcher(hits))
+    found = svc.lookup('Dangerous Woman', 'Ariana Grande', year='2016')
+    assert found['state'] == 'plausible' and found['group_id'] == album_group
+
+
 def test_accepting_a_suggestion_makes_it_the_persons_confirmed_choice(tmp_path):
     covers = FakeCovers()
     svc = service(tmp_path, covers=covers, cache=FakeCache({GROUP: ('image/jpeg', JPEG)}),

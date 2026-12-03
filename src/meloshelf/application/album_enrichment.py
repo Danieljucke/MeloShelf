@@ -16,6 +16,7 @@ class AlbumEnrichment:
         self.store, self.repo, self.art, self.clock = store, repo, art, clock
         self._thread = None
         self._cancel = threading.Event()
+        self._pause = threading.Event()
         self._lock = threading.Lock()
         saved = self.store.get_setting(SETTING, None)
         if isinstance(saved, dict) and saved.get('state') in ('running', 'cancelling'):      # the process that ran it is gone
@@ -43,6 +44,7 @@ class AlbumEnrichment:
                 return {'started': False, 'code': 'album_enrichment_running'}
             pairs = self.pairs()
             self._cancel.clear()
+            self._pause.clear()
             self._save({'state': 'running', 'done': 0, 'total': len(pairs), 'counts': {}, 'started_at': self.clock()})
             self._thread = threading.Thread(target=self._run, args=(pairs,), name='album-enrichment', daemon=True)
             self._thread.start()
@@ -50,6 +52,9 @@ class AlbumEnrichment:
 
     def cancel(self) -> None:
         self._cancel.set()
+
+    def pause(self) -> None:
+        self._pause.set()
 
     def wait(self, timeout=None) -> bool:
         thread = self._thread
@@ -65,8 +70,9 @@ class AlbumEnrichment:
             self._save({'state': 'cancelling' if self._cancel.is_set() else 'running', 'done': done, 'total': total, 'counts': counts,
                         'started_at': started})
         try:
-            summary = self.art.enrich(pairs, should_cancel=self._cancel.is_set, on_progress=progress)
-            self._save({'state': 'cancelled' if summary['cancelled'] else 'done', 'done': summary['done'], 'total': summary['total'],
+            summary = self.art.enrich(pairs, should_cancel=lambda: self._cancel.is_set() or self._pause.is_set(), on_progress=progress)
+            self._save({'state': ('cancelled' if self._cancel.is_set() else 'paused') if summary['cancelled'] else 'done',
+                        'done': summary['done'], 'total': summary['total'],
                         'counts': summary['counts'], 'started_at': started})
         except Exception:                      # the worker must always end in a recorded state
             current = self.status()

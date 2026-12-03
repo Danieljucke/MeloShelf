@@ -90,6 +90,10 @@ def main(argv=None) -> int:
         from meloshelf.application.organize_api import choose_folder_dialog
         print(choose_folder_dialog(argv[1] if len(argv) > 1 else 'Choose a folder'), end='')
         return 0
+    if '--no-browser' in argv:
+        # Explicit command-line runs use the supplied database and never reuse the desktop instance.
+        from meloshelf.__main__ import main as serve
+        return serve(argv)
     folder = data_dir()
     _prepare_streams(folder)
     state = folder / 'instance.json'

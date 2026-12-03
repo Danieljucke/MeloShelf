@@ -476,7 +476,7 @@ class OrganizeService:
                 return {'ok': False, 'code': 'organize_running'}
             if not os.path.isdir(source):
                 return {'ok': False, 'code': 'folder_not_found'}
-            started = self.jobs.start_scan(source)
+            started = self.jobs.start_scan(source, purpose='organize_preview')
             if started.get('job_id'):
                 self.jobs.wait(started['job_id'], 600)
         items = self.all_decisions(source, dest)

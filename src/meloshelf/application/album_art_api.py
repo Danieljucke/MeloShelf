@@ -14,10 +14,11 @@ def start(server) -> tuple[int, dict]:
 
 
 def control(server, payload: dict) -> tuple[int, dict]:
-    if payload.get('action') != 'cancel':
-        return 400, ec.body('organize_action_invalid')
-    server.album_enrichment.cancel()
-    return 200, {'ok': True}
+    action = payload.get('action')
+    if action == 'cancel':server.album_enrichment.cancel();return 200, {'ok': True}
+    if action == 'pause':server.album_enrichment.pause();return 200, {'ok': True}
+    if action == 'resume':return start(server)
+    return 400, ec.body('organize_action_invalid')
 
 
 def image(server, album: str, artist: str):

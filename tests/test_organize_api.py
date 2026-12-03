@@ -1,5 +1,6 @@
 """The organizer through the real HTTP layer: validation, token protection, a full run, review and resolve."""
 import json
+import shutil
 import threading
 import time
 
@@ -73,6 +74,25 @@ def test_a_destination_inside_the_source_is_refused_with_a_stable_code(app):
     status, body = call(app, 'POST', '/api/organize/start', {'source': str(app['source']), 'dest': str(app['source'])})
     assert status == 400 and body['code'] == 'destination_is_source'
     assert not (app['source'] / 'Organized').exists()
+
+
+def test_preview_cleanup_then_new_folder_preview_keeps_sources_separate(app, tmp_path):
+    first = next(app['source'].rglob('*.mp3'))
+    original = first.read_bytes()
+    status, plan_a = call(app, 'POST', '/api/organize/preview',
+                          {'source': str(app['source']), 'dest': str(app['dest']), 'scan': True})
+    assert status == 200 and plan_a['total'] > 1
+    status, cleanup = call(app, 'GET', '/api/preview-work')
+    assert status == 200 and cleanup['obsolete_previews'] == 1
+    status, cleared = call(app, 'POST', '/api/preview-work/clear', {'confirm': True})
+    assert status == 200 and cleared['cleared_previews'] == 1
+    folder_b = tmp_path / 'folder-b'
+    folder_b.mkdir()
+    shutil.copy2(first, folder_b / first.name)
+    status, plan_b = call(app, 'POST', '/api/organize/preview',
+                          {'source': str(folder_b), 'dest': str(app['dest']), 'scan': True})
+    assert status == 200 and plan_b['total'] == 1
+    assert first.read_bytes() == original
 
 
 def test_starting_needs_the_session_token(app):

@@ -121,11 +121,11 @@ def test_recognition_configuration_has_one_settings_interface():
     assert 'id="cfgFpcalc"' in expert[expert.index('id="recogSetup"'):expert.index('id="srcFanart"')]
 
 
-def test_settings_shows_the_profile_that_supplied_its_status():
+def test_settings_keeps_private_profile_path_out_of_everyday_ui():
     assert 'id="configProfile"' in settings_section()
     script = app_script()
     assert "$('configProfile').textContent" in script
-    assert 'body.database' in script[script.index('async function loadSetup()'):script.index('async function saveSetup(')]
+    assert 'body.database' not in script[script.index('async function loadSetup()'):script.index('async function saveSetup(')]
 
 
 def test_saved_key_does_not_claim_it_was_verified():
@@ -201,7 +201,9 @@ def test_picture_source_key_fields_are_write_only_password_inputs():
         field = re.search(rf'<input[^>]*id="{field_id}"[^>]*>', section).group(0)
         assert 'type="password"' in field, field_id
         assert 'value=' not in field, f'{field_id} is never pre-filled'
-    assert "saveSources" in app_script() and "$(id).value=''" in app_script()
+    script = app_script()
+    assert "const credentialFields=" in script and "if(await saveSetup({[name]:value}))" in script
+    assert "input.value=''" in script and "row.dataset.editing='false'" in script
 
 
 def test_setup_status_text_is_translated_again_on_a_language_switch():

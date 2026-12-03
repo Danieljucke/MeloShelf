@@ -71,6 +71,57 @@ def test_one_pass_fetches_a_photo_for_each_verified_canonical_artist(app):
     assert set(app['provider'].find_calls) == {KYGO, LECRAE}
 
 
+def test_photo_pass_pauses_then_resumes_without_refetching_finished_photo(app):
+    entered, release = threading.Event(), threading.Event()
+    original = app['server'].photos.ensure
+    calls = []
+    def slow(mb, **kwargs):
+        calls.append(mb)
+        if len(calls) == 1:
+            entered.set()
+            assert release.wait(5)
+        return original(mb, **kwargs)
+    app['server'].photos.ensure = slow
+    assert call(app, 'POST', '/api/artist-images/batch')[0] == 202
+    assert entered.wait(5)
+    assert call(app, 'POST', '/api/artist-images/batch/control', {'action': 'pause'})[0] == 200
+    release.set()
+    paused = wait(app)
+    assert paused['state'] == 'paused' and paused['done'] == 1
+    assert call(app, 'POST', '/api/artist-images/batch/control', {'action': 'resume'})[0] == 202
+    assert wait(app)['state'] == 'done'
+    assert len(calls) == 2
+
+
+def test_existing_tag_only_artist_is_identified_before_photo_fetch(tmp_path):
+    music = tmp_path / 'Music'
+    write_mp3(music / 'a.mp3', seed=1, tags={'title': 'T', 'artist': 'Kygo', 'album': 'A'})
+    provider = FakeProvider()
+    server, base = build(tmp_path, provider)
+    app = {'server': server, 'base': base, 'tmp': tmp_path}
+    class Client:
+        def search_artists(self, name):
+            return [{'mb_artist_id': KYGO, 'name': name, 'score': 100}]
+    server.artist_client = Client()
+    try:
+        server.jobs.wait(server.jobs.start_scan(str(music))['job_id'], 60)
+        assert identities(app)['Kygo'].get('mb_artist_id') is None
+        call(app, 'POST', '/api/artist-images/batch')
+        assert wait(app)['counts'] == {'available': 1}
+        assert identities(app)['Kygo']['image']['url']
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_old_missing_photo_is_eligible_for_another_batch(app):
+    from meloshelf.application.artist_photos import MISSING_RETRY_SECONDS
+    with app['server'].database.write() as db:
+        db.execute('INSERT INTO artist_images(mb_artist_id,status,reason,fetched_at) VALUES(?,?,?,?)',
+                   (KYGO, 'none', '', time.time() - MISSING_RETRY_SECONDS - 1))
+    assert KYGO in app['server'].photo_batch.pending()
+
+
 def test_licence_author_and_source_are_reported_with_the_photo(app):
     call(app, 'POST', '/api/artist-images/batch')
     wait(app)

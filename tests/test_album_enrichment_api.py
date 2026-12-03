@@ -102,6 +102,32 @@ def test_bulk_enrichment_finds_covers_by_canonical_artist_and_album_and_labels_e
     assert status == 200 and image == JPEG
 
 
+def test_album_pass_pauses_then_resumes_with_cached_results(app):
+    entered, release = threading.Event(), threading.Event()
+    original = app['server'].album_art.lookup
+    calls = []
+    def slow(album, artist, *args, **kwargs):
+        calls.append((album, artist))
+        if len(calls) == 1:
+            entered.set()
+            assert release.wait(5)
+        return original(album, artist, *args, **kwargs)
+    app['server'].album_art.lookup = slow
+    assert post(app, '/api/albums/enrich')[0] == 202
+    assert entered.wait(5)
+    assert post(app, '/api/albums/enrich/control', {'action': 'pause'})[0] == 200
+    release.set()
+    deadline = time.time() + 5
+    while time.time() < deadline:
+        paused = get(app, '/api/albums/enrich/status')[1]
+        if paused['state'] == 'paused':break
+        time.sleep(.05)
+    assert paused['state'] == 'paused' and paused['done'] == 1
+    assert post(app, '/api/albums/enrich/control', {'action': 'resume'})[0] == 202
+    assert finish(app)['state'] == 'done'
+    assert len(SEARCHES) == 3
+
+
 def test_attribution_and_source_are_reported_for_a_found_cover(app):
     post(app, '/api/albums/enrich')
     finish(app)
