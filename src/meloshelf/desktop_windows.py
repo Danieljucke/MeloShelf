@@ -114,6 +114,9 @@ class NativePanel:
         for label, action in [('Retry', self.retry), ('Diagnostic log', self.open_log), ('Exit', host.window.destroy)]:
             button = Button()
             button.Text = label
+            button.ForeColor = ColorTranslator.FromHtml(fg)
+            button.BackColor = ColorTranslator.FromHtml('#262027' if dark else '#f4f0f3')
+            button.UseVisualStyleBackColor = False
             button.AutoSize = True
             button.MinimumSize = Size(88, 40)
             button.Font = Font('Segoe UI', 10)
