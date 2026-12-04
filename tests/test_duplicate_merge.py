@@ -172,4 +172,5 @@ def test_decoded_hash_does_not_round_distinct_float_audio_to_32_bit(world):
     evidence = DuplicateEvidence(db)
     a, b = evidence.inspect(source / 'a.wav'), evidence.inspect(dest / 'b.wav')
     assert a['decodable'] and b['decodable']
+    assert a['sample_rate']==44100 and a['channels']==1
     assert a['audio_sha256'] != b['audio_sha256']

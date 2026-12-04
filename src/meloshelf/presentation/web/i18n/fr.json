@@ -801,5 +801,21 @@
   "health.kind.invalid_numbers": "Track or disc numbers to review",
   "health.kind.orphaned_facts": "Orphaned metadata",
   "health.kind.conflicting_paths": "Conflicting file registrations",
-  "health.last_seen": "Last seen: {date}"
+  "health.last_seen": "Last seen: {date}",
+  "merge.enable": "Comparer avec la musique de destination",
+  "merge.note": "Vérifiez les doublons avant le déplacement. Tout remplacement exige votre choix explicite.",
+  "merge.incoming": "Entrant",
+  "merge.existing": "Existant",
+  "merge.title": "Vérifier les doublons",
+  "merge.evidence": "Éléments de preuve",
+  "merge.quality": "Recommandation",
+  "merge.keep_existing": "Garder l’existant",
+  "merge.use_incoming": "Utiliser l’entrant",
+  "merge.keep_both": "Garder les deux",
+  "merge.review_later": "Vérifier plus tard",
+  "merge.apply_equal": "Garder les copies identiques existantes",
+  "merge.safety": "Utiliser l’entrant conserve l’ancien fichier dans le stockage de récupération. Le fichier choisi garde ses propres tags et décisions. Vérifier plus tard laisse la source en place.",
+  "merge.internal": "Groupes de doublons à destination : {n}. Signalement uniquement.",
+  "merge.retained": "{n} fichiers source sont restés en place. Ils n’ont été ni déplacés ni supprimés.",
+  "merge.plan": "{moves} déplacements, {skips} sources en double conservées, {replacements} remplacements, {deferred} sources à revoir plus tard."
 }

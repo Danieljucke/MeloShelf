@@ -801,5 +801,21 @@
   "health.kind.invalid_numbers": "Track or disc numbers to review",
   "health.kind.orphaned_facts": "Orphaned metadata",
   "health.kind.conflicting_paths": "Conflicting file registrations",
-  "health.last_seen": "Last seen: {date}"
+  "health.last_seen": "Last seen: {date}",
+  "merge.enable": "移動先の既存の音楽と比較",
+  "merge.note": "移動前に重複を確認します。置き換えには明示的な選択が必要です。",
+  "merge.incoming": "取り込み元",
+  "merge.existing": "既存",
+  "merge.title": "重複の確認",
+  "merge.evidence": "根拠",
+  "merge.quality": "推奨",
+  "merge.keep_existing": "既存を保持",
+  "merge.use_incoming": "取り込み元を使用",
+  "merge.keep_both": "両方を保持",
+  "merge.review_later": "後で確認",
+  "merge.apply_equal": "同一の既存コピーを保持",
+  "merge.safety": "取り込み元を使用すると古いファイルは復旧用に保存されます。選んだファイルのタグと判断は保持されます。後で確認を選ぶと元の場所に残ります。",
+  "merge.internal": "移動先の重複グループ: {n}。報告のみです。",
+  "merge.retained": "元ファイル {n} 件をそのまま残しました。移動や削除はしていません。",
+  "merge.plan": "移動 {moves} 件、重複した元ファイルの保持 {skips} 件、置き換え {replacements} 件、後で確認 {deferred} 件。"
 }

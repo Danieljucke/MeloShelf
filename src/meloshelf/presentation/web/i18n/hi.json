@@ -801,5 +801,21 @@
   "health.kind.invalid_numbers": "Track or disc numbers to review",
   "health.kind.orphaned_facts": "Orphaned metadata",
   "health.kind.conflicting_paths": "Conflicting file registrations",
-  "health.last_seen": "Last seen: {date}"
+  "health.last_seen": "Last seen: {date}",
+  "merge.enable": "गंतव्य के मौजूदा संगीत से तुलना करें",
+  "merge.note": "स्थानांतरण से पहले डुप्लिकेट जाँचें। बदलने के लिए आपका स्पष्ट चयन आवश्यक है।",
+  "merge.incoming": "आने वाली फ़ाइल",
+  "merge.existing": "मौजूदा फ़ाइल",
+  "merge.title": "डुप्लिकेट समीक्षा",
+  "merge.evidence": "प्रमाण",
+  "merge.quality": "सुझाव",
+  "merge.keep_existing": "मौजूदा रखें",
+  "merge.use_incoming": "आने वाली उपयोग करें",
+  "merge.keep_both": "दोनों रखें",
+  "merge.review_later": "बाद में जाँचें",
+  "merge.apply_equal": "समान मौजूदा प्रतियाँ रखें",
+  "merge.safety": "आने वाली फ़ाइल चुनने पर पुरानी फ़ाइल रिकवरी में सुरक्षित रहती है। चुनी फ़ाइल के अपने टैग और निर्णय बने रहते हैं। बाद में जाँचने पर स्रोत वहीं रहता है।",
+  "merge.internal": "गंतव्य के डुप्लिकेट समूह: {n}। केवल सूचना दी गई है।",
+  "merge.retained": "{n} स्रोत फ़ाइलें वहीं रखी गईं। उन्हें न स्थानांतरित किया गया, न हटाया गया।",
+  "merge.plan": "{moves} स्थानांतरण, {skips} डुप्लिकेट स्रोत सुरक्षित, {replacements} बदलाव, {deferred} स्रोत बाद की समीक्षा के लिए।"
 }

@@ -801,5 +801,21 @@
   "health.kind.invalid_numbers": "Track or disc numbers to review",
   "health.kind.orphaned_facts": "Orphaned metadata",
   "health.kind.conflicting_paths": "Conflicting file registrations",
-  "health.last_seen": "Last seen: {date}"
+  "health.last_seen": "Last seen: {date}",
+  "merge.enable": "대상의 기존 음악과 비교",
+  "merge.note": "이동하기 전에 중복을 검토하세요. 교체하려면 명시적으로 선택해야 합니다.",
+  "merge.incoming": "들어오는 파일",
+  "merge.existing": "기존 파일",
+  "merge.title": "중복 검토",
+  "merge.evidence": "근거",
+  "merge.quality": "권장 사항",
+  "merge.keep_existing": "기존 파일 유지",
+  "merge.use_incoming": "들어오는 파일 사용",
+  "merge.keep_both": "둘 다 유지",
+  "merge.review_later": "나중에 검토",
+  "merge.apply_equal": "동일한 기존 복사본 유지",
+  "merge.safety": "들어오는 파일을 사용하면 이전 파일을 복구용으로 보관합니다. 선택한 파일은 자체 태그와 결정을 유지합니다. 나중에 검토하면 원본이 그대로 남습니다.",
+  "merge.internal": "대상의 중복 그룹: {n}. 보고만 합니다.",
+  "merge.retained": "원본 파일 {n}개를 그대로 두었습니다. 이동하거나 삭제하지 않았습니다.",
+  "merge.plan": "이동 {moves}개, 중복 원본 유지 {skips}개, 교체 {replacements}개, 나중에 검토할 원본 {deferred}개."
 }

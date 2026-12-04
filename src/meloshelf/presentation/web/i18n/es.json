@@ -801,5 +801,21 @@
   "health.kind.invalid_numbers": "Track or disc numbers to review",
   "health.kind.orphaned_facts": "Orphaned metadata",
   "health.kind.conflicting_paths": "Conflicting file registrations",
-  "health.last_seen": "Last seen: {date}"
+  "health.last_seen": "Last seen: {date}",
+  "merge.enable": "Comparar con la música de destino",
+  "merge.note": "Revisa los duplicados antes de mover. Cada sustitución requiere tu elección explícita.",
+  "merge.incoming": "Entrante",
+  "merge.existing": "Existente",
+  "merge.title": "Revisar duplicados",
+  "merge.evidence": "Pruebas",
+  "merge.quality": "Recomendación",
+  "merge.keep_existing": "Conservar existente",
+  "merge.use_incoming": "Usar entrante",
+  "merge.keep_both": "Conservar ambos",
+  "merge.review_later": "Revisar después",
+  "merge.apply_equal": "Conservar las copias idénticas existentes",
+  "merge.safety": "Usar entrante conserva el archivo anterior para recuperación. El elegido mantiene sus etiquetas y decisiones. Revisar después deja la fuente en su lugar.",
+  "merge.internal": "Grupos duplicados en destino: {n}. Solo se informa.",
+  "merge.retained": "{n} archivos fuente permanecen en su lugar. No se movieron ni eliminaron.",
+  "merge.plan": "{moves} movimientos, {skips} fuentes duplicadas conservadas, {replacements} sustituciones, {deferred} fuentes para revisar después."
 }

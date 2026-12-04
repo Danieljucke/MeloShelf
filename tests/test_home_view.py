@@ -27,6 +27,12 @@ def function_body(name: str, length: int = 2400) -> str:
     return PAGE[start:start + length]
 
 
+def complete_function(name: str) -> str:
+    start = PAGE.index(f'function {name}(')
+    following = re.search(r'\n  (?:async )?function \w+\(', PAGE[start + 1:])
+    return PAGE[start:start + 1 + following.start()] if following else PAGE[start:]
+
+
 def test_home_has_one_primary_button_per_state():
     for state in ('homeForm', 'homeProgress', 'homeResult'):
         assert card(state).count('btn-primary') == 1, state
@@ -43,7 +49,7 @@ def test_confirm_lists_review_count_and_safety_sentence_from_i18n():
 
 
 def test_result_primary_action_depends_on_review_count():
-    result = function_body('paintResult', 2400)
+    result = complete_function('paintResult')
     assert re.search(r'waiting\s*>\s*0', result), 'the button depends on the number waiting'
     assert "TN('home.result.help'" in result and "T('home.result.open'" in result
 
@@ -111,8 +117,9 @@ def test_progress_steps_follow_the_server_order():
 
 
 def test_the_folders_are_snapshotted_once_and_change_buttons_are_off_while_busy():
-    begin = function_body('orgBegin', 2600)
-    assert 'const folders={...homeFolders}' in begin and 'orgStartRun(folders)' in begin
+    begin = complete_function('orgBegin')
+    assert "const folders={...homeFolders,merge:$('mergeMode').getAttribute('aria-checked')==='true'}" in begin
+    assert 'orgStartRun(folders)' in begin
     assert 'homeBusyChange(1)' in begin
     assert 'b.disabled=homeBusy>0' in PAGE
 

@@ -38,7 +38,10 @@ def remembered_folders(server) -> dict:
     source = server.store.get_setting(SOURCE_SETTING, None)
     dest = server.store.get_setting(DEST_SETTING, None)
     if isinstance(source, str) and isinstance(dest, str) and source and dest:
-        return {'source': source, 'dest': dest, 'remembered': True}
+        result={'source': source, 'dest': dest, 'remembered': True}
+        if server.store.get_setting('organize_merge',False):
+            result['merge']=True
+        return result
     source, dest = default_folders(Path.home())
     return {'source': source, 'dest': dest, 'remembered': False}
 
@@ -129,18 +132,24 @@ def post(server, path: str, payload: dict) -> tuple[int, dict]:
         folders = _folders(payload)
         if folders is None:
             return 400, ec.body('folder_not_found')
-        result = service.preview(*folders, scan=bool(payload.get('scan')), merge=payload.get('merge') is True)
+        try:
+            result = service.preview(*folders, scan=bool(payload.get('scan')), merge=payload.get('merge') is True,
+                                     merge_choices=payload.get('merge_choices',[]),merge_digest=str(payload.get('merge_digest') or ''))
+        except DestinationError as exc:
+            return 409, ec.body(exc.code if exc.code in ec.MESSAGES else 'organize_failed')
         if not result['ok']:
             return 400, ec.body(result['code'])
         server.store.set_setting(SOURCE_SETTING, folders[0])
         server.store.set_setting(DEST_SETTING, folders[1])
+        if 'merge' in payload:
+            server.store.set_setting('organize_merge',payload.get('merge') is True)
         return 200, result
     if path == '/api/organize/start':
         folders = _folders(payload)
         if folders is None:
             return 400, ec.body('folder_not_found')
         result = service.start(*folders, offline=bool(payload.get('offline')), merge=payload.get('merge') is True,
-                               merge_digest=str(payload.get('merge_digest') or ''))
+                               merge_digest=str(payload.get('merge_digest') or ''),merge_choices=payload.get('merge_choices',[]))
         if result['started']:
             return 202, {'started': True}
         return _STATUS.get(result['code'], 400), ec.body(result['code'])
@@ -150,6 +159,9 @@ def post(server, path: str, payload: dict) -> tuple[int, dict]:
             return 400, ec.body('organize_action_invalid')
         service.pause() if action == 'pause' else service.cancel()
         return 200, {'ok': True}
+    if path == '/api/organize/resume':
+        result=service.resume_merge()
+        return (202,result) if result['started'] else (409,ec.body(result['code']))
     if path in ('/api/organize/consolidate/preview', '/api/organize/consolidate/apply', '/api/organize/consolidate/undo'):
         return consolidation(server, path, payload)
     if path == '/api/organize/review/dismiss':

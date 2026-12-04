@@ -5,6 +5,7 @@ organizer moves a file, this re-keys each path-keyed record in ONE transaction s
 instance id. It only ever writes MeloShelf's own tables, never a music file.
 """
 import json
+import os
 import logging
 import time
 
@@ -54,6 +55,12 @@ def _swap_in_json(connection, table: str, column: str, old: str, new: str) -> No
 def rekey_path(database, old: str, new: str, *, size: int, mtime_ns: int, tags: dict | None = None) -> None:
     """Idempotent: running it twice, or after the file already moved, changes nothing further."""
     with database.write() as db:
+        if (old != new and not any(db.execute(f'SELECT 1 FROM {table} WHERE path=? LIMIT 1', (old,)).fetchone()
+                                  for table in ('tracks', *_KEYED)) and not
+                db.execute("SELECT 1 FROM file_instances WHERE path=? AND state='present' LIMIT 1",(old,)).fetchone()):
+            _swap_in_json(db, 'metadata_decisions', 'paths', old, new)
+            _swap_in_json(db, 'artist_link_decisions', 'tracks', old, new)
+            return
         if old != new:
             db.execute('DELETE FROM tracks WHERE path=?', (new,))                  # a stale row for the place it now fills
         db.execute('UPDATE tracks SET path=?, size=?, mtime_ns=? WHERE path=?', (new, size, mtime_ns, old))
@@ -65,6 +72,8 @@ def rekey_path(database, old: str, new: str, *, size: int, mtime_ns: int, tags: 
                 db.execute(f'DELETE FROM {table} WHERE path=?', (new,))
             db.execute(f'UPDATE {table} SET path=? WHERE path=?', (new, old))
         db.execute('UPDATE match_results SET file_size=?, file_mtime_ns=? WHERE path=?', (size, mtime_ns, new))
+        if old != new:
+            db.execute("UPDATE metadata_facts SET entity_key=? WHERE entity_kind='track' AND entity_key=?", (new, old))
         db.execute('UPDATE manual_identities SET size=?, mtime_ns=? WHERE path=?', (size, mtime_ns, new))
         instance = db.execute("SELECT instance_id FROM file_instances WHERE path=? AND state='present'", (old,)).fetchone()
         if old != new:
@@ -78,6 +87,12 @@ def rekey_path(database, old: str, new: str, *, size: int, mtime_ns: int, tags: 
         else:
             db.execute("UPDATE file_instances SET size=?, mtime_ns=?, fingerprint=NULL WHERE path=? AND state='present'",
                        (size, mtime_ns, new))
+        try:
+            physical = os.stat(new, follow_symlinks=False)
+            physical_id = f'{physical.st_dev}:{physical.st_ino}' if physical.st_ino else ''
+            db.execute("UPDATE file_instances SET os_identity=? WHERE path=? AND state='present'", (physical_id, new))
+        except OSError:
+            pass
         if old != new:
             _swap_in_json(db, 'metadata_decisions', 'paths', old, new)
             _swap_in_json(db, 'artist_link_decisions', 'tracks', old, new)

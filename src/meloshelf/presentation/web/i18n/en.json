@@ -801,5 +801,21 @@
   "health.kind.invalid_numbers": "Track or disc numbers to review",
   "health.kind.orphaned_facts": "Orphaned metadata",
   "health.kind.conflicting_paths": "Conflicting file registrations",
-  "health.last_seen": "Last seen: {date}"
+  "health.last_seen": "Last seen: {date}",
+  "merge.enable": "Compare with existing destination music",
+  "merge.note": "Review duplicates before moving. Replacements require your explicit choice.",
+  "merge.incoming": "Incoming",
+  "merge.existing": "Existing",
+  "merge.title": "Duplicate review",
+  "merge.evidence": "Evidence",
+  "merge.quality": "Recommendation",
+  "merge.keep_existing": "Keep existing",
+  "merge.use_incoming": "Use incoming",
+  "merge.keep_both": "Keep both",
+  "merge.review_later": "Review later",
+  "merge.apply_equal": "Keep existing for identical copies",
+  "merge.safety": "Use incoming preserves the old file in recovery storage. The selected file keeps its own tags and decisions. Review later leaves the source in place.",
+  "merge.internal": "Destination duplicate groups: {n}. These are reported only.",
+  "merge.retained": "{n} source files were left in place. They were not moved or deleted.",
+  "merge.plan": "{moves} moves, {skips} retained duplicate sources, {replacements} replacements, {deferred} sources for later review."
 }

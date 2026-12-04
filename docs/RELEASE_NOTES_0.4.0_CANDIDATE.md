@@ -2,11 +2,22 @@
 
 This document describes local development work. No 0.4.0 package has been published.
 
-The subsequently requested duplicate-merging extension is **NOT READY**. Conservative evidence, retained-source skips,
-destination indexing, and path-collision protection are being qualified behind an opt-in API flag. Cross-encoding quality
-recommendations, review choices and recoverable destination replacement are incomplete. The installed application remains
-the previously qualified reliability build; these changes have not replaced it.
-The conservative subset passes 2,095 regression tests (6 skipped) and six packaged derivative duplicate controls.
+The duplicate-merging extension adds an opt-in Home control, four explicit review choices, conservative cross-encoding
+recommendations and journaled recoverable replacement. Recommendations never authorize replacement. Existing destination
+music is indexed even in an empty profile; distinct albums and versions are preserved, and internal byte duplicates are
+reported without cleanup. Retained source files and recovery locations appear in the result.
+
+The completed regression suite passes 2,121 tests (6 skipped). Replacement tests cover every critical journal boundary,
+partial-copy disk-full, permission and unavailable-device failures, database failure on either side of commit, stale
+inputs, output collisions and repeated recovery. Three forced Windows terminations recovered in the packaged application,
+preserving both files, file identities and human annotations. A real Windows sharing lock followed by C:→F: recovery also
+passed. The full private qualification report is retained locally in `docs/DUPLICATE_MERGE_0.4.0_QUALIFICATION.md`;
+its audio manifests and screenshots are excluded from the published source.
+
+Controlled quality tests use an explicitly generated PCM master with recorded encoder commands, lineage and hashes.
+The WAV and direct FLAC decode to identical PCM. A FLAC derived from MP3 is never promoted as an original lossless source.
+These controls demonstrate mechanics, not perceptual superiority or general natural-recording accuracy. Existing library
+FLAC ancestry remains unverified. The installed application has not been replaced by these local development packages.
 
 **Prior reliability qualification: READY WITH LIMITATIONS.** Guarded current-profile Restore passed installed-build acceptance on
 disposable data; the full regression passed (2,076 passed, 6 skipped); and the systemwide install, uninstall and reinstall

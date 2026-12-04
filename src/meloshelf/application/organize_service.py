@@ -465,7 +465,7 @@ class OrganizeService:
 
     # ── the read-only preview ────────────────────────────────────────────────────
 
-    def preview(self, source: str, dest: str, *, scan: bool = False, merge: bool = False) -> dict:
+    def preview(self, source: str, dest: str, *, scan: bool = False, merge: bool = False, merge_choices=None, merge_digest='') -> dict:
         """What would move where. Reads only; with ``scan`` it first indexes the folder (still read-only)."""
         source, dest = normalize_folder(source), normalize_folder(dest)
         try:
@@ -484,13 +484,17 @@ class OrganizeService:
         work = self._work(source, dest, items)
         merge_report = self._merge_plan(source, dest) if merge else None
         if merge_report:
-            work = [replace(w, duplicate=merge_report['skips'].get(w.source, {})
-                            if w.reason not in ('manual', 'recognition') else {}) for w in work]
+            if merge_digest and merge_report['digest']!=merge_digest:
+                raise DestinationError('item_changed','Merge inputs changed; preview again')
+            work=self._merge_work(work,merge_report,merge_choices)
+            merge_report['expected_moves']=sum(not w.duplicate and os.path.normcase(os.path.realpath(w.source))!=os.path.normcase(os.path.realpath(os.path.join(dest,*w.relative.split('/')))) for w in work)
+            merge_report['expected_skips']=sum(bool(w.duplicate) for w in work)
         needed = set(self._needing_recognition(items))
         size = sum(i['row']['size'] for i in items)
         organizer = self._organizer()
         same_volume = organizer.same_volume
-        cross = sum(1 for w in work if not same_volume(w.source, os.path.dirname(os.path.join(dest, *w.relative.split('/')))))
+        cross = sum(1 for w in work if not w.duplicate and (w.replacement or not same_volume(w.source, os.path.dirname(os.path.join(dest, *w.relative.split('/'))))))
+        staging_bytes=sum(os.stat(w.source).st_size for w in work if not w.duplicate and (w.replacement or not same_volume(w.source,os.path.dirname(os.path.join(dest,*w.relative.split('/')))))) if merge else size
         in_place = sum(1 for w in work if os.path.normcase(os.path.realpath(w.source)) == os.path.normcase(os.path.realpath(os.path.join(dest, *w.relative.split('/')))))
         moves = [{'from': w.source, 'to': os.path.join(dest, *w.relative.split('/')), 'kind': w.kind}
                  for w in work if not w.duplicate and w.source not in needed and not os.path.normcase(w.source) == os.path.normcase(os.path.join(dest, *w.relative.split('/')))][:200]
@@ -506,7 +510,7 @@ class OrganizeService:
                 'will_recognise': len(needed),
                 'review': sum(1 for i in items if i['decision'].status == 'review' and i['row']['path'] not in needed),
                 'already_organized': in_place, 'moves': moves, 'cross_volume': cross,
-                'bytes': size, 'free_bytes': free, 'enough_space': free is None or cross == 0 or free >= size,
+                'bytes': size, 'free_bytes': free, 'enough_space': free is None or cross == 0 or free >= staging_bytes,
                 'destination_exists': os.path.isdir(dest), 'merge': merge_report}
 
     def _merge_plan(self, source: str, dest: str) -> dict:
@@ -518,9 +522,64 @@ class OrganizeService:
                 raise DestinationError('scan_failed', 'Destination indexing did not complete')
         return DuplicateEvidence(self.database).plan(source, dest)
 
+    @staticmethod
+    def _merge_work(work, report, choices):
+        from meloshelf.infrastructure.organizer import DestinationError
+        pairs={p['id']:p for p in report['comparisons']}
+        selected={}
+        for choice in choices or []:
+            if not isinstance(choice,dict) or choice.get('id') not in pairs or choice.get('action') not in (
+                    'keep_existing','use_incoming','keep_both','review_later'):
+                raise DestinationError('item_changed','Duplicate review choice is stale or invalid')
+            pair=pairs[choice['id']]
+            path=pair['incoming']['path']
+            if path in selected:
+                raise DestinationError('item_changed','Choose one destination alternative per incoming file')
+            selected[path]=(choice,pair)
+        result=[]
+        deferred=[]
+        replacement_targets=set()
+        for item in work:
+            if item.source in selected:
+                choice,pair=selected[item.source]
+                action=choice['action']
+            else:
+                candidates=[p for p in report['comparisons'] if p['incoming']['path']==item.source]
+                pair=next((p for p in candidates if p['action']=='skip_source'),None)
+                action='keep_existing' if pair else 'review_later' if any(p['same_album_occurrence'] and p['evidence'] in (
+                    'possible','confirmed_recording') for p in candidates) else 'keep_both'
+                choice={}
+            if action=='review_later':
+                deferred.append(item.source)
+                continue
+            if action=='keep_both':
+                result.append(replace(item,duplicate={}))
+                continue
+            data={'path':pair['existing']['path'],'sha256':pair['existing']['sha256'],
+                  'source_sha256':pair['incoming']['sha256'],
+                  'source_identity':pair['incoming'].get('file_identity'),
+                  'existing_identity':pair['existing'].get('file_identity')}
+            if action=='use_incoming':
+                if (choice.get('confirmed') is not True or pair['existing'].get('location')!='destination' or
+                        not pair['same_album_occurrence'] or pair['evidence']=='different_recording' or
+                        pair['incoming'].get('decodable') is not True):
+                    raise DestinationError('item_changed','Replacement needs confirmation, playable input and compatible album context')
+                target=os.path.normcase(os.path.realpath(data['path']))
+                if target in replacement_targets:
+                    raise DestinationError('item_changed','Only one incoming file can replace a destination file')
+                replacement_targets.add(target)
+                result.append(replace(item,replacement=data,duplicate={}))
+            elif item.reason not in ('manual','recognition') or choice:
+                result.append(replace(item,duplicate=data))
+            else:
+                result.append(item)
+        report['deferred_sources']=deferred
+        report['proposed_replacements']=sum(bool(w.replacement) for w in result)
+        return result
+
     # ── running ──────────────────────────────────────────────────────────────────
 
-    def start(self, source: str, dest: str, *, offline: bool = False, merge: bool = False, merge_digest: str = '') -> dict:
+    def start(self, source: str, dest: str, *, offline: bool = False, merge: bool = False, merge_digest: str = '', merge_choices=None) -> dict:
         source, dest = normalize_folder(source), normalize_folder(dest)
         if merge and not merge_digest:
             return {'started': False, 'code': 'item_changed'}
@@ -538,12 +597,33 @@ class OrganizeService:
                                  'phases_seen': [], 'summary': {}, 'warnings': [], 'recognition_blocker': '', 'error_code': '',
                                  'scanned': 0, 'identify': {}, 'empty_reason': '', 'artwork': {},
                                  'started_at': self.clock(), 'phase': 'scanning'})   # never show the previous run's result
-            self._thread = threading.Thread(target=self._guarded, args=(source, dest, offline, merge, merge_digest), name='organize', daemon=True)
+            self._thread = threading.Thread(target=self._guarded, args=(source, dest, offline, merge, merge_digest, merge_choices), name='organize', daemon=True)
             self._thread.start()
         return {'started': True}
 
     def pause(self) -> None:
         self._control = 'pause'
+
+    def resume_merge(self):
+        with self._lock:
+            run_id=self._status.get('run_id')
+            if self._thread and self._thread.is_alive():
+                return {'started':False,'code':'organize_running'}
+            if not run_id or not self._status.get('merge') or not self._organizer().run(run_id):
+                return {'started':False,'code':'item_changed'}
+            self._control=None
+            def resume():
+                try:
+                    self._phase('moving')
+                    state=self._organizer().execute(run_id,control=self._signal)
+                    self._status['summary']=self.summary(run_id)
+                    self._phase(state)
+                except Exception:
+                    log.exception('confirmed merge recovery failed')
+                    self._fail('organize_failed')
+            self._thread=threading.Thread(target=resume,name='merge-recovery',daemon=True)
+            self._thread.start()
+        return {'started':True}
 
     def cancel(self) -> None:
         with self._lock:
@@ -556,9 +636,9 @@ class OrganizeService:
     def _signal(self):
         return self._control
 
-    def _guarded(self, source: str, dest: str, offline: bool, merge: bool = False, merge_digest: str = '') -> None:
+    def _guarded(self, source: str, dest: str, offline: bool, merge: bool = False, merge_digest: str = '', merge_choices=None) -> None:
         try:
-            self.run(source, dest, offline=offline, merge=merge, merge_digest=merge_digest)
+            self.run(source, dest, offline=offline, merge=merge, merge_digest=merge_digest, merge_choices=merge_choices)
         except DestinationError as exc:
             self._fail(exc.code)
         except Exception as exc:  # the worker must always end in a recorded state; detail goes to the log
@@ -585,9 +665,11 @@ class OrganizeService:
                 return False
         return True
 
-    def run(self, source: str, dest: str, *, offline: bool = False, merge: bool = False, merge_digest: str = '') -> dict:
+    def run(self, source: str, dest: str, *, offline: bool = False, merge: bool = False, merge_digest: str = '', merge_choices=None) -> dict:
         """The whole workflow, synchronously. Returns the summary."""
         source, dest = normalize_folder(source), normalize_folder(dest)
+        if not merge:
+            self._status.pop('merge',None)
         with self._lock:
             self._status.update({'source': source, 'dest': dest, 'scanned': 0, 'identify': {}, 'empty_reason': '',
                                  'offline': bool(offline)})      # an offline run means nothing is sent afterwards either
@@ -646,18 +728,20 @@ class OrganizeService:
             if merge_digest and merge_report['digest'] != merge_digest:
                 raise DestinationError('item_changed', 'Merge files changed since confirmation; preview again')
             self._status['merge'] = merge_report
-            work = [replace(w, duplicate=merge_report['skips'].get(w.source, {})
-                            if w.reason not in ('manual', 'recognition') else {}) for w in work]
+            work = self._merge_work(work,merge_report,merge_choices)
         if not work:                                  # say WHY nothing happened instead of claiming an organized library
             reason = 'already_organized' if self._previously_organized(source, dest) else 'no_audio_files'
             with self._lock:
                 self._status['empty_reason'] = reason
                 self._status['summary'] = self._empty_summary(dest)
+                if merge and merge_report.get('deferred_sources'):
+                    self._status['empty_reason']=''
+                    self._status['summary']['deferred_sources']=merge_report['deferred_sources']
             self._cover_cache = {}
             self._phase('completed')
             return self._status['summary']
 
-        if self.covers is not None:
+        if self.covers is not None and not (merge and offline):
             self._phase('artwork')
             found = self._artwork(work, items)
             if found is None:
@@ -678,7 +762,7 @@ class OrganizeService:
             self._status['error_code'] = organizer.run(run_id)['message'] or 'organize_failed'
         if summary['total'] and summary['moved'] == 0 and summary['skipped'] == summary['total'] and summary['failed'] == 0:
             self._status['empty_reason'] = 'already_in_place'
-        if result in ('completed', 'completed_with_errors'):
+        if result in ('completed', 'completed_with_errors') and not (merge and offline):
             self._embed_covers(source, dest)       # files moved by earlier runs get covers confirmed since
         self._cover_cache = {}                     # what a run found is only valid for that run
         self._phase(phase)
@@ -788,6 +872,15 @@ class OrganizeService:
         organizer = self._organizer()
         items = organizer.items(run_id)
         run = organizer.run(run_id)
+        from meloshelf.infrastructure.replacement import payload
+        recovery=[]
+        for item in items:
+            replacement=payload(item)
+            if replacement and run:
+                dest=Path(run['dest_root'])
+                backup=dest.parent/('.'+dest.name+'-meloshelf-recovery')/run_id/str(item['seq'])/Path(replacement['path']).name
+                if backup.is_file():
+                    recovery.append(str(backup))
         placed = [i for i in items if i['state'] in ('done', 'skipped')]
         return {'run_id': run_id, 'state': run['state'] if run else '', 'total': len(items),
                 'moved': sum(1 for i in items if i['state'] == 'done'),
@@ -799,8 +892,11 @@ class OrganizeService:
                 'by_you': sum(1 for i in placed if i['kind'] == 'organize' and i['reason'] == 'manual'),
                 'skipped': sum(1 for i in items if i['state'] == 'skipped'),
                 'duplicate_sources_retained': [i['source_path'] for i in items if i['reason'] == 'duplicate_source_retained'],
+                'deferred_sources': self._status.get('merge',{}).get('deferred_sources',[]),
+                'replaced': sum(i['state']=='done' and i['reason'].startswith('duplicate_replacement:') for i in items),
+                'replacement_recovery': recovery,
                 'failed': sum(1 for i in items if i['state'] == 'failed'),
-                'needs_recovery': sum(1 for i in items if i['state'] == 'failed' and i['error'] in ('source_not_removed', 'recovery_required', 'destination_unverified')),
+                'needs_recovery': sum(1 for i in items if i['state'] == 'failed' and i['error'] in ('source_not_removed', 'recovery_required', 'destination_unverified','replacement_required')),
                 'tags_not_written': sum(1 for i in items if i['warning'] == 'tags_not_written'),
                 'dest': run['dest_root'] if run else ''}
 

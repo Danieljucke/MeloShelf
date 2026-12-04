@@ -327,6 +327,24 @@ sent to review. MeloShelf does not claim a recognition accuracy figure.
 
 ## Data safety and crash recovery
 
+The local 0.4.0 source includes an opt-in **Compare with existing destination music** switch on Home. It indexes existing
+destination files even in an empty profile, then shows incoming and existing files, recording evidence, album context,
+encoding details and a conservative quality recommendation. Choose **Keep existing**, **Use incoming**, **Keep both** or
+**Review later**, then confirm the resulting plan. Destination-internal duplicates are reported separately without cleanup.
+The published 0.3.1 downloads do not contain this feature.
+
+Exact bytes and identical decoded audio can establish duplicates within one album occurrence. Cross-encoding comparisons
+combine full acoustic fingerprints, duration, recording identifiers and version evidence. Approximate matches never cause
+automatic replacement; uncertain same-album cases wait for review. Different album occurrences and recording variants stay
+separate. A FLAC container, nominal bitrate or large file does not prove a better source. Unverified FLAC ancestry remains
+insufficient evidence. Controlled-reference comparisons validate the comparison mechanics, not general perceptual quality.
+
+**Use incoming** requires an explicit choice and a second confirmation. The incoming file is copied, flushed and verified
+before the old destination is moved into a sibling `.<destination-name>-meloshelf-recovery` folder. The selected file keeps
+its own tags and decisions; the previous file and its decisions remain recoverable. Resume continues the confirmed journal
+after interruption. **Keep existing** and **Review later** retain the source and list it in the result; no source cleanup
+is performed automatically. FFmpeg and Chromaprint must be installed separately for decoded-audio and acoustic evidence.
+
 - **Moves are verified.** On one drive a file is renamed to a temporary name next to its destination. Across drives it is
   transferred to a temporary name, flushed and compared by size and SHA-256. The original is removed only after the
   destination matches the journal and the original still has its recorded hash.
@@ -398,7 +416,8 @@ Commits follow Conventional Commits, and the branches are `main`, `dev`, `test`,
 - Several artists in one tag are split reliably only on commas, semicolons, `feat.`, `&`-style joiners and, between
   multi-word names, the ID3 slash. A hyphen-joined credit stays whole and can be merged later.
 - The page requests its fonts from Google Fonts and falls back to system fonts when offline.
-- Duplicate detection is not implemented.
+- Duplicate review is available in the local 0.4.0 source only. Uncertain matches require review and quality superiority
+  often remains unproven without source provenance. Recognition accuracy still needs human-labelled natural recordings.
 - Track, disc, date, album artist and ISRC are filled in only for songs recognised by sound whose album sits on a single release;
   songs whose album has several editions get nothing until you confirm one. At most 300 new release lookups run per organize run.
 

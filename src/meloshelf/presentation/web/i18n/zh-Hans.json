@@ -801,5 +801,21 @@
   "health.kind.invalid_numbers": "Track or disc numbers to review",
   "health.kind.orphaned_facts": "Orphaned metadata",
   "health.kind.conflicting_paths": "Conflicting file registrations",
-  "health.last_seen": "Last seen: {date}"
+  "health.last_seen": "Last seen: {date}",
+  "merge.enable": "与目标文件夹中的音乐比较",
+  "merge.note": "移动前请检查重复文件。替换必须由您明确选择。",
+  "merge.incoming": "传入文件",
+  "merge.existing": "现有文件",
+  "merge.title": "重复文件检查",
+  "merge.evidence": "依据",
+  "merge.quality": "建议",
+  "merge.keep_existing": "保留现有文件",
+  "merge.use_incoming": "使用传入文件",
+  "merge.keep_both": "保留两者",
+  "merge.review_later": "稍后检查",
+  "merge.apply_equal": "保留完全相同的现有副本",
+  "merge.safety": "使用传入文件会将旧文件保存在恢复存储中。所选文件保留自己的标签和决定。稍后检查会将源文件留在原处。",
+  "merge.internal": "目标重复组：{n}。仅报告，不清理。",
+  "merge.retained": "{n} 个源文件保留在原处，未移动或删除。",
+  "merge.plan": "移动 {moves} 个，保留重复源文件 {skips} 个，替换 {replacements} 个，稍后检查的源文件 {deferred} 个。"
 }

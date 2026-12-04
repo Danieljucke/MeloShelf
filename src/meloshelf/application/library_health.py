@@ -163,7 +163,7 @@ class LibraryHealth:
             before = db.execute('SELECT * FROM tracks WHERE path=?', (path,)).fetchone()
             instance = db.execute("SELECT os_identity FROM file_instances WHERE path=? AND state='present'", (path,)).fetchone()
             unresolved = db.execute("""SELECT 1 FROM organize_items WHERE
-                (state IN ('planned','staged','finalizing') OR (state='failed' AND error='source_not_removed'))
+                (state IN ('planned','staged','finalizing') OR (state='failed' AND error IN ('source_not_removed','replacement_required')))
                 LIMIT 1""").fetchone()
         if not before:
             raise HealthError('This file is not indexed')

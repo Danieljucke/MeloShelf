@@ -156,7 +156,7 @@ def restore_isolated(archive_path: str | Path, destination: str | Path) -> dict:
 
 def _unsafe_operation(db: sqlite3.Connection) -> bool:
     return bool(db.execute("""SELECT 1 FROM organize_items WHERE state IN ('planned','staged','finalizing')
-        OR (state='failed' AND error='source_not_removed') LIMIT 1""").fetchone() or
+        OR (state='failed' AND error IN ('source_not_removed','replacement_required')) LIMIT 1""").fetchone() or
         db.execute("SELECT 1 FROM jobs WHERE state IN ('running','paused') LIMIT 1").fetchone())
 
 
