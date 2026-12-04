@@ -68,5 +68,6 @@ appropriate permission. The installer passed systemwide install, uninstall and r
 passed extraction and cold-start checks.
 The installed build was checked for clean startup, Settings, Health, backup, isolated restore, and guarded current-profile
 restore. The subsequent native installed-build qualification added the 39-case disposable-copy matrix, two forced
-replacement recoveries and a controlled replacement through the actual WebView2 review interface. Final systemwide native
-installation sign-off remains blocked until Windows administrator approval permits the all-users upgrade.
+replacement recoveries and a controlled replacement through the actual WebView2 review interface. The supported native
+per-user upgrade/reinstall and administrator-approved all-users upgrade passed. Both copies match the qualified executable;
+the all-users application cold-started on the preserved profile and passed Settings, Health and Backup/Restore checks.

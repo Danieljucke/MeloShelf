@@ -4,12 +4,13 @@
 
 The public Windows installer and portable package remain version 0.3.1. Their published source is the `v0.3.1` tag.
 
-## 0.4.0 — local release candidate, native installation qualification
+## 0.4.0 — local release candidate, READY with documented limits
 
 Scope covers stale metadata protection, Library Health, Library Backup & Restore, safe duplicate merging, recovery
 regression, the native WebView2 desktop, Windows packaging, documentation and translations. A feature is complete only
-after its acceptance checks pass. Native per-user installation and reinstall passed; the all-users upgrade remains gated
-by Windows administrator approval. No native all-users pass is claimed until that supported installer run succeeds.
+after its acceptance checks pass. Native per-user upgrade/reinstall and the administrator-approved all-users upgrade
+passed. Both installed executables match the qualified build, and the all-users application cold-started on the preserved
+profile. Cross-install launch focuses the existing instance without starting a second backend.
 
 | Gate | Status |
 |---|---|
@@ -21,7 +22,7 @@ by Windows administrator approval. No native all-users pass is claimed until tha
 | Portable Windows build and startup | Built, checksummed, extracted and cold-started |
 | Native WebView2 host, splash and safe close | Passed the embedded renderer, native dialog, muted audio, navigation isolation, kernel instance and paused-work shutdown checks; no automatic browser or floating launcher |
 | Native installed duplicate acceptance | 39 disposable-copy cases and two sharing-lock/termination recoveries passed; original music is unchanged |
-| Windows installer build and installation cycle | Earlier browser-hosted 0.4.0 systemwide acceptance passed. Native per-user upgrade, uninstall and reinstall passed; native all-users upgrade still requires administrator approval. Existing schema 32 profile records remain unchanged |
+| Windows installer build and installation cycle | Native per-user upgrade, uninstall/reinstall, approved all-users upgrade and normal-user cold startup passed. Both installations match the qualified executable; all existing schema 32 profile records remain unchanged |
 | Full regression, migration and artwork preservation | 2,121 passed, 6 skipped; prior isolated schema 29→32 integrity and 349/847 cached-photo preservation remain recorded |
 | Responsive UI spacing and header consistency | 70 local screenshots across five widths and two themes, plus eight 200% long-label checks; no measured overflow, clipping or route header variation |
 
