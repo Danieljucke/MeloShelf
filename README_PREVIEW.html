@@ -3,7 +3,7 @@
 <p align="center">A local-first Windows music organizer. Identify recordings, review uncertain matches,<br>and move music into Artist and Album folders with recoverable file operations.</p>
 <blockquote><strong>0.4.0 owner-review preview — not published.</strong> This page describes the local release candidate. The public download remains <a href="https://github.com/Danieljucke/MeloShelf/releases/tag/v0.3.1">v0.3.1</a>. <a href="README_PUBLICATION.md">Publication-ready README</a>: future download links, clearly staged for owner review.</blockquote>
 <p><img alt="MeloShelf 0.4.0 in its native Windows window — numbered guide" src="Assets/screenshots/v0.4.0/guides/01-native-home-guide.png" loading="lazy"></p>
-<p>MeloShelf takes an incoming folder and an organized destination. It keeps reliable tags, uses acoustic identification where configured, and asks you about uncertain songs. Organized files follow <code>Artist/Album/NN - Title.ext</code>. The interface runs in a native Windows WebView2 window with a centered, borderless startup splash.</p>
+<p>MeloShelf takes an incoming folder and an organized destination. It keeps reliable tags, uses acoustic identification where configured, and asks you about uncertain songs. Organized files follow <code>Artist/Album/NN - Title.ext</code>. The interface runs in a native Windows WebView2 window with a centered, borderless startup splash. Normal processing produced no visible CMD/console flashes in the qualified Windows scenarios; this is not a promise about every external tool or diagnostic failure.</p>
 <p>Screenshots use <strong>original synthetic audio and a disposable demo profile</strong>. “MeloShelf Demo” and “Qualification Ensemble” are test credits. The demo album cover is the project's own logo; artist initials are built-in placeholders. These examples show workflows, not recognition accuracy or general quality superiority. See the <a href="SCREENSHOTS_0.4.0.md">image inventory</a>.</p>
 <h2 id="key-benefits">Key benefits</h2>
 <ul>
@@ -13,7 +13,7 @@
 <li>Recover journaled moves and explicitly reviewed replacements. Destination bytes are verified before a source is removed.</li>
 <li>Browse artists and albums, play tracks and retain permissible artwork in the local cache for offline use.</li>
 <li>Check Library Health and back up profile records and cached pictures separately from music.</li>
-<li>Use consistent responsive controls, light/dark themes and eight interface languages. Seven translations are machine-drafted.</li>
+<li>Use consistent responsive controls, <strong>Light</strong>, <strong>Dark</strong> or <strong>Same as Windows</strong> appearance, and eight interface languages. Seven translations are machine-drafted.</li>
 </ul>
 <h2 id="how-it-works">How it works</h2>
 <p>The pink circles, arrows and outlines are documentation annotations. Each number matches the instructions beneath its screenshot; the Home overview uses the same four steps as the folder-selection guide. Original native captures remain in the image inventory.</p>
@@ -75,6 +75,7 @@
 <li>Enter the title, artist and album you can establish. The screenshot shows an actually unresolved synthetic track.</li>
 <li>Sorting remains disabled until songs are ready. Review the corrections before confirming.</li>
 </ol>
+<p><a href="docs/USER_GUIDE.md#needs-review-grouped-fixes">Needs Review quick fixes, correcting mistakes and learned filename rules</a> explain the group actions, draft fields, scoped Undo and <strong>Forget</strong> controls in detail.</p>
 <h3 id="7-check-health-and-manage-backups">7. Check health and manage backups</h3>
 <p>Library Health checks saved paths and metadata, optionally checks decoder access and finds unindexed files in a chosen folder. It reports issues without silently repairing audio. Reindexing a changed file requires a preview and confirmation.</p>
 <p><img alt="Health findings from the disposable files — numbered guide" src="Assets/screenshots/v0.4.0/guides/09-library-health-guide.png" loading="lazy"></p>
@@ -90,10 +91,22 @@
 <li>Create a backup or validate an existing archive. Audio and secret keys are excluded.</li>
 <li>Restore to a new profile, or preview a guarded replacement of this profile. Music files stay separate.</li>
 </ol>
-<h2 id="duplicate-merging-explained">Duplicate merging explained</h2>
+<h2 id="duplicate-detection-and-reviewed-merging">Duplicate detection and reviewed merging</h2>
+<p>MeloShelf detects exact file duplicates and, when sufficient recording evidence is available, compares the same audio across formats. Confirmed duplicates and uncertain candidates are different. Inspect the evidence before choosing which copy to retain.</p>
+<p><img alt="Incoming and existing copies with recording and quality evidence" src="Assets/screenshots/v0.4.0/guides/05-duplicate-comparison-guide.png" loading="lazy"></p>
+<ol>
+<li>Compare the copies and listen to them.</li>
+<li>Read the identity and quality evidence. This example has controlled synthetic provenance.</li>
+<li>Choose a review decision; uncertain evidence does not authorize replacement.</li>
+<li>Continue to the separate final confirmation.</li>
+</ol>
 <p>Confirmed duplicates can be skipped; better copies may be recommended from sufficient evidence. Filename, container, file size and nominal bitrate alone cannot establish original lossless quality. A lossy-to-FLAC transcode is not a verified upgrade.</p>
 <p>Distinct album occurrences are preserved by default. Live, remix, instrumental, clean/explicit, radio edit and other variants remain distinct when their recording evidence differs. Approximate acoustic matches do not automatically permit replacement. Uncertain comparisons wait for review. Destination-internal duplicate groups are reported separately, not silently cleaned.</p>
-<p>Case-insensitive path collisions, changed inputs and unavailable destinations are checked conservatively. Recover interrupted work before starting conflicting operations. Keep an independent audio backup: the profile backup is not an audio backup.</p>
+<p>Case-insensitive path collisions, changed inputs and unavailable destinations are checked conservatively. Recover interrupted work before starting conflicting operations. Keep an independent audio backup: the profile backup is not an audio backup. See the <a href="docs/DUPLICATE_MANAGEMENT.md">duplicate-management guide</a> for matching evidence, variants, album occurrences, all four decisions, recovery and repeat-merge behavior.</p>
+<h2 id="library-health">Library Health</h2>
+<p>Find missing/changed indexed files and unindexed audio without silently cleaning music. A deeper check can test decoder access; one-file reindexing requires a preview and confirmation. <a href="docs/USER_GUIDE.md#health-backups-and-maintenance">Health and maintenance guide</a></p>
+<h2 id="backup-and-restore">Backup and Restore</h2>
+<p>Create and validate a profile backup, restore into a new profile, or preview a guarded current-profile replacement after a recovery backup. The archive contains records and cached pictures, not audio or secret keys. <a href="docs/FILE_SAFETY.md#profile-backups-and-local-storage">Backup safety and storage</a></p>
 <h2 id="installation-and-requirements">Installation and requirements</h2>
 <p><strong>0.4.0 packages are local owner-review candidates. No v0.4.0 download is published yet.</strong> Prepared names: <code>MeloShelf-0.4.0-Setup.exe</code>, <code>MeloShelf-0.4.0-Windows-Portable.zip</code> and <code>SHA256SUMS.txt</code>. See <a href="RELEASE_NOTES_0.4.0.md">release notes</a> and the <a href="RELEASE_REVIEW.md">review checklist</a>.</p>
 <ul>
@@ -105,6 +118,7 @@
 <li>Acoustic recognition requires <a href="https://acoustid.org/chromaprint">Chromaprint/fpcalc</a> and your own <a href="https://acoustid.org/new-application">AcoustID key</a>.</li>
 <p>fpcalc is not bundled. Files with reliable tags can still be sorted without acoustic recognition.</p>
 </ul>
+<p>The scanner supports <code>.mp3</code>, <code>.flac</code>, <code>.m4a</code>, <code>.aac</code>, <code>.ogg</code>, <code>.opus</code>, <code>.wav</code>, <code>.aiff</code> and <code>.aif</code>. Source/destination folders cannot be equal or contain one another; symlinks are skipped. <a href="docs/USER_GUIDE.md#start-and-choose-folders">Supported files, folder restrictions and setup</a></p>
 <p>After publication, compare each hash with <code>SHA256SUMS.txt</code> from that same release:</p>
 <pre><code>Get-FileHash .\MeloShelf-0.4.0-Setup.exe -Algorithm SHA256
 Get-FileHash .\MeloShelf-0.4.0-Windows-Portable.zip -Algorithm SHA256</code></pre>
@@ -116,21 +130,32 @@ Get-FileHash .\MeloShelf-0.4.0-Windows-Portable.zip -Algorithm SHA256</code></pr
 <li>Choose <strong>Organize my music</strong>, inspect paths and duplicates, and confirm the final plan.</li>
 <li>Settle uncertain songs in Needs Review, inspect Health and create a profile backup.</li>
 </ol>
-<h2 id="safety-privacy-and-providers">Safety, privacy and providers</h2>
+<h2 id="safety-and-privacy">Safety and privacy</h2>
 <p>Audio is processed locally and never uploaded to MeloShelf servers. Recognition sends fingerprints and duration to AcoustID; metadata/artwork requests contact configured providers and can include artist, album, identifiers or search terms. Configured MusicBrainz contact details are sent to MusicBrainz. Secrets use Windows Credential Manager and are excluded from backups. The local service binds to <code>127.0.0.1</code>; state changes require its session token.</p>
+<p>The packaged interface still requests a <strong>Google Fonts stylesheet</strong>; those webfonts are not bundled. The Windows layout prefers local Segoe UI/system fonts and remains usable with fallbacks when offline. Optional font-file requests depend on the browser and stylesheet use. Offline recognition does not remove that font request. <a href="docs/RECOGNITION_AND_METADATA.md#network-and-font-disclosure">Network disclosure</a> and <a href="docs/FILE_SAFETY.md">file safety</a> explain external requests, SHA-256 verification, collisions, recovery and data locations.</p>
+<h2 id="recognition-and-artwork-providers">Recognition and artwork providers</h2>
 <ul>
 <li><a href="https://acoustid.org/">AcoustID</a> and <a href="https://musicbrainz.org/">MusicBrainz</a> supply identification and metadata evidence.</li>
 <li><a href="https://coverartarchive.org/">Cover Art Archive</a> supplies release artwork. Ambiguous editions remain suggestions.</li>
 <li>Wikimedia Commons through verified Wikidata identities or exact linked Wikipedia pages supplies attributed, licensed artist photos.</li>
-<li>Fanart.tv and TheAudioDB are optional configured providers, subject to terms and applicable keys. Free artist-name lookup is not enabled</li>
-<p>for public distribution where permission remains uncertain. A matching name or received image bytes do not prove artist identity.</p>
+<li>Fanart.tv is an optional configured fallback, subject to its terms and credentials.</li>
+<li><strong>TheAudioDB is not enabled in the public 0.4.0 release</strong> because permitted reuse and redistribution of free lookup results has not been sufficiently established.</li>
 </ul>
-<p>Permissible cached pictures remain available offline. Cover embedding is a separate opt-in; provider attribution and restrictions still apply.</p>
+<p>Permissible cached pictures remain available offline. Cover embedding is a separate opt-in; provider attribution and restrictions still apply. A matching name or received image bytes do not prove identity or grant redistribution rights. <a href="docs/RECOGNITION_AND_METADATA.md">Recognition setup, metadata corrections and provider availability</a></p>
 <h2 id="known-limitations">Known limitations</h2>
-<p>The qualified baseline passed <strong>2,141 tests, 6 skipped</strong>, a 39-case installed duplicate matrix, and Windows recovery/UI checks. Final splash and restore-preview changes have additional targeted tests and package smoke evidence in the local manifest. Controlled tests do not measure general natural-recording recognition or duplicate accuracy.</p>
+<p>The qualified baseline passed <strong>2,141 tests, 6 skipped</strong>, a 39-case installed duplicate matrix, and Windows recovery/UI checks. Final splash and restore-preview changes have additional targeted tests and package smoke evidence in the local manifest. The final notice/documentation pass reran 38 focused native, launcher, packaging and asset checks; the full suite was not rerun for these changes. Controlled tests do not measure general natural-recording recognition or duplicate accuracy.</p>
 <p>Unknown real-library FLAC ancestry remains insufficient evidence. Album editions, identities and photos can remain unresolved. Health may detect a changed file without distinguishing a metadata-only edit from changed audio. No universal duplicate removal or photo coverage is promised. Physical Windows/DPI coverage, unsigned packaging, provider availability and draft translations remain limitations.</p>
 <h2 id="roadmap-and-release-history">Roadmap and release history</h2>
 <p>0.4.0 completes the native Windows presentation, reviewed duplicate merging, Health and guarded profile restore described here. 0.3.1 remains the public release until authorization. Future accuracy qualification, broader Windows/DPI coverage, signing and native-language review are future work. See <a href="docs/ROADMAP.md">the roadmap</a>.</p>
+<h2 id="detailed-documentation">Detailed documentation</h2>
+<ul>
+<li><a href="docs/USER_GUIDE.md">User guide</a>: folders, formats, Needs Review, corrections, themes and maintenance.</li>
+<li><a href="docs/RECOGNITION_AND_METADATA.md">Recognition and metadata</a>: setup, evidence, artwork policy and network/font disclosure.</li>
+<li><a href="docs/DUPLICATE_MANAGEMENT.md">Duplicate management</a>: exact/recording matches, quality limits, decisions and recovery.</li>
+<li><a href="docs/FILE_SAFETY.md">File safety</a>: moves, hashes, collisions, interrupted work, local data and backups.</li>
+<li><a href="docs/ADVANCED_CONFIGURATION.md">Advanced configuration</a>: environment variables, CLI options and development/build instructions.</li>
+<li><a href="docs/BRANDING.md">Branding and licences</a>: software, name/logo, screenshots and third-party rights.</li>
+</ul>
 <h2 id="build-from-source">Build from source</h2>
 <p>Use Python 3.11 or newer. Public main must contain corresponding GPL source before any release tag is created. The local manifest records the packaged application revision; later documentation commits do not change its code.</p>
 <pre><code>git clone https://github.com/Danieljucke/MeloShelf.git
@@ -139,5 +164,5 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e &quot;.[desktop]&quot;
 .\.venv\Scripts\python.exe -m meloshelf</code></pre>
 <p>On Windows the source command opens the native application. <code>python -m meloshelf --no-browser</code> runs a diagnostic local service. <a href="packaging/build.ps1">packaging/build.ps1</a> uses PyInstaller and Inno Setup 6; see <a href="pyproject.toml">pyproject.toml</a> for dependencies. Run <code>python -m pytest</code> with test dependencies installed. These instructions describe staged 0.4.0 source, which is not yet on public main.</p>
-<h2 id="license-and-acknowledgements">License and acknowledgements</h2>
-<p><a href="LICENSE">GPL-2.0-or-later</a>, copyright © 2026 Joy Daniel. Preserve corresponding source availability when distributing binaries. See <a href="THIRD_PARTY_NOTICES.md">third-party notices</a> for Python, pywebview, Python.NET, WebView2 and other dependencies. Provider artwork retains its own rights; it is not relicensed by MeloShelf's GPL.</p></main></html>
+<h2 id="license-branding-and-acknowledgements">License, branding and acknowledgements</h2>
+<p><a href="LICENSE">GPL-2.0-or-later</a>, copyright © 2026 Joy Daniel. Preserve corresponding source availability when distributing binaries. The <strong>MeloShelf</strong> and <strong>MeloShelf Soundwave</strong> names, logo and project screenshots in <code>Assets/</code> are the author's branding; the software licence grants no branding reuse or trademark licence. Truthful attribution is permitted, but a modified version should not present itself as the official MeloShelf or reuse the logo. This preserves the existing notice and makes no claim of a registered trademark. See the <a href="docs/BRANDING.md">branding notice</a>. See <a href="THIRD_PARTY_NOTICES.md">third-party notices</a> for Python, pywebview, Python.NET, WebView2 and other dependencies. Provider artwork retains its own rights; it is not relicensed by MeloShelf's GPL.</p></main></html>

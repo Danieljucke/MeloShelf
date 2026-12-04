@@ -12,7 +12,7 @@ Public default branch: main. Public latest release was independently checked thr
 Public main was `5cb39cf5c7d152129073ccb4a1aa6d1768fbfc46`; public dev was `8d3d1f27bcefdfa40b2a457faaad4ebb79b35ac1`.
 Read-only fetch updated local tracking references; it did not update either remote branch.
 
-At packaged source `08d2ced41707b5ea063b3f94c63b13ce5068f5e8`, main had **6 remote-only / 213 local-only** commits;
+At earlier packaged source `08d2ced41707b5ea063b3f94c63b13ce5068f5e8`, main had **6 remote-only / 213 local-only** commits;
 remote dev had **0 remote-only / 31 local-only**. Subsequent local documentation commits add to the local counts.
 Main cannot be fast-forwarded to this history. Its six commits cover 0.2.0–0.3.1 packaging, UI, console handling and roadmap work;
 overlapping source, packaging, README and roadmap files need deliberate reconciliation. No merge or rebase was performed.
@@ -34,6 +34,33 @@ These are separate documentation overlays, never fabricated application controls
 
 ## Evidence and limitations
 
+### Preservation of public 0.3.1 guidance
+
+The actual public-main README at `5cb39cf` was compared with the staged 0.4.0 text. Useful guidance is relocated and checked
+against the implementation, rather than deleted or copied with obsolete launch behavior:
+
+| Public 0.3.1 topic | Current 0.4.0 home |
+|---|---|
+| Needs Review grouped fixes, players, corrections, draft fields and scoped Undo | [User guide](docs/USER_GUIDE.md) |
+| Filename order, repeated-noise and artist-spelling lessons; Undo/Forget | [User guide](docs/USER_GUIDE.md#needs-review-individual-corrections) |
+| Supported formats, recursive scan, skipped symlinks and equal/nested folder restrictions | [User guide](docs/USER_GUIDE.md#start-and-choose-folders) |
+| Recognition setup, thresholds, protected editions, metadata and artwork | [Recognition and metadata](docs/RECOGNITION_AND_METADATA.md) |
+| Environment precedence, diagnostic CLI and source/development/build commands | [Advanced configuration](docs/ADVANCED_CONFIGURATION.md) |
+| Verified transfer, SHA-256, collisions, locks, interrupted work and local data | [File safety](docs/FILE_SAFETY.md) |
+| Software GPL, separate name/logo/screenshot branding and third-party rights | [Branding notice](docs/BRANDING.md) and [third-party notices](THIRD_PARTY_NOTICES.md) |
+
+The old browser/floating-panel instructions and unfinished-duplicate claims are replaced by the qualified native window and reviewed merging.
+TheAudioDB is explicitly disabled in the public-release policy; legacy premium adapter/settings code remains present but is not an approved free integration.
+Google Fonts requests remain in both source and packaged HTML and are disclosed. Light, Dark and Same as Windows are all documented.
+The source/published-release distinction is retained: none of the local 0.4.0 work is presented as the current public download.
+
+### Qualification evidence
+
+- Final documentation/metadata pass: 38 focused native, launcher, packaged-support and asset tests passed; no full-suite rerun.
+- Source and packaged HTML retain the Google Fonts request; the public provider policy keeps TheAudioDB disabled. Legacy premium adapter/settings fields remain present, not promoted as an approved provider.
+- Notices retain the full third-party licence texts and existing branding separation, correct the stale v0.3.1 source reference, and explain external font requests.
+- Because the notices are bundled, the local packages are refreshed; the manifest records their exact source revision and new checksums. Runtime code/UI behavior is unchanged by this pass.
+
 - Qualified baseline: 2,141 passed, 6 skipped; installed duplicate matrix: 39 cases. Historical evidence remains historical.
 - Final focused run: 79 passed, including executing the actual restore UI handler for Cancel and Confirm.
 - Final rebuilt native app: corrected restore preview and successful staged restore/restart on a disposable profile; cached owned demo cover served after restart.
@@ -50,7 +77,7 @@ These are separate documentation overlays, never fabricated application controls
 3. Integrate approved local development and all six public-main commits using a normal history-preserving merge strategy in an isolated checkout.
    Inspect overlap and resolve conflicts, then run checks appropriate to the actual resolutions. Never force-push or rebase public history.
 4. Verify the exact final main commit and corresponding source availability. Build or verify binaries against that revision;
-   the current local packages record application source `08d2ced41707b5ea063b3f94c63b13ce5068f5e8`.
+   use the exact packaged-source revision in the refreshed local qualification manifest. The earlier qualified runtime implementation is `08d2ced41707b5ea063b3f94c63b13ce5068f5e8`; this pass changes documentation and metadata, not its behavior.
 5. Replace staging-only copy with the approved publication README only when the downloads will be available.
 6. With separate authorization, push approved main and create v0.4.0 at the verified release-source commit.
 7. Publish the release and upload the installer, portable ZIP, checksums, notices and corresponding-source information.

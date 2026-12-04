@@ -20,6 +20,8 @@ The splash has no title bar or Windows controls; the usable application and reco
 Recording and metadata evidence protect uncertain matches and album editions. Artist/album navigation and persistent artwork caches
 support library browsing. Shared spacing, responsive navigation and growing segmented controls improve wrapped labels and text scaling.
 The restore confirmation reads the verified preview, including the archive hash required by the confirmation request.
+The documentation retains Needs Review quick fixes and correction lessons, formats/folder restrictions, advanced configuration,
+file-safety details and the branding distinction in dedicated linked guides. Appearance includes Light, Dark and Same as Windows.
 
 ## Reliability and safety
 
@@ -33,6 +35,7 @@ Uncertain matches never authorize replacement. Use incoming requires explicit re
 
 Audio is never uploaded to MeloShelf servers. Configured recognition sends fingerprints to AcoustID and metadata/image requests contact providers.
 Backups include records and cached pictures, not audio or Windows Credential Manager secrets. Keep a separate audio backup.
+The packaged HTML still requests a Google Fonts stylesheet and uses local/system fallbacks; webfonts are not bundled and this is not a network-free application.
 
 ## Installation and upgrade
 
@@ -49,7 +52,8 @@ Acoustic recognition needs separately installed Chromaprint/fpcalc and your Acou
 - Album editions, artist identities and photos can remain unresolved. No promised universal deduplication or photo coverage.
 - Health cannot always distinguish changed tags from changed audio. Seven translations are drafts; physical DPI coverage remains limited.
 - The 2,141-pass/6-skip full regression is the qualified baseline. Final targeted/package checks are recorded separately in the local manifest.
-- Free TheAudioDB artist-name distribution permission is not silently assumed; uncertain public-release use remains disabled.
+- TheAudioDB is not enabled in public 0.4.0 because permitted reuse/redistribution of free lookup results is not sufficiently established.
+  Wikimedia identity/rights checks remain in place; optional Fanart.tv requires compatible terms and configured credentials.
 
 ## Downloads and verification
 
@@ -60,5 +64,6 @@ The qualification manifest records exact packaged source. Corresponding source m
 ## License and credits
 
 [GPL-2.0-or-later](LICENSE), copyright © 2026 Joy Daniel. Preserve [third-party notices](THIRD_PARTY_NOTICES.md).
+The software licence does not license the MeloShelf name/logo or grant a trademark licence; see the [existing branding distinction](docs/BRANDING.md).
 Thanks to AcoustID, Chromaprint, MusicBrainz, Cover Art Archive, Wikimedia and native host dependencies.
 Artwork keeps its original rights. README examples use synthetic audio, owned branding and built-in placeholders.
