@@ -1,6 +1,8 @@
 # MeloShelf 0.4.0 candidate notes
 
 This document describes local development work. No 0.4.0 package has been published.
+For the prepared owner-review presentation, see the [release notes](../RELEASE_NOTES_0.4.0.md) and [review checklist](../RELEASE_REVIEW.md).
+The final borderless-splash and restore-preview corrections passed 79 focused checks; the full-suite totals below remain baseline evidence.
 
 The Windows candidate opens the existing interface in one native WinForms window using WebView2 through pywebview
 6.2.1. It requires Microsoft's Evergreen WebView2 Runtime; a missing runtime opens a native recovery screen with an

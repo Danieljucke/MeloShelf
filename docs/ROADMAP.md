@@ -23,7 +23,7 @@ profile. Cross-install launch focuses the existing instance without starting a s
 | Native WebView2 host, splash and safe close | Passed the embedded renderer, native dialog, muted audio, navigation isolation, kernel instance and paused-work shutdown checks; no automatic browser or floating launcher |
 | Native installed duplicate acceptance | 39 disposable-copy cases and two sharing-lock/termination recoveries passed; original music is unchanged |
 | Windows installer build and installation cycle | Native per-user upgrade, uninstall/reinstall, approved all-users upgrade and normal-user cold startup passed. Both installations match the qualified executable; all existing schema 32 profile records remain unchanged |
-| Full regression, migration and artwork preservation | 2,121 passed, 6 skipped; prior isolated schema 29→32 integrity and 349/847 cached-photo preservation remain recorded |
+| Full regression, migration and artwork preservation | Qualified native baseline: 2,141 passed, 6 skipped; final presentation/restore-preview corrections: 79 focused checks passed; prior isolated schema 29→32 integrity and 349/847 cached-photo preservation remain recorded |
 | Responsive UI spacing and header consistency | 70 local screenshots across five widths and two themes, plus eight 200% long-label checks; no measured overflow, clipping or route header variation |
 
 The quick Health check took 0.238 s for 5,000 files, 0.526 s for 10,000, and 2.400 s for 50,000 on synthetic
