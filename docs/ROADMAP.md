@@ -1,47 +1,75 @@
-# MeloShelf release status and roadmap
+# MeloShelf roadmap
 
-## Public release and local candidate
+## Roadmap
 
-**v0.3.1 remains the public release.** The local 0.4.0 application and review package are not published.
-Owner approval, reconciliation with public main, final source/artifact verification, tagging and release publication are separate gates.
-No dates or automatic publication are promised. See the [review/integration checklist](../RELEASE_REVIEW.md).
+0.3.1 remains the public release until authorization. The completed 0.4.0 work is a development release candidate; publication still requires owner review.
 
-## Completed for the 0.4.0 candidate
+What is finished and what is left, in no fixed order and with no promised dates. Every item keeps the same rules: your
+music stays on your computer, nothing moves before you confirm, and a move can be recovered or undone.
 
-- [x] Native Windows WebView2 application with a centered borderless splash, normal main-window controls, single-instance focus and safe close.
-- [x] Qualified background-processing scenarios without observed CMD/console flashes.
-- [x] Existing-destination indexing, exact/recording duplicate evidence, conservative quality recommendations and four explicit review choices.
-- [x] Reviewed journaled replacement, retained prior copies, collision handling, interruption recovery and repeat-merge checks.
-- [x] Preservation of distinct album occurrences and recording variants where their evidence differs; uncertain matches are not automatic replacements.
-- [x] Library Health diagnostics and previewed one-file reindexing.
-- [x] SQLite-safe profile backup, validation, isolated restore and guarded current-profile restore after a verified recovery checkpoint.
-- [x] Schema 32 file-instance binding, stale-fact protection and migration/integrity qualification.
-- [x] Artist/album browsing, permitted artwork caching and conservative identity/provenance handling.
-- [x] Shared responsive spacing, wrapping segmented controls, stable mobile header and Light / Dark / Same as Windows appearance.
-- [x] Windows installer/portable qualification and illustrated release-review documentation, including numbered guides and original captures.
+### Done
 
-Duplicate merging, Health and Backup/Restore are implemented and qualified within their documented limits; they are not unfinished roadmap features.
-The installed baseline passed 2,141 tests with 6 skips and a 39-case installed duplicate matrix. Narrow later splash/restore corrections passed 79 focused checks.
-Subsequent documentation/notice metadata checks are recorded separately in the local release manifest. Historical installed evidence does not mean every later package was reinstalled.
+- [x] Organize a folder into `Artist/Album/NN - Title.ext` after one confirmation
+- [x] Safe moves: copy or rename, verify with SHA-256, then remove the original
+- [x] Crash recovery from a journal of every step
+- [x] Identify songs by sound (Chromaprint, AcoustID, MusicBrainz)
+- [x] Songs to check, with quick fixes for whole groups and a player for the rest
+- [x] Better guesses from file names, and learning from the fixes you save
+- [x] Library with artist grid, artist pages, search, sort and an in-app player
+- [x] Album covers and artist photographs, each labelled by how sure MeloShelf is
+- [x] One folder per primary artist (`feat.` and `&` handled)
+- [x] Plain-language settings, light, dark or Windows-matching theme
+- [x] Eight interface languages (seven machine-drafted)
+- [x] Windows installer and portable build (not code-signed yet)
 
-## Continuing limitations
+- [x] Duplicate songs: find the same song twice (same file, same recording in different formats) and keep the best copy
+- [x] Native Windows WebView2 window with a centered borderless splash and qualified processing without visible console flashes
+- [x] Library Health diagnostics with previewed one-file reindexing
+- [x] Profile Backup and guarded Restore, with verified recovery backups and startup rollback handling
+- [x] File-instance-bound metadata decisions and database migration/integrity protection
+- [x] Consistent responsive spacing, wrapping controls and stable mobile navigation
 
-Natural-recording recognition/duplicate accuracy and general perceptual quality are not established by the synthetic qualification.
-Unknown real FLAC ancestry remains insufficient evidence. Artwork coverage depends on identity, permissions, provider availability and retry rules.
-TheAudioDB remains disabled for the public release under the current policy. Google Fonts CSS requests remain in the frontend; offline fonts are not completed.
-Health may report a changed file without classifying a tags-only edit. Profile backup excludes audio and credentials.
-Packages are unsigned, seven translations are drafts, and physical Windows/DPI/monitor coverage is limited.
+The original organize confirmation remains; duplicate plans add explicit review and a final confirmation.
+Duplicate quality recommendations need sufficient evidence and never automatically authorize replacement. Unknown real FLAC
+ancestry remains insufficient evidence. Undo applies to supported review/consolidation actions; whole-run Undo remains below.
 
-## Future ideas — not part of this release
+### Next
 
-- [ ] Human-labelled recognition and natural-duplicate accuracy measurement.
-- [ ] Broader physical Windows/display-scale testing, signing and native-language translation review.
-- [ ] Bundle/remove external webfont requests after a separate design/licensing decision.
-- [ ] Whole-organize-run Undo interface; existing review-action/consolidation Undo and replacement recovery have narrower scope.
-- [ ] Watched folders with explicit previews, a full metadata-conflict editor and an album-edition picker.
-- [ ] Easier independently qualified Chromaprint setup, additional organization patterns, playlists or lyrics.
-- [ ] Native macOS/Linux packages and broader device/network-drive qualification.
+- [ ] Undo a whole organize run from Recent activity, like moving back a folder at a time
+- [ ] Watched music folder: prepare a preview when new songs land in Downloads, and wait for your confirmation
+- [ ] Recognition accuracy report: measure results against a set of songs you label, and show the numbers
+- [ ] Bundle or one-click install of Chromaprint, so setup needs only the free key
+- [ ] Offline fonts, so the page never contacts Google Fonts
 
-These are retained project ideas, not implemented features or release commitments. New artwork APIs and broad UI redesign are outside the 0.4.0 scope.
+### Then
 
-[User guide](USER_GUIDE.md) · [File safety](FILE_SAFETY.md) · [Duplicate management](DUPLICATE_MANAGEMENT.md)
+- [ ] Edit tags in place (title, artist, album, year, track number) with a preview and Undo
+- [ ] Lyrics and extra details on the song page, fetched only when you ask
+- [ ] Choose your own folder pattern (for example `Genre/Artist/Album`) with a live example
+- [ ] Better handling of compilations, soundtracks, classical works and multi-disc albums
+- [ ] Hyphen-joined artist credits split safely, with your approval
+- [ ] Quality view: low-bitrate, silent or damaged files, and which format to keep
+- [ ] Code signing, so Windows stops warning about the installer
+- [ ] Review of the translations by native speakers
+
+### Later
+
+- [ ] Native macOS app and Linux packages
+- [ ] Playlists, smart playlists and export to `.m3u`
+- [ ] Sync a selection to a phone or an external drive
+- [ ] Import from streaming exports, so a library can be compared with what you own
+- [ ] ReplayGain and loudness levelling, written as tags only
+- [ ] Music on network drives and external disks
+- [ ] A command-line mode for scripted organizing
+
+
+## Release qualification and limitations
+
+The installed baseline passed 2,141 tests with 6 skips and 39 installed duplicate cases. Later narrow runtime corrections
+passed 79 focused checks; the final documentation/metadata pass passed 38 focused checks. These records have different scopes.
+Reviewed duplicate merging, Library Health and profile Backup/Restore are completed within their documented limits.
+Natural recording/duplicate accuracy and general perceptual quality remain unmeasured. Profiles do not back up audio or secret keys.
+Packages remain unsigned, seven translations are drafts and broader physical Windows/DPI testing remains outstanding.
+TheAudioDB is disabled under the public-release policy; Google Fonts CSS requests remain, so offline fonts stay in Next.
+
+[Review and integration plan](../RELEASE_REVIEW.md) · [User guide](USER_GUIDE.md) · [File safety](FILE_SAFETY.md) · [Duplicate management](DUPLICATE_MANAGEMENT.md)

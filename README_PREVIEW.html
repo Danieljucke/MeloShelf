@@ -145,8 +145,63 @@ Get-FileHash .\MeloShelf-0.4.0-Windows-Portable.zip -Algorithm SHA256</code></pr
 <h2 id="known-limitations">Known limitations</h2>
 <p>The qualified baseline passed <strong>2,141 tests, 6 skipped</strong>, a 39-case installed duplicate matrix, and Windows recovery/UI checks. Final splash and restore-preview changes have additional targeted tests and package smoke evidence in the local manifest. The final notice/documentation pass reran 38 focused native, launcher, packaging and asset checks; the full suite was not rerun for these changes. Controlled tests do not measure general natural-recording recognition or duplicate accuracy.</p>
 <p>Unknown real-library FLAC ancestry remains insufficient evidence. Album editions, identities and photos can remain unresolved. Health may detect a changed file without distinguishing a metadata-only edit from changed audio. No universal duplicate removal or photo coverage is promised. Physical Windows/DPI coverage, unsigned packaging, provider availability and draft translations remain limitations.</p>
-<h2 id="roadmap-and-release-history">Roadmap and release history</h2>
-<p>0.4.0 completes the native Windows presentation, reviewed duplicate merging, Health and guarded profile restore described here. 0.3.1 remains the public release until authorization. Future accuracy qualification, broader Windows/DPI coverage, signing and native-language review are future work. See <a href="docs/ROADMAP.md">the roadmap</a>.</p>
+<h2 id="roadmap">Roadmap</h2>
+<p>0.3.1 remains the public release until authorization. The completed 0.4.0 work is a development release candidate; publication still requires owner review.</p>
+<p>What is finished and what is left, in no fixed order and with no promised dates. Every item keeps the same rules: your music stays on your computer, nothing moves before you confirm, and a move can be recovered or undone.</p>
+<h3 id="done">Done</h3>
+<ul>
+<li>[x] Organize a folder into <code>Artist/Album/NN - Title.ext</code> after one confirmation</li>
+<li>[x] Safe moves: copy or rename, verify with SHA-256, then remove the original</li>
+<li>[x] Crash recovery from a journal of every step</li>
+<li>[x] Identify songs by sound (Chromaprint, AcoustID, MusicBrainz)</li>
+<li>[x] Songs to check, with quick fixes for whole groups and a player for the rest</li>
+<li>[x] Better guesses from file names, and learning from the fixes you save</li>
+<li>[x] Library with artist grid, artist pages, search, sort and an in-app player</li>
+<li>[x] Album covers and artist photographs, each labelled by how sure MeloShelf is</li>
+<li>[x] One folder per primary artist (<code>feat.</code> and <code>&amp;</code> handled)</li>
+<li>[x] Plain-language settings, light, dark or Windows-matching theme</li>
+<li>[x] Eight interface languages (seven machine-drafted)</li>
+<li>[x] Windows installer and portable build (not code-signed yet)</li>
+</ul>
+<ul>
+<li>[x] Duplicate songs: find the same song twice (same file, same recording in different formats) and keep the best copy</li>
+<li>[x] Native Windows WebView2 window with a centered borderless splash and qualified processing without visible console flashes</li>
+<li>[x] Library Health diagnostics with previewed one-file reindexing</li>
+<li>[x] Profile Backup and guarded Restore, with verified recovery backups and startup rollback handling</li>
+<li>[x] File-instance-bound metadata decisions and database migration/integrity protection</li>
+<li>[x] Consistent responsive spacing, wrapping controls and stable mobile navigation</li>
+</ul>
+<p>The original organize confirmation remains; duplicate plans add explicit review and a final confirmation. Duplicate quality recommendations need sufficient evidence and never automatically authorize replacement. Unknown real FLAC ancestry remains insufficient evidence. Undo applies to supported review/consolidation actions; whole-run Undo remains below.</p>
+<h3 id="next">Next</h3>
+<ul>
+<li>[ ] Undo a whole organize run from Recent activity, like moving back a folder at a time</li>
+<li>[ ] Watched music folder: prepare a preview when new songs land in Downloads, and wait for your confirmation</li>
+<li>[ ] Recognition accuracy report: measure results against a set of songs you label, and show the numbers</li>
+<li>[ ] Bundle or one-click install of Chromaprint, so setup needs only the free key</li>
+<li>[ ] Offline fonts, so the page never contacts Google Fonts</li>
+</ul>
+<h3 id="then">Then</h3>
+<ul>
+<li>[ ] Edit tags in place (title, artist, album, year, track number) with a preview and Undo</li>
+<li>[ ] Lyrics and extra details on the song page, fetched only when you ask</li>
+<li>[ ] Choose your own folder pattern (for example <code>Genre/Artist/Album</code>) with a live example</li>
+<li>[ ] Better handling of compilations, soundtracks, classical works and multi-disc albums</li>
+<li>[ ] Hyphen-joined artist credits split safely, with your approval</li>
+<li>[ ] Quality view: low-bitrate, silent or damaged files, and which format to keep</li>
+<li>[ ] Code signing, so Windows stops warning about the installer</li>
+<li>[ ] Review of the translations by native speakers</li>
+</ul>
+<h3 id="later">Later</h3>
+<ul>
+<li>[ ] Native macOS app and Linux packages</li>
+<li>[ ] Playlists, smart playlists and export to <code>.m3u</code></li>
+<li>[ ] Sync a selection to a phone or an external drive</li>
+<li>[ ] Import from streaming exports, so a library can be compared with what you own</li>
+<li>[ ] ReplayGain and loudness levelling, written as tags only</li>
+<li>[ ] Music on network drives and external disks</li>
+<li>[ ] A command-line mode for scripted organizing</li>
+</ul>
+<p>See <a href="docs/ROADMAP.md">the roadmap and qualification notes</a> for release status and limitations.</p>
 <h2 id="detailed-documentation">Detailed documentation</h2>
 <ul>
 <li><a href="docs/USER_GUIDE.md">User guide</a>: folders, formats, Needs Review, corrections, themes and maintenance.</li>

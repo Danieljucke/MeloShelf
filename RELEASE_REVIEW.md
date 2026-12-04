@@ -4,7 +4,7 @@
 
 The owner authorized a preview in [MeloShelf-development](https://github.com/Danieljucke/MeloShelf-development).
 Its existing `dev` has a README commit absent from local dev, so it is preserved. The prepared source and documentation
-are pushed on [codex/review-0.4.0](https://github.com/Danieljucke/MeloShelf-development/tree/codex/review-0.4.0), without a force-push or merge.
+are pushed on [review-0.4.0](https://github.com/Danieljucke/MeloShelf-development/tree/review-0.4.0), without a force-push or merge.
 This does not authorize changes to `Danieljucke/MeloShelf`, its main/dev branches, tags, releases or downloads.
 
 Open [README_PREVIEW.html](README_PREVIEW.html) without a server or account. It is an approximate GitHub-style renderer,
