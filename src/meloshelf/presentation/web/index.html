@@ -1714,7 +1714,7 @@ const UI=(()=>{
     const archive=$('backupFile').value.trim();
     if(!archive){$('backupStatus').textContent=T('set.backup.file.required','Choose a backup file path.');return}
     try{
-      const preview=await api('/api/library-backup/preview-current',{archive});
+      const {backup:preview}=await api('/api/library-backup/preview-current',{archive});
       const yes=await UI.confirm({title:T('set.backup.current.confirm','Replace this profile after restart?'),lines:[
         T('set.backup.current.preview','Current: {current} songs. Backup: {restored} songs and {files} pictures (schema {schema}).',
           {current:num(preview.current_tracks),restored:num(preview.restored_tracks),files:num(preview.artwork_files),schema:preview.schema}),
