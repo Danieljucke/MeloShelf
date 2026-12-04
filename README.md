@@ -6,7 +6,7 @@
 > The public download remains [v0.3.1](https://github.com/Danieljucke/MeloShelf/releases/tag/v0.3.1).
 > [Publication-ready README](README_PUBLICATION.md): future download links, clearly staged for owner review.
 
-![MeloShelf 0.4.0 in its native Windows window](Assets/screenshots/v0.4.0/01-native-home.jpg)
+![MeloShelf 0.4.0 in its native Windows window — numbered guide](Assets/screenshots/v0.4.0/guides/01-native-home-guide.png)
 
 MeloShelf takes an incoming folder and an organized destination. It keeps reliable tags, uses acoustic identification
 where configured, and asks you about uncertain songs. Organized files follow `Artist/Album/NN - Title.ext`.
@@ -28,60 +28,107 @@ These examples show workflows, not recognition accuracy or general quality super
 
 ## How it works
 
+The pink circles, arrows and outlines are documentation annotations. Each number matches the instructions beneath its screenshot;
+the Home overview uses the same four steps as the folder-selection guide. Original native captures remain in the image inventory.
+
+### Opening: the native startup sheet
+
+The current cold-start splash is a plain borderless sheet, without a Windows title bar or window buttons.
+It gives way to the usable application and its normal window controls.
+
+![Current native cold-start splash, without Windows controls](Assets/screenshots/v0.4.0/12-borderless-splash.jpg)
+
 ### 1. Choose your music folders
 
 Choose the incoming folder and organized destination. Enable **Compare with existing destination music** to review duplicates.
 An empty application database does not imply an empty destination: existing destination files are indexed non-destructively.
 
-![Folders with destination comparison enabled](Assets/screenshots/v0.4.0/02-source-destination.jpg)
+![Folders with destination comparison enabled — numbered guide](Assets/screenshots/v0.4.0/guides/02-source-destination-guide.png)
+
+1. Choose the incoming folder. Use disposable copies for an initial trial.
+2. Choose the organized destination. Existing files can be indexed without moving them.
+3. Turn on Compare with existing destination music to inspect duplicates.
+4. Open the organization preview. Review and confirmation follow before any move.
 
 ### 2. Scan and identify
 
 MeloShelf reads files and tags, then identifies unknown recordings when recognition is configured. You can pause work.
 This actual progress capture is from a synthetic run; it does not represent a successful provider identification.
 
-![Real scan progress](Assets/screenshots/v0.4.0/03-processing-progress.jpg)
+![Real scan progress — numbered guide](Assets/screenshots/v0.4.0/guides/03-processing-progress-guide.png)
+
+1. Follow scanning, recognition, covers and organization in the progress panel.
+2. Pause work when you need to stop and continue later.
+3. Stop requests cancellation of the current run. It does not undo completed moves.
 
 ### 3. Review proposed paths
 
 Inspect Artist and Album destinations before confirming. Songs without enough evidence are set aside for review.
 
-![Organization preview](Assets/screenshots/v0.4.0/04-organize-preview.jpg)
+![Organization preview — numbered guide](Assets/screenshots/v0.4.0/guides/04-organize-preview-guide.png)
+
+1. Expand See where each song goes to inspect proposed destination paths.
+2. Confirm Move my files only after checking the proposal. Cancel leaves this plan unconfirmed.
 
 ### 4. Compare duplicates
 
 Review recording evidence and supported quality recommendations. Choose **Keep existing**, **Use incoming**, **Keep both** or **Review later**.
 This example has explicitly recorded synthetic PCM lineage; an ordinary FLAC with unknown ancestry does not have that evidence.
 
-![Duplicate evidence and all four choices](Assets/screenshots/v0.4.0/06-duplicate-review.jpg)
+![Duplicate evidence and all four choices — numbered guide](Assets/screenshots/v0.4.0/guides/06-duplicate-review-guide.png)
+
+1. Keep existing retains the destination copy and leaves the skipped incoming source untouched.
+2. Use incoming proposes replacement. The old copy is retained in recovery storage after confirmation.
+3. Keep both preserves both copies using collision-safe handling.
+4. Review later leaves the incoming source in place for a later decision.
 
 ### 5. Confirm and organize
 
 The final confirmation summarizes the plan. **Use incoming** keeps the old copy in recovery storage. Skipped duplicates and
 deferred sources remain in the incoming folder; they are not reported as moved or automatically deleted.
 
-![Reviewed duplicate plan before moving](Assets/screenshots/v0.4.0/04-organize-confirmation.jpg)
+![Reviewed duplicate plan before moving — numbered guide](Assets/screenshots/v0.4.0/guides/04-organize-confirmation-guide.png)
+
+1. Read the final counts for moves, retained sources, replacements and deferred sources.
+2. Check the recovery and source-retention explanation before proceeding.
+3. Move my files confirms the reviewed plan. Recommendations alone never authorize replacement.
 
 ### 6. Explore your library and settle uncertain songs
 
 Open an artist to browse albums and play songs. Trustworthy, display-permitted images are cached; missing photos retain placeholders.
 Needs Review lets you listen and enter corrections before sorting unresolved songs.
 
-![Native album view with an owned demo cover](Assets/screenshots/v0.4.0/07-artist-album.jpg)
+![Native album view with an owned demo cover — numbered guide](Assets/screenshots/v0.4.0/guides/07-artist-album-guide.png)
 
-![An actual unresolved synthetic track](Assets/screenshots/v0.4.0/08-needs-review.jpg)
+1. Album artwork displays here. This demonstration uses the owned MeloShelf logo as its cover.
+2. Browse the album title and its tracks.
+3. Use the track player to listen inside MeloShelf.
+
+![An actual unresolved synthetic track — numbered guide](Assets/screenshots/v0.4.0/guides/08-needs-review-guide.png)
+
+1. Listen to the unresolved recording before entering a correction.
+2. Enter the title, artist and album you can establish. The screenshot shows an actually unresolved synthetic track.
+3. Sorting remains disabled until songs are ready. Review the corrections before confirming.
 
 ### 7. Check health and manage backups
 
 Library Health checks saved paths and metadata, optionally checks decoder access and finds unindexed files in a chosen folder.
 It reports issues without silently repairing audio. Reindexing a changed file requires a preview and confirmation.
 
-![Health findings from the disposable files](Assets/screenshots/v0.4.0/09-library-health.jpg)
+![Health findings from the disposable files — numbered guide](Assets/screenshots/v0.4.0/guides/09-library-health-guide.png)
+
+1. Optionally choose a folder to include unindexed audio in the check.
+2. Check library starts diagnostics without silently repairing music.
+3. Inspect the status and findings. These real demo results include missing tags and one unindexed file.
 
 Settings creates and validates backups, restores to a new profile, or previews a guarded current-profile replacement.
 The latter first saves a verified recovery backup and applies after restart. **Profile backups contain records and cached pictures, not music or secret keys.**
 
-![Backup and Restore](Assets/screenshots/v0.4.0/10-backup-restore.jpg)
+![Backup and Restore — numbered guide](Assets/screenshots/v0.4.0/guides/10-backup-restore-guide.png)
+
+1. Choose the local backup archive path.
+2. Create a backup or validate an existing archive. Audio and secret keys are excluded.
+3. Restore to a new profile, or preview a guarded replacement of this profile. Music files stay separate.
 
 ## Duplicate merging explained
 

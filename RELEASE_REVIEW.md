@@ -28,13 +28,16 @@ recommendations/replacement recovery, Health, profile backup/guarded restore, id
 The README replaces the earlier launcher presentation with a current native-app illustrated guide and accurate safety/limitations text.
 Original numbered screenshots remain as historical assets but are no longer used to illustrate 0.4.0. New captures are in their own versioned folder.
 The restore screenshot audit found and corrected a response-envelope integration error; counts, schema and confirmed archive hash now reach the dialog.
+The owner-review revision replaces the superseded reload splash with a genuine borderless cold-start capture.
+Fourteen workflow images now have 44 numbered pink circles, arrows and outlines, paired with instructions as in the Clustriva guide.
+These are separate documentation overlays, never fabricated application controls. Original capture bytes are retained in each vector source.
 
 ## Evidence and limitations
 
 - Qualified baseline: 2,141 passed, 6 skipped; installed duplicate matrix: 39 cases. Historical evidence remains historical.
 - Final focused run: 79 passed, including executing the actual restore UI handler for Cancel and Confirm.
 - Final rebuilt native app: corrected restore preview and successful staged restore/restart on a disposable profile; cached owned demo cover served after restart.
-- Splash: no caption or resize frame; main restores standard controls without changing outer bounds. Native capture shows the borderless sheet.
+- Splash: the current packaged cold-start capture has no caption or window buttons; main restores standard controls without changing outer bounds. Only a disposable database transaction was briefly held for capture; no product delay was added.
 - The installed copies and original music were left untouched during preparation. These rebuilt packages were not installed over them.
 - Screenshots are approximately 1066×814 because the available working area limited native window width. They are real native captures, not 1280px screenshots.
 - Full regression and installed acceptance were not rerun for these narrow presentation corrections; the final manifest separates previous and current evidence.
