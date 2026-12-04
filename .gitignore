@@ -22,8 +22,16 @@ design-preview/
 docs/legacy-qt/
 docs/TDD_*.md
 
-# Development-only material
-docs/
+# Private working material; public documentation is explicitly included.
+docs/*
+!docs/ADVANCED_CONFIGURATION.md
+!docs/BRANDING.md
+!docs/DUPLICATE_MANAGEMENT.md
+!docs/FILE_SAFETY.md
+!docs/RECOGNITION_AND_METADATA.md
+!docs/RELEASE_NOTES_0.4.0_CANDIDATE.md
+!docs/ROADMAP.md
+!docs/USER_GUIDE.md
 Assets/Icons/
 CHECKPOINT.md
 development-state.json
