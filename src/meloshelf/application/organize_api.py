@@ -129,7 +129,7 @@ def post(server, path: str, payload: dict) -> tuple[int, dict]:
         folders = _folders(payload)
         if folders is None:
             return 400, ec.body('folder_not_found')
-        result = service.preview(*folders, scan=bool(payload.get('scan')))
+        result = service.preview(*folders, scan=bool(payload.get('scan')), merge=payload.get('merge') is True)
         if not result['ok']:
             return 400, ec.body(result['code'])
         server.store.set_setting(SOURCE_SETTING, folders[0])
@@ -139,7 +139,8 @@ def post(server, path: str, payload: dict) -> tuple[int, dict]:
         folders = _folders(payload)
         if folders is None:
             return 400, ec.body('folder_not_found')
-        result = service.start(*folders, offline=bool(payload.get('offline')))
+        result = service.start(*folders, offline=bool(payload.get('offline')), merge=payload.get('merge') is True,
+                               merge_digest=str(payload.get('merge_digest') or ''))
         if result['started']:
             return 202, {'started': True}
         return _STATUS.get(result['code'], 400), ec.body(result['code'])

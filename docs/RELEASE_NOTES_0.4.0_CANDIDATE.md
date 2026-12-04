@@ -2,7 +2,13 @@
 
 This document describes local development work. No 0.4.0 package has been published.
 
-**Qualification verdict: READY WITH LIMITATIONS.** Guarded current-profile Restore passed installed-build acceptance on
+The subsequently requested duplicate-merging extension is **NOT READY**. Conservative evidence, retained-source skips,
+destination indexing, and path-collision protection are being qualified behind an opt-in API flag. Cross-encoding quality
+recommendations, review choices and recoverable destination replacement are incomplete. The installed application remains
+the previously qualified reliability build; these changes have not replaced it.
+The conservative subset passes 2,095 regression tests (6 skipped) and six packaged derivative duplicate controls.
+
+**Prior reliability qualification: READY WITH LIMITATIONS.** Guarded current-profile Restore passed installed-build acceptance on
 disposable data; the full regression passed (2,076 passed, 6 skipped); and the systemwide install, uninstall and reinstall
 cycle passed. Library Health reports changed files
 conservatively; it does not always distinguish a metadata-only edit from

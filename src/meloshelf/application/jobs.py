@@ -244,7 +244,8 @@ class JobService:
                 log.exception('file identity reconciliation failed job=%s', job_id)
         self.store.update(job_id, state='completed_with_errors' if counters['error'] else 'completed',
                           stage='', current_path='', message=message, active_seconds=seconds, summary=summary)
-        if job['kind'] == 'scan' and self.on_scan_completed is not None:
+        if (job['kind'] == 'scan' and self.on_scan_completed is not None and
+                job.get('params', {}).get('purpose') != 'organize_preview'):
             try:
                 self.on_scan_completed(job_id)
             except Exception:  # a follow-on step must never turn a finished scan into a failed one

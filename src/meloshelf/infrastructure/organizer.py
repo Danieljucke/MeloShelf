@@ -46,6 +46,7 @@ class WorkItem:
     tags: dict = field(default_factory=dict)
     cover: str = ''
     reason: str = ''
+    duplicate: dict = field(default_factory=dict)
 
 
 def copy_stream(source, target) -> None:
@@ -220,6 +221,17 @@ class Organizer:
                 size, mtime = stat.st_size, stat.st_mtime_ns
             except OSError:
                 size, mtime = 0, 0
+            if item.duplicate:
+                evidence = item.duplicate
+                try:
+                    verified = (file_sha256(item.source) == evidence['source_sha256'] and
+                                file_sha256(evidence['path']) == evidence['sha256'])
+                except OSError:
+                    verified = False
+                if not verified:
+                    raise DestinationError('item_changed', 'Duplicate evidence changed; preview the merge again')
+                rows.append((seq, item, item.relative, 'skipped', size, mtime, 0, 'duplicate_source_retained', ''))
+                continue
             if self.mode == 'move' and _norm(item.source) == _norm(self._final_for(Path(dest_root), item.relative)):
                 rows.append((seq, item, item.relative, 'skipped', size, mtime, size, 'already in place', ''))
                 continue

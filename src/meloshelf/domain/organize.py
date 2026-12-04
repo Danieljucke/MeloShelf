@@ -119,7 +119,9 @@ def _with_suffix(relative: str, number: int) -> str:
 def plan_destinations(entries, destination_root: str = '', occupied=frozenset()) -> list[PlannedFile]:
     """A destination for every entry, in a stable order, with no two files sharing one. ``occupied`` holds the
     lower-case relative paths already present in the destination."""
-    taken: set[str] = {name.lower() for name in occupied}
+    def path_key(name):
+        return unicodedata.normalize('NFC', name).casefold()
+    taken: set[str] = {path_key(name) for name in occupied}
     planned: list[PlannedFile] = []
     for entry in sorted(entries, key=lambda e: e.source):
         name = entry.original_name or os.path.basename(entry.source)
@@ -129,9 +131,9 @@ def plan_destinations(entries, destination_root: str = '', occupied=frozenset())
             if len(destination_root) + 1 + len(relative) <= MAX_PATH_LENGTH:
                 break
         candidate, number = relative, 1
-        while candidate.lower() in taken:
+        while path_key(candidate) in taken:
             number += 1
             candidate = _with_suffix(relative, number)
-        taken.add(candidate.lower())
+        taken.add(path_key(candidate))
         planned.append(PlannedFile(entry.source, candidate, entry.decision))
     return planned

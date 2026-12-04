@@ -18,6 +18,12 @@ def review(reason='no reliable identity'):
     return Decision('review', reason=reason)
 
 
+def test_windows_collision_keys_include_unicode_normalization_and_casefold():
+    entry = PlanEntry('incoming', organized(artist='Artist', album='Album', title='Café', track_no=None), '.mp3')
+    occupied = {'ARTIST/ALBUM/CAFE\u0301.MP3'}
+    assert plan_destinations([entry], occupied=occupied)[0].relative == 'Artist/Album/Café (2).mp3'
+
+
 # ── Windows-safe names ──────────────────────────────────────────────────────────
 
 @pytest.mark.parametrize('raw,expected', [
