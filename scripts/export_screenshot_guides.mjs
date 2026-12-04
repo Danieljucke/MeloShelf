@@ -1,5 +1,6 @@
 // Export the vector guides in a dedicated local Chromium test session.
 // Start Chromium with its own disposable profile and remote-debugging port first.
+// Open exactly one existing guide SVG from Assets/screenshots/v0.4.0/guides in that session.
 // Usage: node scripts/export_screenshot_guides.mjs 19445
 import fs from 'node:fs';
 import path from 'node:path';
@@ -7,10 +8,9 @@ import {pathToFileURL} from 'node:url';
 import crypto from 'node:crypto';
 const port=Number(process.argv[2]);if(!Number.isInteger(port)||port<1024||port>65535)throw Error('Supply the isolated browser debug port');
 const root=process.cwd(),prefix=pathToFileURL(path.join(root,'Assets/screenshots/v0.4.0/guides')+path.sep).href;
-const preview=pathToFileURL(path.join(root,'README_PREVIEW.html')).href;
 const pages=await(await fetch(`http://127.0.0.1:${port}/json`)).json();
-const candidates=pages.filter(p=>p.type==='page'&&(p.url===preview||p.url.startsWith(prefix)));
-if(candidates.length!==1)throw Error('Expected exactly one repository preview/guide tab in the isolated browser');
+const candidates=pages.filter(p=>p.type==='page'&&p.url.startsWith(prefix));
+if(candidates.length!==1)throw Error('Expected exactly one repository guide tab in the isolated browser');
 const socket=new WebSocket(candidates[0].webSocketDebuggerUrl);await new Promise((r,j)=>{socket.addEventListener('open',r,{once:true});socket.addEventListener('error',j,{once:true})});
 let seq=0;const pending=new Map();socket.addEventListener('message',e=>{const a=JSON.parse(e.data),p=pending.get(a.id);if(p){pending.delete(a.id);a.error?p.reject(Error(a.error.message)):p.resolve(a.result)}});
 const send=(method,params={})=>new Promise((resolve,reject)=>{const id=++seq,timer=setTimeout(()=>{pending.delete(id);reject(Error(`Timeout ${method}`))},15000);pending.set(id,{resolve:r=>{clearTimeout(timer);resolve(r)},reject:e=>{clearTimeout(timer);reject(e)}});socket.send(JSON.stringify({id,method,params}))});

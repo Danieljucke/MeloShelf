@@ -7,9 +7,8 @@ Its existing `dev` has a README commit absent from local dev, so it is preserved
 are pushed on [review-0.4.0](https://github.com/Danieljucke/MeloShelf-development/tree/review-0.4.0), without a force-push or merge.
 The owner subsequently approved public main integration, reviewed the draft and explicitly authorized final publication.
 
-Open [README_PREVIEW.html](README_PREVIEW.html) without a server or account. It is an approximate GitHub-style renderer,
-not pixel-perfect GitHub output. Review the [README](README.md), [README preview](README_PREVIEW.html),
-[screenshot contact sheet](SCREENSHOTS_PREVIEW.html), [inventory](SCREENSHOTS_0.4.0.md) and [release notes](RELEASE_NOTES_0.4.0.md).
+Review the [README](README.md), [screenshot inventory](SCREENSHOTS_0.4.0.md) and
+[release notes](RELEASE_NOTES_0.4.0.md).
 
 ## Public integration and draft authorization
 
