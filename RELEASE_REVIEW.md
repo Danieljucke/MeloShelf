@@ -1,11 +1,11 @@
 # MeloShelf 0.4.0 owner review
 
-**Public source integration and a v0.4.0 draft are authorized. Final release publication remains pending owner approval.**
+**Published on 4 December 2026 with explicit final owner approval. [MeloShelf 0.4.0](https://github.com/Danieljucke/MeloShelf/releases/tag/v0.4.0) is the latest public release.**
 
 The owner authorized a preview in [MeloShelf-development](https://github.com/Danieljucke/MeloShelf-development).
 Its existing `dev` has a README commit absent from local dev, so it is preserved. The prepared source and documentation
 are pushed on [review-0.4.0](https://github.com/Danieljucke/MeloShelf-development/tree/review-0.4.0), without a force-push or merge.
-The subsequent owner approval authorizes public main integration and a draft release, while final release publication remains a separate decision.
+The owner subsequently approved public main integration, reviewed the draft and explicitly authorized final publication.
 
 Open [README_PREVIEW.html](README_PREVIEW.html) without a server or account. It is an approximate GitHub-style renderer,
 not pixel-perfect GitHub output. Review the [staging README](README.md), [publication copy](README_PUBLICATION.md), [publication-copy preview](README_PUBLICATION_PREVIEW.html),
@@ -17,7 +17,7 @@ The owner approved pushing the reviewed 0.4.0 source to `Danieljucke/MeloShelf` 
 The integration preserves both existing public-main and approved-development histories, without a force-push or history rewrite.
 All conflicting older-release files use the reviewed, qualified 0.4.0 versions. Before publication wording changes, the resulting tree was identical to approved development.
 Application source, packaging, tests, version metadata, licences and UI are unchanged by the public integration.
-The earlier public v0.3.1 release remains intact and stable while v0.4.0 is a draft.
+The earlier public v0.3.1 release remains available; v0.4.0 is now the latest release.
 
 ## Changes from public main
 
@@ -50,7 +50,7 @@ against the implementation, rather than deleted or copied with obsolete launch b
 The old browser/floating-panel instructions and unfinished-duplicate claims are replaced by the qualified native window and reviewed merging.
 TheAudioDB is explicitly disabled in the public-release policy; legacy premium adapter/settings code remains present but is not an approved free integration.
 Google Fonts requests remain in both source and packaged HTML and are disclosed. Light, Dark and Same as Windows are all documented.
-The source/published-release distinction is retained: none of the local 0.4.0 work is presented as the current public download.
+The published v0.4.0 assets retain the exact bytes verified during draft review.
 
 ### Qualification evidence
 
@@ -73,10 +73,10 @@ The source/published-release distinction is retained: none of the local 0.4.0 wo
 1. Integrate the approved source into public main, preserving public history, neutral names and the existing human commit authorship.
 2. Verify the final main revision against the qualified executable, packaged UI, dependencies and notices. Record source/archive revision and hashes in the manifest.
 3. Prepare a v0.4.0 draft targeted at that exact main revision, with installer, portable ZIP, source archive, checksums, notes and licence notices.
-4. Independently verify draft state, asset bytes and source correspondence. Do not mark the draft published or latest.
+4. Independently verify draft state, asset bytes and source correspondence before final owner approval.
 5. Owner reviews the actual GitHub README and draft assets. Only separate final approval authorizes publication.
 
 ## Review status
 
-Public source is prepared for main and the binary release is a draft for owner review. No final release publication is authorized.
+Public source is on main and v0.4.0 is published as latest after explicit owner approval. All nine public asset downloads were independently SHA-256 verified. The release tag remains pinned to qualified source `28411e580702dcec3c648440b654f365cac4ab18`; subsequent main commits update documentation only.
 The installed application, production profile and original music remain untouched. The release manifest separates historical qualification from current integration checks.

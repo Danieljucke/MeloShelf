@@ -166,9 +166,10 @@ The archive contains records and cached pictures, not audio or secret keys. [Bac
 
 ## Installation and requirements
 
-**0.4.0 packages are local owner-review candidates. No v0.4.0 download is published yet.**
-Prepared names: `MeloShelf-0.4.0-Setup.exe`, `MeloShelf-0.4.0-Windows-Portable.zip` and `SHA256SUMS.txt`.
-See [release notes](RELEASE_NOTES_0.4.0.md) and the [review checklist](RELEASE_REVIEW.md).
+[Download the Windows installer](https://github.com/Danieljucke/MeloShelf/releases/download/v0.4.0/MeloShelf-0.4.0-Setup.exe) ·
+[Portable ZIP](https://github.com/Danieljucke/MeloShelf/releases/download/v0.4.0/MeloShelf-0.4.0-Windows-Portable.zip) ·
+[SHA-256 checksums](https://github.com/Danieljucke/MeloShelf/releases/download/v0.4.0/SHA256SUMS.txt).
+See the [0.4.0 release](https://github.com/Danieljucke/MeloShelf/releases/tag/v0.4.0) and [release notes](RELEASE_NOTES_0.4.0.md).
 
 - Windows 10/11 x64 is intended; installed qualification was on Windows 11 x64. macOS and Linux are not qualified.
 - Install [Microsoft WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) if missing.
@@ -234,7 +235,7 @@ Physical Windows/DPI coverage, unsigned packaging, provider availability and dra
 
 ## Roadmap
 
-0.3.1 remains the public release until authorization. The completed 0.4.0 source is on main; the binary release remains a draft awaiting owner review.
+MeloShelf 0.4.0 is the latest public release. The previous 0.3.1 release remains available.
 
 What is finished and what is left, in no fixed order and with no promised dates. Every item keeps the same rules: your
 music stays on your computer, nothing moves before you confirm, and a move can be recovered or undone.
@@ -320,7 +321,7 @@ python -m venv .venv
 
 On Windows the source command opens the native application. `python -m meloshelf --no-browser` runs a diagnostic local service.
 [packaging/build.ps1](packaging/build.ps1) uses PyInstaller and Inno Setup 6; see [pyproject.toml](pyproject.toml) for dependencies.
-Run `python -m pytest` with test dependencies installed. Main contains the 0.4.0 candidate; the release tag/downloads become final only after draft approval.
+Run `python -m pytest` with test dependencies installed. The `v0.4.0` tag identifies the qualified release source; later documentation-only commits on main do not change the packaged application.
 
 ## License, branding and acknowledgements
 

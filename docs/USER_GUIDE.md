@@ -1,6 +1,6 @@
 # MeloShelf 0.4.0 user guide
 
-This guide describes the Windows release candidate on main. Public binary downloads remain pending final draft approval.
+This guide describes the published Windows 0.4.0 release. Download it from the [release page](https://github.com/Danieljucke/MeloShelf/releases/tag/v0.4.0).
 Start with the [illustrated README](../README.md); use [advanced configuration](ADVANCED_CONFIGURATION.md) for tools and command-line options.
 
 ## Start and choose folders

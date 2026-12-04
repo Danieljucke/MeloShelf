@@ -1,6 +1,6 @@
 # MeloShelf 0.4.0 — Smarter Music Organization
 
-**Release draft for owner review. Not published.** Application 0.4.0; Windows file version 0.4.0.0.
+**Windows release.** Application 0.4.0; Windows file version 0.4.0.0.
 
 ## Highlights
 
@@ -57,8 +57,8 @@ Acoustic recognition needs separately installed Chromaprint/fpcalc and your Acou
 
 ## Downloads and verification
 
-Draft assets: `MeloShelf-0.4.0-Setup.exe`, `MeloShelf-0.4.0-Windows-Portable.zip` and `SHA256SUMS.txt`.
-Public v0.4.0 downloads remain pending final draft approval. Use `Get-FileHash -Algorithm SHA256` and compare with the same draft/release's checksums.
+Release assets: `MeloShelf-0.4.0-Setup.exe`, `MeloShelf-0.4.0-Windows-Portable.zip` and `SHA256SUMS.txt`.
+Use `Get-FileHash -Algorithm SHA256` and compare with this release's `SHA256SUMS.txt`.
 The qualification manifest records exact public-main source and its verified correspondence with the packaged application.
 
 ## License and credits

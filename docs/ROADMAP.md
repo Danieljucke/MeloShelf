@@ -2,7 +2,7 @@
 
 ## Roadmap
 
-0.3.1 remains the public release until authorization. The completed 0.4.0 source is on main; the binary release remains a draft awaiting owner review.
+MeloShelf 0.4.0 is the latest public release. The previous 0.3.1 release remains available.
 
 What is finished and what is left, in no fixed order and with no promised dates. Every item keeps the same rules: your
 music stays on your computer, nothing moves before you confirm, and a move can be recovered or undone.
