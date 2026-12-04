@@ -72,4 +72,4 @@ Natural recording/duplicate accuracy and general perceptual quality remain unmea
 Packages remain unsigned, seven translations are drafts and broader physical Windows/DPI testing remains outstanding.
 TheAudioDB is disabled under the public-release policy; Google Fonts CSS requests remain, so offline fonts stay in Next.
 
-[Review and integration plan](../RELEASE_REVIEW.md) · [User guide](USER_GUIDE.md) · [File safety](FILE_SAFETY.md) · [Duplicate management](DUPLICATE_MANAGEMENT.md)
+[Release notes](../RELEASE_NOTES_0.4.0.md) · [User guide](USER_GUIDE.md) · [File safety](FILE_SAFETY.md) · [Duplicate management](DUPLICATE_MANAGEMENT.md)

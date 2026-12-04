@@ -11,7 +11,7 @@ Normal processing produced no visible CMD/console flashes in the qualified Windo
 
 Screenshots use **original synthetic audio and a disposable demo profile**. “MeloShelf Demo” and “Qualification Ensemble”
 are test credits. The demo album cover is the project's own logo; artist initials are built-in placeholders.
-These examples show workflows, not recognition accuracy or general quality superiority. See the [image inventory](SCREENSHOTS_0.4.0.md).
+These examples show workflows, not recognition accuracy or general quality superiority.
 
 ## Key benefits
 
@@ -26,7 +26,8 @@ These examples show workflows, not recognition accuracy or general quality super
 ## How it works
 
 The pink circles, arrows and outlines are documentation annotations. Each number matches the instructions beneath its screenshot;
-the Home overview uses the same four steps as the folder-selection guide. Original native captures remain in the image inventory.
+the Home overview uses the same four steps as the folder-selection guide. Original native captures are included in
+the [screenshot assets](Assets/screenshots/v0.4.0).
 
 ### Opening: the native startup sheet
 
