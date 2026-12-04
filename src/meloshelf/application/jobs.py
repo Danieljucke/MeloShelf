@@ -72,7 +72,7 @@ class JobService:
 
     # ── commands ─────────────────────────────────────────────────────────────
 
-    def start_scan(self, folder: str) -> dict:
+    def start_scan(self, folder: str, *, purpose: str = '') -> dict:
         root = str(Path(folder).expanduser().resolve())
         with self._lock:
             running = self._running('scan')
@@ -85,7 +85,7 @@ class JobService:
             if unfinished:
                 self._launch(unfinished)
                 return {'started': True, 'job_id': unfinished['id'], 'resumed': True}
-            job_id = self.store.create('scan', root=root)
+            job_id = self.store.create('scan', root=root, params={'purpose': 'organize_preview'} if purpose == 'organize_preview' else None)
             self._launch(self.store.get(job_id))
             return {'started': True, 'job_id': job_id, 'resumed': False}
 
@@ -244,7 +244,8 @@ class JobService:
                 log.exception('file identity reconciliation failed job=%s', job_id)
         self.store.update(job_id, state='completed_with_errors' if counters['error'] else 'completed',
                           stage='', current_path='', message=message, active_seconds=seconds, summary=summary)
-        if job['kind'] == 'scan' and self.on_scan_completed is not None:
+        if (job['kind'] == 'scan' and self.on_scan_completed is not None and
+                job.get('params', {}).get('purpose') != 'organize_preview'):
             try:
                 self.on_scan_completed(job_id)
             except Exception:  # a follow-on step must never turn a finished scan into a failed one
@@ -297,6 +298,13 @@ class JobService:
         counter for the whole run); without it unchanged files are never read again."""
         known = {path: (row['size'], row['mtime_ns'], bool(row['numbers_indexed']))
                  for path, row in self.repo.get_many(paths).items()}
+        file_ids = {}
+        with self.database.read() as db:
+            for offset in range(0, len(paths), 500):
+                batch = paths[offset:offset + 500]
+                file_ids.update({r['path']: r['os_identity'] for r in db.execute(
+                    f"SELECT path,os_identity FROM file_instances WHERE state='present' "
+                    f"AND path IN ({','.join('?' for _ in batch)})", batch)})
         tracks, updates, last = [], [], ''
         started = self._clock()
         for text in paths:
@@ -308,7 +316,8 @@ class JobService:
             try:
                 info = path.stat()
                 before = known.get(text)
-                if before is not None and before[:2] == (info.st_size, info.st_mtime_ns):
+                same_file = not file_ids.get(text) or not info.st_ino or file_ids[text] == f'{info.st_dev}:{info.st_ino}'
+                if before is not None and before[:2] == (info.st_size, info.st_mtime_ns) and same_file:
                     if before[2] or not backfill or backfill[0] <= 0:
                         updates.append((text, 'skipped', '', ''))
                         continue

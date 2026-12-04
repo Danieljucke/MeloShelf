@@ -7,6 +7,8 @@ import json
 
 from meloshelf.domain.artists import canonical_key
 
+RECORDING_PROVENANCE = 'musicbrainz-recording'     # the ID was credited on an acoustically approved recording
+
 
 class ArtistLinks:
     def __init__(self, database):
@@ -31,6 +33,9 @@ class ArtistLinks:
         if not key:
             return
         row = db.execute('SELECT * FROM artist_links WHERE credit_key=?', (key,)).fetchone()
+        if (row and row['provenance'] == RECORDING_PROVENANCE and row['status'] in ('linked', 'ambiguous')
+                and decision.provenance != RECORDING_PROVENANCE):
+            return      # an identity from approved recordings is stronger evidence than any later name search
         status, mb_id, mb_name, reason = decision.status, decision.mb_id, decision.name, decision.reason
         stored_id = row['mb_artist_id'] if row and row['status'] in ('linked', 'conflict') else None
         if stored_id and not (decision.status == 'linked' and decision.mb_id == stored_id):

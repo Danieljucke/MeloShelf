@@ -13,6 +13,7 @@ the source (used by tests and for dry experiments). Guarantees (each one is a te
 - Running the same organization again skips what is already in place and changes nothing.
 """
 import hashlib
+import unicodedata
 import json
 import logging
 import os
@@ -46,6 +47,8 @@ class WorkItem:
     tags: dict = field(default_factory=dict)
     cover: str = ''
     reason: str = ''
+    duplicate: dict = field(default_factory=dict)
+    replacement: dict = field(default_factory=dict)
 
 
 def copy_stream(source, target) -> None:
@@ -201,10 +204,15 @@ class Organizer:
         with self.database.read() as db:
             runs = db.execute("""SELECT DISTINCT r.id FROM organize_runs r JOIN organize_items i ON i.run_id=r.id
                                   WHERE r.dest_root=? AND (i.state IN ('planned','staged','finalizing')
-                                       OR (i.state='failed' AND i.error='source_not_removed'))""",
+                                       OR (i.state='failed' AND i.error IN ('source_not_removed','replacement_required')))""",
                                 (str(dest_root),)).fetchall()
         for row in runs:
             self._recover(row['id'], Path(dest_root))
+        with self.database.read() as db:
+            unresolved=db.execute("""SELECT 1 FROM organize_items i JOIN organize_runs r ON r.id=i.run_id
+                WHERE r.dest_root=? AND i.state='failed' AND i.error='replacement_required' LIMIT 1""",(str(dest_root),)).fetchone()
+        if unresolved:
+            raise DestinationError('organize_failed','An earlier replacement still needs recovery')
 
     def create_run(self, source_root: str, dest_root: str, work: list[WorkItem], *, check: bool = True) -> str:
         """``check=False`` is for rearranging files that already live INSIDE the destination (folder consolidation), where the
@@ -214,12 +222,41 @@ class Organizer:
         self.adopt_unfinished(dest_root)
         known = {} if self.mode == 'move' else self.known_outputs(dest_root)
         pending_bytes, rows = 0, []
+        planned_targets={}
         for seq, item in enumerate(work):
+            if item.replacement:
+                from meloshelf.infrastructure.replacement import PREFIX
+                existing = Path(item.replacement['path'])
+                if not existing.resolve().is_relative_to(Path(dest_root).resolve()) or existing.is_symlink():
+                    raise DestinationError('item_changed', 'Replacement must name a destination file')
+                if _norm(item.source) == _norm(existing):
+                    raise DestinationError('item_changed', 'A file cannot replace itself')
+                relative = str(existing.relative_to(dest_root).with_suffix(Path(item.source).suffix)).replace(os.sep, '/')
+                final = self._final_for(Path(dest_root), relative)
+                if final.exists() and _norm(final) != _norm(existing):
+                    raise DestinationError('item_changed', 'Replacement would collide with another file')
+                item = WorkItem(item.source, relative, item.kind, {}, '',
+                                PREFIX + json.dumps(item.replacement), replacement=item.replacement)
             try:
                 stat = os.stat(item.source)
                 size, mtime = stat.st_size, stat.st_mtime_ns
             except OSError:
                 size, mtime = 0, 0
+            if item.duplicate:
+                evidence = item.duplicate
+                try:
+                    verified = (file_sha256(item.source) == evidence['source_sha256'] and
+                                file_sha256(evidence['path']) == evidence['sha256'])
+                except OSError:
+                    verified = False
+                if not verified:
+                    raise DestinationError('item_changed', 'Duplicate evidence changed; preview the merge again')
+                rows.append((seq, item, item.relative, 'skipped', size, mtime, 0, 'duplicate_source_retained', ''))
+                continue
+            target=unicodedata.normalize('NFC',_norm(self._final_for(Path(dest_root),item.relative))).casefold()
+            if target in planned_targets and (item.replacement or planned_targets[target]):
+                raise DestinationError('item_changed','Replacement collides with another planned output')
+            planned_targets[target]=bool(item.replacement)
             if self.mode == 'move' and _norm(item.source) == _norm(self._final_for(Path(dest_root), item.relative)):
                 rows.append((seq, item, item.relative, 'skipped', size, mtime, size, 'already in place', ''))
                 continue
@@ -228,7 +265,7 @@ class Organizer:
             if unchanged and (prior['relative'] == item.relative or prior['kind'] == item.kind == 'review'):
                 rows.append((seq, item, prior['relative'], 'skipped', size, mtime, prior['final_size'], 'already organized', ''))
             else:
-                if self.mode != 'move' or not self.same_volume(item.source, str(Path(dest_root, *item.relative.split('/')).parent)):
+                if item.replacement or self.mode != 'move' or not self.same_volume(item.source, str(Path(dest_root, *item.relative.split('/')).parent)):
                     pending_bytes += size             # a rename needs no extra space; a transfer does, for a moment
                 replaced = prior['relative'] if unchanged else ''     # same file, new classification: replaces its copy
                 rows.append((seq, item, item.relative, 'planned', size, mtime, 0, item.reason, replaced))
@@ -321,6 +358,11 @@ class Organizer:
             try:
                 self._process(run_id, dest, item)
             except OSError as exc:
+                from meloshelf.infrastructure.replacement import payload
+                if payload(item):
+                    self._set_item(run_id, item['seq'], state='failed', error='replacement_required')
+                    self._set_run(run_id, 'failed', 'organize_failed')
+                    return 'failed'
                 source, temp = Path(item['source_path']), self._temp_for(dest, item['relative'])
                 if self.mode == 'move' and not source.exists() and temp.is_file():
                     try:
@@ -386,10 +428,19 @@ class Organizer:
         moving = bool(run and run['mode'] == 'move')
         with self.database.read() as db:
             rows = db.execute("""SELECT seq FROM organize_items WHERE run_id=? AND (state IN ('planned','staged','finalizing')
-                                 OR (state='failed' AND error='source_not_removed')) ORDER BY seq""", (run_id,)).fetchall()
+                                 OR (state='failed' AND error IN ('source_not_removed','replacement_required'))) ORDER BY seq""", (run_id,)).fetchall()
         finished = 0
         for entry in rows:
             row = self._row(run_id, entry['seq'])
+            from meloshelf.infrastructure.replacement import payload, execute
+            if payload(row):
+                if row['state'] == 'planned':
+                    continue
+                try:
+                    finished += execute(self, run_id, dest, row)
+                except OSError:
+                    self._set_item(run_id, row['seq'], state='failed', error='replacement_required')
+                continue
             source = Path(row['source_path'])
             final, temp = self._final_for(dest, row['relative']), self._temp_for(dest, row['relative'])
             state = row['state']
@@ -430,12 +481,19 @@ class Organizer:
     def _complete_move(self, run_id: str, dest: Path, row: dict) -> int:
         seq, source = row['seq'], Path(row['source_path'])
         final = self._final_for(dest, row['relative'])
+        if not final.is_file():
+            self._set_item(run_id,seq,state='failed',error='destination_unverified')
+            return 0
+        stat_before=final.stat()
+        digest=file_sha256(final)
+        stat_after=final.stat()
+        snapshot=[stat_after.st_dev,stat_after.st_ino,stat_after.st_ctime_ns,stat_after.st_mtime_ns,stat_after.st_size]
+        if digest!=row['final_sha'] or snapshot!=[stat_before.st_dev,stat_before.st_ino,stat_before.st_ctime_ns,stat_before.st_mtime_ns,stat_before.st_size]:
+            self._set_item(run_id,seq,state='failed',error='destination_unverified')
+            return 0
         if source.exists():
             # The original goes only when the destination matches the journal AND the original is still exactly the bytes
             # that were moved. A path that merely exists at the destination proves nothing.
-            if not final.is_file() or file_sha256(final) != row['final_sha']:
-                self._set_item(run_id, seq, state='failed', error='destination_unverified')
-                return 0
             if row['source_sha'] and file_sha256(source) != row['source_sha']:
                 self._set_item(run_id, seq, state='failed', error='source_not_removed')
                 return 0
@@ -450,6 +508,8 @@ class Organizer:
         from meloshelf.infrastructure.path_registry import rekey_path
         rekey_path(self.database, str(source), str(final), size=stat.st_size, mtime_ns=stat.st_mtime_ns, tags=row['tags'])
         self._set_item(run_id, seq, state='done', error='', source_removed=1)
+        from meloshelf.application.duplicate_merge import remember_verified_relocation
+        remember_verified_relocation(self.database,final,row['final_sha'],snapshot)
         run = self.run(run_id)
         if run:
             self._prune_empty(source.parent, run['source_root'])
@@ -471,6 +531,10 @@ class Organizer:
             current = current.parent
 
     def _process(self, run_id: str, dest: Path, item: dict) -> None:
+        from meloshelf.infrastructure.replacement import payload, execute
+        if payload(item):
+            execute(self, run_id, dest, item)
+            return
         if self.mode == 'move':
             return self._process_move(run_id, dest, item)
         seq, source = item['seq'], Path(item['source_path'])

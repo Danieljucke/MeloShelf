@@ -1,5 +1,6 @@
 """Durable scan and identification jobs: persisted state, control, recovery, diagnostics."""
 import hashlib
+import os
 import threading
 
 import pytest
@@ -179,6 +180,22 @@ def test_incremental_scan_skips_unchanged_files_and_rereads_changed_ones(tmp_pat
     assert sorted(p.rsplit('\\', 1)[-1].rsplit('/', 1)[-1] for p in reader.calls) == ['0001.mp3', 'new.mp3']
     assert job['counters']['skipped'] == 7 and job['counters']['done'] == 2
     assert LibraryRepository(database).counts()['total'] == 9
+
+
+def test_recreated_file_with_same_size_and_mtime_is_reindexed(tmp_path, database):
+    root = make_library(tmp_path, 1)
+    reader = CountingReader()
+    service = make_service(database, reader=reader)
+    run_scan(service, root)
+    path = root / 'sub' / '0000.mp3'
+    before = path.stat()
+    path.unlink()
+    path.write_bytes(b'new-aud')  # same byte count as the original
+    os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+    reader.calls.clear()
+    run_scan(service, root)
+    assert reader.calls == [str(path)]
+    assert job_of(service)['counters']['done'] == 1
 
 
 def test_deleted_files_leave_the_index_on_the_next_scan(tmp_path, database):

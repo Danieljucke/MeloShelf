@@ -1,9 +1,10 @@
-# Third-party notices
+# Third-party notices — MeloShelf 0.4.0
 
 ## Lucide icons
 
 The interface icons are taken, path for path, from the published `lucide-static` package, version 1.71.0, and built into
-a local sprite in the page by `scripts/build_assets.py`. Nothing is loaded from a CDN at run time.
+a local sprite in the page by `scripts/build_assets.py`. The icons are not loaded from a CDN at run time.
+This does not describe the separate external Google Fonts stylesheet request disclosed below.
 
 - Project: https://lucide.dev
 - Package: `lucide-static` 1.71.0
@@ -73,7 +74,7 @@ The standalone `MeloShelf.exe` bundles these components. Each keeps its own lice
 
 | Component | Version | Licence |
 | --- | --- | --- |
-| Python runtime (with Tcl/Tk for the small control window) | 3.13 | PSF License; Tcl/Tk BSD-style |
+| Python runtime (with Tcl/Tk for runtime-recovery support) | 3.13 | PSF License; Tcl/Tk BSD-style |
 | mutagen (audio tags) | 1.48.1 | **GPL-2.0-or-later** |
 | keyring | 25.7.0 | MIT |
 | pywin32-ctypes | 0.2.3 | BSD-3-Clause |
@@ -82,7 +83,9 @@ The standalone `MeloShelf.exe` bundles these components. Each keeps its own lice
 
 **Note on mutagen and the GPL:** the build bundles mutagen (GPL-2.0-or-later). MeloShelf's own source code is licensed
 under GPL-2.0-or-later (see `LICENSE`), so the combined work is distributed under the GPL. The corresponding source of the
-MeloShelf code is the Git tag `v0.3.1` at https://github.com/Danieljucke/MeloShelf. The source of the bundled third-party
+MeloShelf code is identified by the 0.4.0 release qualification manifest and corresponding source archive. The planned
+`v0.4.0` tag at https://github.com/Danieljucke/MeloShelf is not published during local owner review; corresponding approved
+source must be available on public main before release publication. The source of the bundled third-party
 components is available from their upstream projects at the versions listed above (for example
 https://pypi.org/project/mutagen/1.48.1/#files for mutagen, https://pypi.org/project/keyring/25.7.0/#files for keyring and
 https://pypi.org/project/pyinstaller/6.22.3/#files for PyInstaller). Python 3.13 source is at https://www.python.org/downloads/.
@@ -90,3 +93,52 @@ https://pypi.org/project/pyinstaller/6.22.3/#files for PyInstaller). Python 3.13
 **Chromaprint / fpcalc is not included.** Its licence is layered (the project's own code is MIT, it contains parts of FFmpeg
 under LGPL-2.1, and binaries must also respect the licence of the FFT library they were built with), and no redistributable,
 verified build was available to ship. MeloShelf detects an fpcalc installed by the user instead. See https://acoustid.org/chromaprint.
+
+
+## External font stylesheet
+
+The 0.4.0 HTML retains a Google Fonts CSS request for Bricolage Grotesque and Figtree. The webfont files are not bundled.
+Requests may contact fonts.googleapis.com and, when needed, fonts.gstatic.com; the current layout prefers Segoe UI/system
+font stacks and remains readable using local fallback fonts. This is a network disclosure, not a claim that those external fonts
+are redistributed with the installer. The native first-paint splash uses local branding and system fonts.
+
+## Native Windows host
+
+The Windows desktop uses pywebview 6.2.1 (BSD-3-Clause), pythonnet 3.2.1 and clr_loader 0.3.1 (MIT),
+with Bottle 0.13.5, proxy_tools 0.1.0, cffi 2.1.1, pycparser 3.12 and typing_extensions 4.16.0.
+Their original licence files and distribution metadata are included next to the executable.
+Microsoft WebView2 SDK loader/interop libraries are included with pywebview under its Microsoft notice;
+the separately installed Evergreen WebView2 Runtime remains governed by Microsoft terms and is not bundled.
+The host uses the existing .NET Framework on supported Windows systems. No Electron or Qt runtime is bundled.
+
+### pywebview licence
+
+BSD 3-Clause License
+
+Copyright (c) 2014-2017, Roman Sirokov
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+
+* Neither the name of the copyright holder nor the names of its
+  contributors may be used to endorse or promote products derived from
+  this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.

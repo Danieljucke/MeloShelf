@@ -14,11 +14,14 @@ What the providers' own pages say (checked when this module was written):
 
 Both identify artists and albums by MusicBrainz ID and the answer must repeat that ID: an image is never attached on a name match.
 """
+import http.client
 import re
+import urllib.error
 from urllib.parse import quote
 
 from meloshelf.domain.artwork import sniff_image
-from meloshelf.infrastructure.music_api import (APIError, RateLimiter, RetryPolicy, _request_json, call_with_retry)
+from meloshelf.infrastructure.music_api import (APIError, RetryPolicy, _parse_retry_after, _request_json, call_with_retry,
+                                                provider_limiter)
 
 MAX_IMAGE_BYTES = 2_000_000
 UUID = re.compile(r'^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$', re.IGNORECASE)
@@ -78,7 +81,7 @@ class _Client:
     def __init__(self, *, transport=_request_json, fetch=None, limiter=None, retry=None, should_cancel=None):
         self.transport = transport
         self.fetch = fetch or restricted_fetch(self.name)
-        self.limiter = limiter or RateLimiter(self.min_interval)
+        self.limiter = limiter or provider_limiter(self.name)     # one budget per provider for the whole process, not per client
         self.retry = retry or RetryPolicy()
         self.should_cancel = should_cancel
 
@@ -92,8 +95,20 @@ class _Client:
         return call_with_retry(attempt, self.retry, should_cancel=self.should_cancel, on_throttle=self.limiter.defer)
 
     def download(self, url: str) -> tuple[str, bytes]:
-        self.limiter.wait(self.should_cancel)
-        return download_image(self.name, url, self.fetch)
+        """The verified image at ``url``. A rate limit (429, with Retry-After) or an outage is an APIError that is retried within
+        the shared budget and never mistaken for "no image"; an image that is not acceptable is a SourceError."""
+        def attempt():
+            self.limiter.wait(self.should_cancel)
+            try:
+                return download_image(self.name, url, self.fetch)
+            except urllib.error.HTTPError as exc:
+                retry_after = _parse_retry_after(exc.headers.get('Retry-After')) if exc.headers else None
+                retryable = exc.code in (408, 429, 500, 502, 503, 504)
+                raise APIError(f'{self.label} answered HTTP {exc.code}', retryable=retryable, status=exc.code, retry_after=retry_after,
+                               kind='rate_limited' if exc.code == 429 else 'provider_error' if retryable else 'http_rejected') from exc
+            except (OSError, http.client.HTTPException) as exc:
+                raise APIError(f'{self.label} could not be reached ({type(exc).__name__})', retryable=True, kind='connection') from exc
+        return call_with_retry(attempt, self.retry, should_cancel=self.should_cancel, on_throttle=self.limiter.defer)
 
     def _found(self, url: str, source_url: str) -> dict:
         return {'provider': self.name, 'label': self.label, 'url': url, 'source_url': source_url, 'terms_url': self.terms_url,

@@ -17,6 +17,7 @@ from meloshelf.infrastructure.organizer import DestinationError
 from meloshelf.domain.name_learning import apply_spelling, clean_title
 from meloshelf.domain.organize import LEGACY_REVIEW_FOLDERS, REVIEW_FOLDER
 from meloshelf.domain.outcomes import describe
+from meloshelf.infrastructure.fingerprint import no_console_options
 from meloshelf.domain.review_groups import group_review_items, is_generic_name
 
 _STATUS = {'organize_running': 409, 'folder_not_found': 400}
@@ -38,7 +39,10 @@ def remembered_folders(server) -> dict:
     source = server.store.get_setting(SOURCE_SETTING, None)
     dest = server.store.get_setting(DEST_SETTING, None)
     if isinstance(source, str) and isinstance(dest, str) and source and dest:
-        return {'source': source, 'dest': dest, 'remembered': True}
+        result={'source': source, 'dest': dest, 'remembered': True}
+        if server.store.get_setting('organize_merge',False):
+            result['merge']=True
+        return result
     source, dest = default_folders(Path.home())
     return {'source': source, 'dest': dest, 'remembered': False}
 
@@ -80,9 +84,36 @@ def picker_command(title: str) -> list:
 def pick_folder(kind: str) -> str:
     """A native folder chooser, run in its own process so it cannot disturb the server. '' when cancelled."""
     title = 'Choose the folder with your music' if kind == 'source' else 'Choose where the organized music goes'
-    result = subprocess.run(picker_command(title), capture_output=True, text=True, timeout=300)
+    result = subprocess.run(picker_command(title), capture_output=True, text=True, timeout=300, **no_console_options())
     if result.returncode != 0:
         raise OSError('the folder chooser could not open')
+    return result.stdout.strip()
+
+
+def choose_file_dialog(kind: str) -> str:
+    import tkinter
+    from tkinter import filedialog
+    root = tkinter.Tk()
+    root.withdraw()
+    root.attributes('-topmost', True)
+    try:
+        if kind == 'save':
+            return filedialog.asksaveasfilename(title='Save library backup', defaultextension='.zip', filetypes=[('MeloShelf backup', '*.zip')]) or ''
+        if kind == 'folder':
+            return filedialog.askdirectory(title='Choose a new restore profile folder', mustexist=False) or ''
+        return filedialog.askopenfilename(title='Choose library backup', filetypes=[('MeloShelf backup', '*.zip')]) or ''
+    finally:
+        root.destroy()
+
+
+def pick_file(kind: str) -> str:
+    if kind not in ('save', 'open', 'folder'):
+        raise ValueError('Unsupported file dialog')
+    command = ([sys.executable, '--pick-file', kind] if getattr(sys, 'frozen', False) else
+               [sys.executable, '-c', 'from meloshelf.application.organize_api import choose_file_dialog;print(choose_file_dialog(%r),end="")' % kind])
+    result = subprocess.run(command, capture_output=True, text=True, timeout=300, **no_console_options())
+    if result.returncode:
+        raise OSError('The file chooser could not open')
     return result.stdout.strip()
 
 
@@ -113,7 +144,7 @@ def get(server, route: str, query: dict) -> tuple[int, dict]:
             progress = check.status()
         known = _artist_names(server)
         return 200, {'items': items, 'groups': group_review_items(waiting, known), 'counts': _review_counts(items),
-                     'name_check': progress}
+                     'name_check': progress, 'rejected_suggestions': sum(1 for i in items if i.get('rejected_suggestion'))}
     if route == '/api/organize/library':
         return 200, library(server)
     if route == '/api/organize/folders':
@@ -129,17 +160,24 @@ def post(server, path: str, payload: dict) -> tuple[int, dict]:
         folders = _folders(payload)
         if folders is None:
             return 400, ec.body('folder_not_found')
-        result = service.preview(*folders, scan=bool(payload.get('scan')))
+        try:
+            result = service.preview(*folders, scan=bool(payload.get('scan')), merge=payload.get('merge') is True,
+                                     merge_choices=payload.get('merge_choices',[]),merge_digest=str(payload.get('merge_digest') or ''))
+        except DestinationError as exc:
+            return 409, ec.body(exc.code if exc.code in ec.MESSAGES else 'organize_failed')
         if not result['ok']:
             return 400, ec.body(result['code'])
         server.store.set_setting(SOURCE_SETTING, folders[0])
         server.store.set_setting(DEST_SETTING, folders[1])
+        if 'merge' in payload:
+            server.store.set_setting('organize_merge',payload.get('merge') is True)
         return 200, result
     if path == '/api/organize/start':
         folders = _folders(payload)
         if folders is None:
             return 400, ec.body('folder_not_found')
-        result = service.start(*folders, offline=bool(payload.get('offline')))
+        result = service.start(*folders, offline=bool(payload.get('offline')), merge=payload.get('merge') is True,
+                               merge_digest=str(payload.get('merge_digest') or ''),merge_choices=payload.get('merge_choices',[]))
         if result['started']:
             return 202, {'started': True}
         return _STATUS.get(result['code'], 400), ec.body(result['code'])
@@ -149,6 +187,9 @@ def post(server, path: str, payload: dict) -> tuple[int, dict]:
             return 400, ec.body('organize_action_invalid')
         service.pause() if action == 'pause' else service.cancel()
         return 200, {'ok': True}
+    if path == '/api/organize/resume':
+        result=service.resume_merge()
+        return (202,result) if result['started'] else (409,ec.body(result['code']))
     if path in ('/api/organize/consolidate/preview', '/api/organize/consolidate/apply', '/api/organize/consolidate/undo'):
         return consolidation(server, path, payload)
     if path == '/api/organize/review/dismiss':
@@ -193,6 +234,13 @@ def post(server, path: str, payload: dict) -> tuple[int, dict]:
             return 409, ec.body('nothing_organized_yet')
         server.explorer_opener(dest)           # always the configured destination, never a path from the request
         return 200, {'opened': True}
+    if path in ('/api/organize/suggestions/reject', '/api/organize/suggestions/reconsider'):
+        paths = payload.get('paths')
+        if not isinstance(paths, list) or not paths or len(paths) > 5000 or not all(isinstance(p, str) for p in paths):
+            return 400, ec.body('paths_required')
+        from meloshelf.infrastructure.fallback_store import FallbackStore
+        reject = path.endswith('/reject')
+        return 200, {'saved': True, 'changed': FallbackStore(server.organizer.database).set_rejected(paths, reject)}
     if path == '/api/organize/art/accept':
         album, artist = str(payload.get('album') or ''), str(payload.get('artist') or '')
         if not album or not artist or not server.album_art.accept(album, artist):
@@ -216,10 +264,28 @@ def _add_catalog_matches(check, items: list[dict]) -> None:
         chosen = (answer or {}).get('chosen') or {}
         if not answer or answer.get('level') != 'METADATA_SUGGESTED' or not chosen.get('title') or not chosen.get('artist'):
             continue
+        if answer.get('rejected'):                  # the person said no: it is not offered again unless they reconsider
+            item['rejected_suggestion'] = True
+            continue
         releases = list(dict.fromkeys(r for r in chosen.get('releases') or [] if r))
-        item['candidates'].insert(0, {'source': 'catalog', 'title': chosen['title'], 'artist': chosen['artist'],
-                                      'album': releases[0] if len(releases) == 1 else '',
-                                      'strong': bool(answer.get('strong')), 'evidence': 'catalog'})
+        candidate = {'source': 'catalog', 'title': chosen['title'], 'artist': chosen['artist'],
+                     'album': releases[0] if len(releases) == 1 else '',
+                     'strong': bool(answer.get('strong')), 'evidence': 'catalog', 'why': _why(answer, releases)}
+        if answer.get('position'):
+            candidate['position'] = answer['position']
+        item['candidates'].insert(0, candidate)
+
+
+def _why(answer: dict, releases: list) -> list:
+    """Why a suggestion is not certain, as stable codes the page words: it was found by NAME, never by sound; whether the length
+    agrees; and whether the recording is on one release or several (then no album and no track number is offered)."""
+    why = ['by_name']
+    why.append('length_agrees' if answer.get('strong') else 'length_not_checked')
+    if len(releases) > 1:
+        why.append('several_releases')
+    elif not releases:
+        why.append('no_release')
+    return why
 
 
 def review_items(server) -> list[dict]:
@@ -355,6 +421,8 @@ def library(server) -> dict:
     artists: dict[str, dict[str, list]] = {}
     added: dict[str, float] = {}                       # when MeloShelf last organized into each artist
     root = Path(dest)
+    with server.database.read() as db:
+        embedded_paths = {row['path'] for row in db.execute('SELECT path FROM tracks WHERE embedded_art=1')}
     review = organized = 0
     for entry in sorted(known.values(), key=lambda e: e['relative'].lower()):
         parts = entry['relative'].split('/')
@@ -364,17 +432,32 @@ def library(server) -> dict:
         organized += 1
         added[parts[0]] = max(added.get(parts[0], 0.0), float(entry.get('created_at') or 0.0))
         artists.setdefault(parts[0], {}).setdefault(parts[1], []).append({'file': parts[-1], 'relative': entry['relative']})
+    from meloshelf.application.album_covers import album_key
+    pairs = [(album, name) for name, grouped in artists.items() for album in grouped]
+    manual_keys = {row['key'] for row in server.covers.decisions()}
+    verified = set()
+    for start in range(0, len(pairs), 300):
+        verified.update(pair for pair, state in server.covers.states(pairs[start:start + 300]).items()
+                        if state['state'] == 'verified')
     return {'dest': dest, 'review_count': review, 'organized_count': organized,
             'artists': [{'name': name, 'added': added.get(name, 0.0),
-                         'albums': [{'name': album, 'tracks': tracks, 'art': album_art(server, root, name, album, tracks)}
+                         'albums': [{'name': album, 'tracks': tracks, 'art': album_art(server, root, name, album, tracks,
+                                                                                   embedded_paths=embedded_paths,
+                                                                                   fast_embedded=(album, name) not in verified
+                                                                                   and album_key(album, name) not in manual_keys)}
                                     for album, tracks in albums.items()]}
                         for name, albums in artists.items()]}
 
 
-def album_art(server, root: Path, artist: str, album: str, tracks: list) -> dict:
+def album_art(server, root: Path, artist: str, album: str, tracks: list, *, embedded_paths: set[str] | None = None,
+              fast_embedded: bool = False) -> dict:
     """How sure MeloShelf is about an album's cover. Never asks the catalogue: a listing must stay instant."""
     paths = [str(root / track['relative']) for track in tracks]
-    found = server.album_art.lookup(album, artist, paths, network=False)
+    embedded_available = any(path in embedded_paths for path in paths) if embedded_paths is not None else None
+    if fast_embedded and embedded_available:
+        return {'state': 'confirmed', 'source': 'embedded', 'embeddable': True}
+    found = server.album_art.lookup(album, artist, paths, network=False, metadata_only=True,
+                                    embedded_available=embedded_available)
     out = {'state': found['state'], 'source': found.get('source', ''), 'embeddable': bool(found.get('embeddable', False))}
     if found.get('chosen'):
         out['chosen'] = True

@@ -11,6 +11,7 @@ Concurrency model
   ``BEGIN IMMEDIATE``; other processes are handled by SQLite's busy timeout.
 """
 import logging
+import os
 import sqlite3
 import threading
 import time
@@ -554,6 +555,81 @@ def _create_name_lessons(connection: sqlite3.Connection) -> None:
     connection.execute('CREATE INDEX IF NOT EXISTS name_lessons_batch ON name_lessons(batch_id)')
 
 
+def _create_metadata_facts(connection: sqlite3.Connection) -> None:
+    # Field-level metadata from providers and people, with provenance: one row per entity, field and provider. Additive and
+    # idempotent; nothing existing is read or changed, and no music file is touched. Rolling back means ignoring the table.
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS metadata_facts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            entity_kind TEXT NOT NULL CHECK (entity_kind IN ('recording','release','artist','track')),
+            entity_key TEXT NOT NULL,
+            field TEXT NOT NULL,
+            value TEXT NOT NULL,
+            provider TEXT NOT NULL,
+            provider_id TEXT NOT NULL DEFAULT '',
+            source_url TEXT NOT NULL DEFAULT '',
+            level INTEGER NOT NULL CHECK (level BETWEEN 1 AND 5),
+            status TEXT NOT NULL CHECK (status IN ('current','suggested','conflict')),
+            evidence TEXT NOT NULL DEFAULT '{}',
+            retrieved_at REAL NOT NULL,
+            UNIQUE (entity_kind, entity_key, field, provider)
+        )""")       # the UNIQUE index also serves every lookup by entity, so no second index is kept
+
+
+def _create_artwork_rejections(connection: sqlite3.Connection) -> None:
+    # A person's "not this image": append-only, one row per reject or reconsider, kept apart from artwork_decisions (which
+    # decides which image to show) and from the artist link decisions (which decide who an artist is). The exact image is named
+    # by where it came from (locator) and by the hash of its bytes; a rejection is never edited, a reconsider reopens it.
+    # Additive and idempotent; nothing existing is read or changed.
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS artwork_rejections (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            kind TEXT NOT NULL CHECK (kind IN ('artist','album')),
+            key TEXT NOT NULL,
+            action TEXT NOT NULL CHECK (action IN ('reject','reconsider')),
+            ref INTEGER,
+            image_sha256 TEXT NOT NULL DEFAULT '',
+            locator TEXT NOT NULL DEFAULT '',
+            provider TEXT NOT NULL DEFAULT '',
+            note TEXT NOT NULL DEFAULT '',
+            at REAL NOT NULL
+        )""")
+    connection.execute('CREATE INDEX IF NOT EXISTS artwork_rejections_key ON artwork_rejections(kind, key, id)')
+
+
+def _create_health_repairs(connection: sqlite3.Connection) -> None:
+    connection.execute("""CREATE TABLE IF NOT EXISTS health_repairs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        path TEXT NOT NULL,
+        action TEXT NOT NULL,
+        before_json TEXT NOT NULL,
+        after_json TEXT NOT NULL,
+        at REAL NOT NULL
+    )""")
+
+
+def _add_file_os_identity(connection: sqlite3.Connection) -> None:
+    if 'os_identity' not in {row[1] for row in connection.execute('PRAGMA table_info(file_instances)')}:
+        connection.execute("ALTER TABLE file_instances ADD COLUMN os_identity TEXT NOT NULL DEFAULT ''")
+
+
+def _bind_manual_identities(connection: sqlite3.Connection) -> None:
+    if 'instance_id' not in {row[1] for row in connection.execute('PRAGMA table_info(manual_identities)')}:
+        connection.execute("ALTER TABLE manual_identities ADD COLUMN instance_id TEXT NOT NULL DEFAULT ''")
+    # Carry a legacy correction only when the same physical file is still at its path.
+    for path, size, mtime, instance_id, os_identity in connection.execute("""
+            SELECT m.path,m.size,m.mtime_ns,fi.instance_id,fi.os_identity
+            FROM manual_identities m JOIN file_instances fi ON fi.path=m.path AND fi.state='present'
+            WHERE m.instance_id='' AND m.size=fi.size AND m.mtime_ns=fi.mtime_ns AND fi.os_identity<>''""").fetchall():
+        try:
+            stat = os.stat(path, follow_symlinks=False)
+        except OSError:
+            continue
+        if (stat.st_size, stat.st_mtime_ns, f'{stat.st_dev}:{stat.st_ino}') == (size, mtime, os_identity):
+            connection.execute("UPDATE manual_identities SET instance_id=? WHERE path=? AND instance_id=''",
+                               (instance_id, path))
+
+
 MIGRATIONS = (_create_tables, _create_job_tables, _add_decision_state, _create_artwork, _create_human_labels,
               _create_metadata_decisions, _create_correction_events, _create_fallback_results,
               _create_artist_corrections, _create_artist_links_and_names, _widen_artist_link_statuses,
@@ -562,7 +638,8 @@ MIGRATIONS = (_create_tables, _create_job_tables, _add_decision_state, _create_a
               _create_human_label_history, _create_human_label_batches,
               _create_human_version_labels, _add_track_numbers, _add_embedded_art_flag,
               _bind_decisions_to_instances, _create_organizer_journal, _create_manual_identities, _add_move_journal,
-              _create_name_lessons)
+              _create_name_lessons, _create_metadata_facts, _create_artwork_rejections,
+              _create_health_repairs, _add_file_os_identity, _bind_manual_identities)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 

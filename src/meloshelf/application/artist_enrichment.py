@@ -43,6 +43,8 @@ class EnrichmentService:
         or anything a person has decided is never refreshed automatically. None switches the refresh off."""
         if not type(max_names) is int or not 1 <= max_names <= MAX_NAMES_LIMIT:
             raise JobError(f'max_names must be between 1 and {MAX_NAMES_LIMIT:,}')
+        from meloshelf.application.artist_lookup import link_recording_artists
+        link_recording_artists(self.database, clock=self.clock)   # names the approved recordings prove need no search
         stored = self.links.all()
         now = self.clock()
         stale_before = None if refresh_after_days is None else now - refresh_after_days * 86400

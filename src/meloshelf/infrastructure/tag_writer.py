@@ -1,6 +1,8 @@
 """Writes metadata into an organized COPY. It is given a path in the destination and never sees the source.
 
-Only the fields asked for are set, and only when they have a value; every other tag in the file is kept. A cover is
+Only the fields asked for are set, and only when they have a value; every other tag in the file is kept. A key written
+with a leading ``+`` ("+tracknumber") is only FILLED IN: it is set when the copy has no value for it and left alone when it has
+one, so what a verified release adds can never replace what a person or the file already says. A cover is
 embedded only when the copy has no picture of its own. Any failure returns False: the engine then keeps the verified
 copy and records that its tags were not written, instead of losing the file.
 """
@@ -11,6 +13,7 @@ from meloshelf.infrastructure.tags import has_picture_frame
 
 log = logging.getLogger(__name__)
 FIELDS = ('title', 'artist', 'album', 'albumartist', 'tracknumber', 'discnumber', 'date')
+FILL_FIELDS = FIELDS + ('isrc',)         # what a verified release may add to a file that lacks it
 
 
 def _image_kind(data: bytes) -> str | None:
@@ -49,9 +52,34 @@ def _embed(path: str, cover_path: str) -> None:
         audio.save()
 
 
+def _split(tags: dict) -> tuple[dict, dict]:
+    """({field: value} to set, {field: value} to fill in only), skipping empty values and unknown fields."""
+    setting, filling = {}, {}
+    for key, value in (tags or {}).items():
+        text = str(value or '').strip()
+        if not text:
+            continue
+        if key in FIELDS:
+            setting[key] = text
+        elif key.startswith('+') and key[1:] in FILL_FIELDS:
+            filling[key[1:]] = text
+    return setting, filling
+
+
+def _fill(audio, filling: dict) -> None:
+    for key, value in filling.items():
+        try:
+            if key in audio and any(str(v).strip() for v in audio[key]):
+                continue                                     # the file already says something: it is kept
+            audio[key] = value
+        except (KeyError, ValueError, TypeError):
+            continue                                         # a format that has no such field simply goes without it
+
+
 def write_tags(path: str, tags: dict, cover_path: str = '') -> bool:
     try:
-        wanted = {key: str(value).strip() for key, value in (tags or {}).items() if key in FIELDS and str(value or '').strip()}
+        setting, filling = _split(tags)
+        wanted = {**filling, **setting}
         if wanted:
             if Path(path).suffix.lower() == '.mp3':
                 from mutagen.easyid3 import EasyID3
@@ -60,8 +88,9 @@ def write_tags(path: str, tags: dict, cover_path: str = '') -> bool:
                     audio = EasyID3(path)
                 except ID3NoHeaderError:
                     audio = EasyID3()
-                for key, value in wanted.items():
+                for key, value in setting.items():
                     audio[key] = value
+                _fill(audio, filling)
                 audio.save(path)
             else:
                 from mutagen import File
@@ -70,8 +99,9 @@ def write_tags(path: str, tags: dict, cover_path: str = '') -> bool:
                     return False
                 if audio.tags is None:
                     audio.add_tags()
-                for key, value in wanted.items():
+                for key, value in setting.items():
                     audio[key] = value
+                _fill(audio, filling)
                 audio.save()
         if cover_path:
             _embed(path, cover_path)

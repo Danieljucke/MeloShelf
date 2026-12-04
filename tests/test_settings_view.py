@@ -55,12 +55,11 @@ def test_settings_has_no_save_buttons():
 
 def test_key_field_is_write_only():
     section = settings_section()
-    field = re.search(r'<input[^>]*id="cfgAcoustid"[^>]*>', section).group(0)
+    field = re.search(r'<input[^>]*id="keySetup"[^>]*>', section).group(0)
     assert 'type="password"' in field and 'autocomplete="off"' in field
     assert 'value=' not in field, 'the key is never written into the page'
-    assert 'id="btnShowKey"' in section, 'Show/Hide reveals only what the user types'
     script = app_script()
-    assert not re.search(r"cfgAcoustid'\)\.value=(?!'')", script), 'the key field is never filled from the server'
+    assert not re.search(r"keySetup'\)\.value=(?!'')", script), 'the key field is never filled from the server'
 
 
 def test_language_select_lists_eight_languages_in_their_own_names():
@@ -93,7 +92,7 @@ def test_changing_language_or_theme_posts_ui_preferences():
 
 def test_setup_variant_links_to_official_pages_only():
     section = settings_section()
-    setup = section[section.index('id="recogSetup"'):section.index('data-i18n="set.general"')]
+    setup = section[section.index('id="recogSetup"'):section.index('id="srcFanart"')]
     links = re.findall(r'<a[^>]*href="([^"]+)"', setup)
     assert links, 'the guided setup links to the download and key pages'
     assert set(links) <= {'https://acoustid.org/chromaprint', 'https://acoustid.org/new-application'}, links
@@ -101,12 +100,39 @@ def test_setup_variant_links_to_official_pages_only():
 
 def test_setup_card_shows_ready_or_guided_setup_and_steps_follow_the_configuration():
     section = settings_section()
-    assert 'id="recogReady"' in section and 'id="recogSetup"' in section
-    assert 'id="step1"' in section and 'id="step2"' in section and 'id="keySetup"' in section
+    expert = section[section.index('id="expert"'):]
+    assert 'id="recogSetup"' in expert and 'id="recogReady"' not in section
+    assert 'id="step1"' in expert and 'id="step2"' in expert and 'id="keySetup"' in expert
     assert 'id="btnStep1"' in section and 'data-i18n="set.step1.recheck"' in section
     script = app_script()
-    assert "$('recogReady').hidden" in script and "$('recogSetup').hidden" in script
+    assert "$('recogSetup').hidden" not in script
     assert "'done'" in script or "classList.toggle('done'" in script
+
+
+def test_recognition_configuration_has_one_settings_interface():
+    section = settings_section()
+    expert = section[section.index('id="expert"'):]
+    assert section.count('id="keySetup"') == 1
+    assert section.count('id="cfgContact"') == 1
+    assert section.count('id="cfgFpcalc"') == 1
+    assert 'id="cfgAcoustid"' not in section
+    assert 'id="recogSetup"' in expert
+    assert 'id="cfgContact"' in expert[expert.index('id="recogSetup"'):expert.index('id="srcFanart"')]
+    assert 'id="cfgFpcalc"' in expert[expert.index('id="recogSetup"'):expert.index('id="srcFanart"')]
+
+
+def test_settings_keeps_private_profile_path_out_of_everyday_ui():
+    assert 'id="configProfile"' in settings_section()
+    script = app_script()
+    assert "$('configProfile').textContent" in script
+    assert 'body.database' not in script[script.index('async function loadSetup()'):script.index('async function saveSetup(')]
+
+
+def test_saved_key_does_not_claim_it_was_verified():
+    script = app_script()
+    setup = script[script.index('function renderSetup()'):script.index('function setSetupStatus(')]
+    assert "keyBase+' · '+T('m.not-verified','Not verified')" in setup
+    assert 'lastAcoustid?' in setup
 
 
 def test_settings_contains_no_native_form_controls():
@@ -125,7 +151,7 @@ def test_expert_settings_are_collapsed_and_hold_the_advanced_controls():
     section = settings_section()
     expert = re.search(r'<details[^>]*id="expert"[^>]*>', section).group(0)
     assert ' open' not in expert
-    for control in ('cfgAcoustid', 'cfgContact', 'cfgFpcalc', 'srcFanart', 'srcAudiodb', 'strictChecks',
+    for control in ('keySetup', 'cfgContact', 'cfgFpcalc', 'srcFanart', 'srcAudiodb', 'strictChecks',
                     'reviewAmbiguous', 'consCheck'):
         assert f'id="{control}"' in section and section.index(f'id="{control}"') > section.index('id="expert"'), control
 
@@ -175,7 +201,9 @@ def test_picture_source_key_fields_are_write_only_password_inputs():
         field = re.search(rf'<input[^>]*id="{field_id}"[^>]*>', section).group(0)
         assert 'type="password"' in field, field_id
         assert 'value=' not in field, f'{field_id} is never pre-filled'
-    assert "saveSources" in app_script() and "$(id).value=''" in app_script()
+    script = app_script()
+    assert "const credentialFields=" in script and "if(await saveSetup({[name]:value}))" in script
+    assert "input.value=''" in script and "row.dataset.editing='false'" in script
 
 
 def test_setup_status_text_is_translated_again_on_a_language_switch():
@@ -184,9 +212,9 @@ def test_setup_status_text_is_translated_again_on_a_language_switch():
     assert "$('setupStatus').textContent=" not in PAGE, 'every status line goes through setSetupStatus'
     helper = re.search(r'function setSetupStatus\(key,fallback\)\{(.*?)\}', PAGE, re.S)
     assert helper and 'el.dataset.i18n=key' in helper.group(1) and 'T(key,fallback)' in helper.group(1)
-    assert "setSetupStatus(stored?'m.secrets-stored':'m.no-secure-store'" in PAGE
-    keys = set(re.findall(r"setSetupStatus\('([a-z.A-Z-]+)'", PAGE)) | {'m.secrets-stored', 'm.no-secure-store'}
-    assert keys == {'set.setup.checking', 'm.demo-setup', 'm.secrets-stored', 'm.no-secure-store'}, keys
+    assert "setSetupStatus(lastConfig.acoustid.access_error?'aid.store_unavailable'" in PAGE
+    keys = set(re.findall(r"setSetupStatus\('([a-z.A-Z-]+)'", PAGE)) | {'m.secrets-stored', 'm.no-secure-store', 'aid.store_unavailable'}
+    assert keys == {'set.setup.checking', 'm.demo-setup', 'm.secrets-stored', 'm.no-secure-store', 'aid.store_unavailable'}, keys
     for name, path in ((p.stem, p) for p in sorted((WEB / 'i18n').glob('*.json'))):
         data = json.loads(path.read_text(encoding='utf-8'))
         for key in keys:

@@ -8,6 +8,7 @@ from meloshelf.application.config import AppConfig, ConfigError, startup_diagnos
 from meloshelf.infrastructure.database import Database
 from meloshelf.infrastructure.match_store import MatchStore
 from meloshelf.infrastructure.secrets import MemorySecretStore, UnavailableSecretStore
+from meloshelf.infrastructure.secrets import KeyringSecretStore
 
 KEY = 'AbCdEf1234_xyz-SECRETVALUE'
 
@@ -41,7 +42,39 @@ def test_contact_precedence_is_stored_then_environment(tmp_path):
     settings = config(tmp_path, env={'MELOSHELF_MUSICBRAINZ_USER_AGENT': 'MeloShelf/0.3.1 (env@example.org)'})
     assert settings.musicbrainz_user_agent() == ('MeloShelf/0.3.1 (env@example.org)', 'environment')
     settings.set_musicbrainz_contact('ana@example.org')
-    assert settings.musicbrainz_user_agent() == ('MeloShelf/0.3.1 (ana@example.org)', 'settings')
+    assert settings.musicbrainz_user_agent() == ('MeloShelf/0.4.0 (ana@example.org)', 'settings')
+
+
+def test_musicbrainz_contact_survives_a_new_process_configuration(tmp_path):
+    first = config(tmp_path)
+    first.set_musicbrainz_contact('ana@example.org')
+    restarted = config(tmp_path)
+    assert restarted.summary()['musicbrainz'] == {'configured': True, 'source': 'settings'}
+    assert 'configured (settings)' in '\n'.join(startup_diagnostics(restarted, fpcalc_check=lambda _: False))
+
+
+def test_unreadable_secure_store_is_not_reported_as_a_missing_key(tmp_path):
+    from meloshelf.infrastructure.secrets import SecretStoreError
+
+    class UnreadableStore(MemorySecretStore):
+        def get(self, name):
+            raise SecretStoreError('read failed')
+
+    settings = config(tmp_path, secrets=UnreadableStore())
+    assert settings.summary()['acoustid']['access_error'] is True
+    lines = '\n'.join(startup_diagnostics(settings))
+    assert 'could not be read' in lines.lower()
+    assert 'AcoustID key: identification needs your own key' not in lines
+
+
+def test_missing_keyring_package_has_actionable_diagnostic(tmp_path):
+    class MissingKeyring:
+        def get_keyring(self):
+            raise ModuleNotFoundError("No module named 'keyring'")
+
+    settings = config(tmp_path, secrets=KeyringSecretStore(keyring_module=MissingKeyring()))
+    lines = '\n'.join(startup_diagnostics(settings))
+    assert 'keyring' in lines.lower() and 'project virtual environment' in lines.lower()
 
 
 def test_fpcalc_setting_then_environment_then_path(tmp_path):
@@ -131,7 +164,7 @@ def test_a_project_url_is_an_accepted_musicbrainz_contact(tmp_path, good):
     # MusicBrainz accepts a contact URL or an email address; a project page is a valid, non-personal contact.
     settings = config(tmp_path)
     settings.set_musicbrainz_contact(good)
-    assert settings.musicbrainz_user_agent() == (f'MeloShelf/0.3.1 ({good})', 'settings')
+    assert settings.musicbrainz_user_agent() == (f'MeloShelf/0.4.0 ({good})', 'settings')
 
 
 @pytest.mark.parametrize('bad', ['ftp://example.org', 'https://', 'javascript:alert(1)', 'https://exa mple.org'])

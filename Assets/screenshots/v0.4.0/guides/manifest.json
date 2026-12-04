@@ -1,0 +1,114 @@
+[
+  {
+    "file": "Assets/screenshots/v0.4.0/guides/01-native-home-guide.svg",
+    "width": 1066,
+    "height": 813,
+    "original": "Assets/screenshots/v0.4.0/01-native-home.jpg",
+    "original_sha256": "20f24af0a725ee3a0ffb2b1d0ca7ea00c69ec87b1cb2273e63800ee05f09393d",
+    "callouts": 4
+  },
+  {
+    "file": "Assets/screenshots/v0.4.0/guides/02-source-destination-guide.svg",
+    "width": 1066,
+    "height": 813,
+    "original": "Assets/screenshots/v0.4.0/02-source-destination.jpg",
+    "original_sha256": "229ecf32b04abb81addbb404210693c2b61cf7d53af7241840032f53e5789693",
+    "callouts": 4
+  },
+  {
+    "file": "Assets/screenshots/v0.4.0/guides/03-processing-progress-guide.svg",
+    "width": 1066,
+    "height": 813,
+    "original": "Assets/screenshots/v0.4.0/03-processing-progress.jpg",
+    "original_sha256": "0f75c9147ebbb4d197838f18a27718a62ef64530cf0932f005d53ac50cd689b6",
+    "callouts": 3
+  },
+  {
+    "file": "Assets/screenshots/v0.4.0/guides/04-organize-preview-guide.svg",
+    "width": 1066,
+    "height": 813,
+    "original": "Assets/screenshots/v0.4.0/04-organize-preview.jpg",
+    "original_sha256": "4fe0ae45529d84a78660b6e397c703f376e3acdda9ea137212bab14884d443fa",
+    "callouts": 2
+  },
+  {
+    "file": "Assets/screenshots/v0.4.0/guides/04-organize-confirmation-guide.svg",
+    "width": 1066,
+    "height": 813,
+    "original": "Assets/screenshots/v0.4.0/04-organize-confirmation.jpg",
+    "original_sha256": "8a8489584727d9e0b88d9932e85a69296c530339cc1bffec0d4411d30c202004",
+    "callouts": 3
+  },
+  {
+    "file": "Assets/screenshots/v0.4.0/guides/05-duplicate-comparison-guide.svg",
+    "width": 1066,
+    "height": 813,
+    "original": "Assets/screenshots/v0.4.0/05-duplicate-comparison.jpg",
+    "original_sha256": "703228d9a66f960394b428fd33c9364b2e713e737195f937de23d9811a7cc812",
+    "callouts": 4
+  },
+  {
+    "file": "Assets/screenshots/v0.4.0/guides/06-duplicate-review-guide.svg",
+    "width": 1066,
+    "height": 813,
+    "original": "Assets/screenshots/v0.4.0/06-duplicate-review.jpg",
+    "original_sha256": "e0ef80237d77db50f28aae5615432213437b994ff20842dd17c67485deb8acd1",
+    "callouts": 4
+  },
+  {
+    "file": "Assets/screenshots/v0.4.0/guides/07-library-guide.svg",
+    "width": 1066,
+    "height": 813,
+    "original": "Assets/screenshots/v0.4.0/07-library.jpg",
+    "original_sha256": "8e630a05a4c770088a89fa2a88bae1b927ee3e70bfb78a0b1acd836d715b662a",
+    "callouts": 2
+  },
+  {
+    "file": "Assets/screenshots/v0.4.0/guides/07-artist-album-guide.svg",
+    "width": 1066,
+    "height": 813,
+    "original": "Assets/screenshots/v0.4.0/07-artist-album.jpg",
+    "original_sha256": "cd1696ad38d6665e03d4a3eba1f5b798bcd613bd798e5936f48513e3645bebe3",
+    "callouts": 3
+  },
+  {
+    "file": "Assets/screenshots/v0.4.0/guides/08-needs-review-guide.svg",
+    "width": 1066,
+    "height": 813,
+    "original": "Assets/screenshots/v0.4.0/08-needs-review.jpg",
+    "original_sha256": "6dc63b846373d2cb27c61dd78dd914968e291d3ebb823abc264130277ac0ac8d",
+    "callouts": 3
+  },
+  {
+    "file": "Assets/screenshots/v0.4.0/guides/09-library-health-guide.svg",
+    "width": 1066,
+    "height": 813,
+    "original": "Assets/screenshots/v0.4.0/09-library-health.jpg",
+    "original_sha256": "de53fdbe78f11fd16317e3e6834e8196019f260415e8c8ccbc7a436e7116675b",
+    "callouts": 3
+  },
+  {
+    "file": "Assets/screenshots/v0.4.0/guides/10-backup-restore-guide.svg",
+    "width": 1066,
+    "height": 813,
+    "original": "Assets/screenshots/v0.4.0/10-backup-restore.jpg",
+    "original_sha256": "ce6d6ff23275a7e12ce11c191b4bf983aa663c6ebec75e8712921e52a9cd2fcf",
+    "callouts": 3
+  },
+  {
+    "file": "Assets/screenshots/v0.4.0/guides/10-guarded-restore-preview-guide.svg",
+    "width": 1066,
+    "height": 813,
+    "original": "Assets/screenshots/v0.4.0/10-guarded-restore-preview.jpg",
+    "original_sha256": "006fd4aa7fc47f13f12e2d9fa716989f3a1f16b851c91f8dbd2fdb17a7a0f496",
+    "callouts": 3
+  },
+  {
+    "file": "Assets/screenshots/v0.4.0/guides/11-settings-guide.svg",
+    "width": 1066,
+    "height": 813,
+    "original": "Assets/screenshots/v0.4.0/11-settings.jpg",
+    "original_sha256": "dd2df1c355658a07c251b3a1349a948935a72fffef7721d6898b0418a67bc9c3",
+    "callouts": 3
+  }
+]

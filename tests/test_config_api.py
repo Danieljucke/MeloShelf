@@ -50,10 +50,49 @@ def test_configuration_summary_is_readable_without_secrets(server):
     assert body['configuration']['secure_store']['available'] is True
 
 
+def test_preview_cleanup_requires_token_and_confirmation(server):
+    running, base = server
+    assert json.loads(call(base, 'GET', '/api/preview-work')[1])['obsolete_previews'] == 0
+    assert call(base, 'POST', '/api/preview-work/clear', {'confirm': True})[0] == 403
+    assert call(base, 'POST', '/api/preview-work/clear', {}, token=running.token)[0] == 400
+    status, raw = call(base, 'POST', '/api/preview-work/clear', {'confirm': True}, token=running.token)
+    assert status == 200 and json.loads(raw)['cleared_previews'] == 0
+
+
+def test_home_setup_dismissal_is_saved_in_profile_across_server_restart(server):
+    running, base = server
+    assert call(base, 'POST', '/api/config/setup-dismiss', {'issue': 'fpcalc|acoustid'})[0] == 403
+    status, _ = call(base, 'POST', '/api/config/setup-dismiss', {'issue': 'fpcalc|acoustid'}, token=running.token)
+    assert status == 200
+    assert json.loads(call(base, 'GET', '/api/config')[1])['setup_dismissed_issue'] == 'fpcalc|acoustid'
+    restarted = create_server(db_path=running.db_path, html_path=running.html_path,
+                              secret_store=MemorySecretStore(), environ={})
+    thread = threading.Thread(target=restarted.serve_forever, kwargs={'poll_interval': .01}, daemon=True)
+    thread.start()
+    try:
+        other = f'http://127.0.0.1:{restarted.server_address[1]}'
+        assert json.loads(call(other, 'GET', '/api/config')[1])['setup_dismissed_issue'] == 'fpcalc|acoustid'
+    finally:
+        restarted.shutdown()
+        restarted.server_close()
+
+
 def test_saving_the_key_requires_the_session_token(server):
     running, base = server
     assert call(base, 'POST', '/api/config', {'acoustid_key': KEY})[0] == 403
     assert call(base, 'POST', '/api/config', {'acoustid_key': KEY}, token='wrong')[0] == 403
+
+
+def test_removing_one_saved_provider_key_keeps_the_other(server):
+    running, base = server
+    for name in ('fanart_project_key', 'theaudiodb_key'):
+        assert call(base, 'POST', '/api/config', {name: KEY}, token=running.token)[0] == 200
+    assert call(base, 'POST', '/api/config', {'fanart_project_key': ''}, token=running.token)[0] == 200
+    text = call(base, 'GET', '/api/config')[1]
+    assert KEY not in text
+    art = json.loads(text)['configuration']['art']
+    assert art['fanart']['configured'] is False
+    assert art['theaudiodb']['configured'] is True
 
 
 def test_cross_origin_browser_requests_are_refused_even_with_a_token(server):
@@ -105,3 +144,17 @@ def test_configuration_names_the_process_that_answered_so_stale_pages_are_visibl
     body = json.loads(call(base, 'GET', '/api/config')[1])
     assert body['instance']['port'] == running.server_address[1]
     assert isinstance(body['instance']['process'], int) and body['instance']['process'] > 0
+
+
+def test_saved_musicbrainz_contact_matches_startup_after_server_restart(tmp_path):
+    from meloshelf.application.config import startup_diagnostics
+    path = tmp_path / 'lib.sqlite3'
+    first = create_server(db_path=path, secret_store=MemorySecretStore(), environ={})
+    first.config.set_musicbrainz_contact('contact@example.org')
+    first.server_close()
+    restarted = create_server(db_path=path, secret_store=MemorySecretStore(), environ={})
+    try:
+        assert restarted.config.summary()['musicbrainz'] == {'configured': True, 'source': 'settings'}
+        assert 'MusicBrainz contact: configured (settings)' in '\n'.join(startup_diagnostics(restarted.config))
+    finally:
+        restarted.server_close()

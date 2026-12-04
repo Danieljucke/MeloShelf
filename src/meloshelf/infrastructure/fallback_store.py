@@ -27,6 +27,23 @@ class FallbackStore:
         return {r['path']: {'path': r['path'], 'level': r['level'], **json.loads(r['data']), 'created_at': r['created_at']}
                 for r in rows if r['path'] in wanted}
 
+    def set_rejected(self, paths, rejected: bool) -> int:
+        """Mark the stored answers for these songs as rejected by the person (or reconsidered). The answer stays, so the song is
+        not looked up again; it is only no longer offered. Returns how many answers changed."""
+        changed = 0
+        with self.database.write() as db:
+            for path in set(paths):
+                row = db.execute('SELECT data FROM fallback_results WHERE path=?', (path,)).fetchone()
+                if row is None:
+                    continue
+                data = json.loads(row['data'])
+                if bool(data.get('rejected')) == bool(rejected):
+                    continue
+                data['rejected'] = bool(rejected)
+                db.execute('UPDATE fallback_results SET data=? WHERE path=?', (json.dumps(data, ensure_ascii=False), path))
+                changed += 1
+        return changed
+
     def answered(self) -> set[str]:
         with self.database.read() as db:
             return {r[0] for r in db.execute('SELECT path FROM fallback_results')}

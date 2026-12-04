@@ -122,6 +122,19 @@ def test_a_file_deleted_and_recreated_at_the_same_path_never_inherits_the_decisi
     assert history(world)[0]['reason'] == 'file changed'
 
 
+def test_same_size_and_timestamp_replacement_archives_the_decision(world):
+    a = make(world, 'same-signature.mp3', seed=51)
+    scan(world['db'], world['lib'])
+    identify(world, a)
+    before = a.stat()
+    a.unlink()
+    a.write_bytes(b'X' * before.st_size)
+    os.utime(a, ns=(before.st_atime_ns, before.st_mtime_ns))
+    summary = scan(world['db'], world['lib'])
+    assert status(world, a) is None
+    assert summary['decisions_archived'] == 1
+
+
 def test_an_in_place_change_archives_the_decision_instead_of_applying_it(world):
     a = make(world, 'a.mp3', seed=7)
     scan(world['db'], world['lib'])

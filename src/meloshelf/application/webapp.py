@@ -5,6 +5,8 @@ import os
 import re
 import secrets
 import sqlite3
+import subprocess
+import threading
 from pathlib import Path
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
@@ -45,9 +47,13 @@ def default_recognition(database: Database, fingerprinter: Fingerprinter, config
     store=MatchStore(database)
 
     def refresh():
-        """Chromaprint may have been installed after MeloShelf started: look again before each identification."""
+        """Chromaprint may have been installed after MeloShelf started: look again before each identification.
+        False when the configuration's own search (setting, environment, its PATH, conventional folders) found nothing."""
         if isinstance(fingerprinter,Fingerprinter):
-            fingerprinter.executable=config.fpcalc_location().path or 'fpcalc'
+            found=config.fpcalc_location().path
+            fingerprinter.executable=found or 'fpcalc'
+            return found is not None
+        return True
 
     def factory(offline, should_cancel):
         refresh()
@@ -58,8 +64,7 @@ def default_recognition(database: Database, fingerprinter: Fingerprinter, config
         return RecognitionService(fingerprinter,acoustid,musicbrainz,store,offline=offline)
 
     def preflight(offline):
-        refresh()
-        if not fingerprinter.available():return 'fpcalc_unavailable'
+        if not refresh() or not fingerprinter.available():return 'fpcalc_unavailable'
         if not offline and not config.acoustid_key()[0]:return 'acoustid_key_missing'
         return ''
 
@@ -99,6 +104,8 @@ class MeloShelfServer(ThreadingHTTPServer):
         self.database=Database(self.db_path)
         self.database.initialize()
         self.repo=LibraryRepository(self.database)
+        from meloshelf.application.library_health import LibraryHealth
+        self.health=LibraryHealth(self.database)
         self.store=MatchStore(self.database)
         self.qa=QaStore(self.database)
         self.config=AppConfig(self.store,secret_store or KeyringSecretStore(),env=environ)
@@ -138,11 +145,58 @@ class MeloShelfServer(ThreadingHTTPServer):
         from meloshelf.application.album_art import AlbumArtService
         self.release_group_search=release_group_search
         self.album_art=AlbumArtService(self.store,self.covers,self.artwork,self.db_path.parent/'organize-covers',search=self._release_group_search,fallbacks=self._art_extras)
-        self.organizer=OrganizeService(self.database,self.jobs,tagger=write_tags,covers=self.album_art)
+        self.organizer=OrganizeService(self.database,self.jobs,tagger=write_tags,covers=self.album_art,metadata=self._settle_release_facts)
         from meloshelf.application.photo_batch import PhotoBatch
-        self.photo_batch=PhotoBatch(self.store,self.repo,self.photos)
+        self.photo_batch=PhotoBatch(self.store,self.repo,self.photos,identity_client=self._artist_client_for_pictures,
+                                    identity_busy=lambda: bool(getattr(self,'enrichment_thread',None) and self.enrichment_thread.is_alive()))
         from meloshelf.application.album_enrichment import AlbumEnrichment
         self.album_enrichment=AlbumEnrichment(self.store,self.repo,self.album_art)
+        from meloshelf.application.preview_cleanup import PreviewCleanup
+        self.preview_cleanup=PreviewCleanup(self.database,self.store)
+        self._artwork_auto_started=False
+        self._artwork_auto_lock=threading.Lock()
+
+    def start_missing_artwork(self):
+        """Queue one background pass after the library is opened, never on the request thread."""
+        with self._artwork_auto_lock:
+            if self._artwork_auto_started:return
+            self._artwork_auto_started=True
+        def launch():
+            try:
+                if (not self.store.automation_settings()['auto_pictures'] or
+                        not self.config.musicbrainz_user_agent()[0] or self.repo.count_tracks() == 0):
+                    with self._artwork_auto_lock:self._artwork_auto_started=False
+                    return
+                self.photo_batch.start()
+                self.album_enrichment.start()
+            except Exception:
+                log.warning('automatic artwork pass could not start',exc_info=True)
+        threading.Thread(target=launch,name='auto-artwork',daemon=True).start()
+
+    def _artist_client_for_pictures(self):
+        if self.artist_client is not None:
+            return self.artist_client
+        agent = self.config.musicbrainz_user_agent()[0]
+        if not agent:
+            return None
+        from meloshelf.infrastructure.music_api import MusicBrainzClient
+        return MusicBrainzClient(agent)
+
+    METADATA_REQUESTS_PER_RUN = 300     # new MusicBrainz release lookups one organize run may make (about six minutes at the shared rate)
+
+    def _settle_release_facts(self,should_cancel,offline):
+        """Link the artists the approved recordings credit and settle each album's release facts. Cache and stored results first; new
+        release lookups only with a contact configured, online, and within this run's budget."""
+        from meloshelf.application.artist_lookup import link_recording_artists
+        from meloshelf.application.release_metadata import ReleaseMetadata
+        link_recording_artists(self.database)
+        agent='' if offline else self.config.musicbrainz_user_agent()[0]
+        client=None
+        if agent:
+            from meloshelf.infrastructure.music_api import MusicBrainzClient
+            client=MusicBrainzClient(agent,should_cancel=should_cancel)
+        return ReleaseMetadata(self.database,client,should_cancel=should_cancel,offline=client is None,
+                               max_requests=self.METADATA_REQUESTS_PER_RUN).run()
 
     def _art_extras(self):
         """Fanart.tv / TheAudioDB clients that are switched on and keyed; never the first choice, never embedded."""
@@ -331,12 +385,21 @@ class ApiHandler(BaseHTTPRequestHandler):
             self.close_connection=True
 
     def do_GET(self):return self._guarded(self._get)
-    def do_POST(self):return self._guarded(self._post)
+    def do_POST(self):
+        desktop = getattr(self.server, 'desktop_host', None)
+        admitted = desktop.post_started() if desktop else False
+        try:
+            return self._guarded(self._post)
+        finally:
+            if desktop and admitted:
+                desktop.post_finished()
 
     # ── GET ──────────────────────────────────────────────────────────────────
 
     def _page(self):
         html=self.server.html_path.read_text(encoding='utf-8')
+        if getattr(self.server, 'desktop_splash', None):
+            html=html.replace('<body>', '<body>'+self.server.desktop_splash, 1)
         raw=DEMO_BLOCK.sub('',html).replace('__MELOSHELF_TOKEN__',self.server.token).encode('utf-8')
         self.send_response(200);self.send_header('Content-Type','text/html; charset=utf-8');self.send_header('Cache-Control','no-store')
         self.send_header('X-Content-Type-Options','nosniff');self.send_header('Content-Length',str(len(raw)))
@@ -349,7 +412,9 @@ class ApiHandler(BaseHTTPRequestHandler):
         if route in ('/','/index.html'):return self._page()
         if route.startswith('/api/organize/') and route!='/api/organize/art/image':
             from meloshelf.application import organize_api
-            return handler_json(self,*organize_api.get(server,route,q))
+            result=organize_api.get(server,route,q)
+            if route=='/api/organize/library':server.start_missing_artwork()
+            return handler_json(self,*result)
         if route=='/api/status':return handler_json(self,200,server.jobs.status())
         if route=='/api/activity':return handler_json(self,200,server.jobs.activity())
         if route=='/api/config':
@@ -359,6 +424,7 @@ class ApiHandler(BaseHTTPRequestHandler):
               'fpcalc_available':summary['fpcalc']['configured'],
               'acoustid_configured':summary['acoustid']['configured'],
               'musicbrainz_configured':summary['musicbrainz']['configured'],
+              'setup_dismissed_issue':server.store.get_setting('setup_dismissed_issue',''),
               'configuration':summary,
               'instance':{'process':os.getpid(),'port':server.server_address[1]},
               'max_identify_batch':MAX_IDENTIFY_BATCH})
@@ -518,6 +584,10 @@ class ApiHandler(BaseHTTPRequestHandler):
             self.send_header('Content-Length',str(len(data)));self.end_headers();self.wfile.write(data);return
         if route=='/api/settings':
             return handler_json(self,200,server.store.automation_settings())
+        if route=='/api/library-health':
+            return handler_json(self,200,server.health.status())
+        if route=='/api/preview-work':
+            return handler_json(self,200,server.preview_cleanup.preview())
         if route=='/api/artist-identities':
             limit,offset=_paging(q)
             artists,total=server.repo.artist_identities(limit=limit,offset=offset,query=_text(q,'q'))
@@ -588,6 +658,19 @@ class ApiHandler(BaseHTTPRequestHandler):
         except PayloadTooLarge:return handler_json(self,413,errors.body('payload_too_large'))
         if not isinstance(payload,dict):return handler_json(self,400,errors.body('invalid_json'))
         path=urlparse(self.path).path;jobs=self.server.jobs
+        desktop = getattr(self.server, 'desktop_host', None)
+        if desktop and (desktop.closing or desktop.closed.is_set()):
+            return handler_json(self,409,{'error':'MeloShelf is closing safely. Reopen it to start new work.'})
+        if path == '/api/library-backup/pick':
+            from meloshelf.application.organize_api import pick_file
+            kind = payload.get('kind')
+            if kind not in ('open', 'save', 'folder'):
+                return handler_json(self,400,{'error':'Choose a supported file dialog.'})
+            try:
+                return handler_json(self,200,{'path':getattr(self.server, 'file_picker', pick_file)(kind)})
+            except (OSError, subprocess.SubprocessError):
+                log.exception('Native backup chooser failed')
+                return handler_json(self,409,{'error':'The file chooser could not open. You can enter the path instead.'})
         if path.startswith('/api/organize/'):
             from meloshelf.application import organize_api
             return handler_json(self,*organize_api.post(self.server,path,payload))
@@ -597,6 +680,54 @@ class ApiHandler(BaseHTTPRequestHandler):
         if path in ('/api/albums/enrich','/api/albums/enrich/control'):
             from meloshelf.application import album_art_api
             return handler_json(self,*(album_art_api.start(self.server) if path=='/api/albums/enrich' else album_art_api.control(self.server,payload)))
+        if path=='/api/preview-work/clear':
+            if payload.get('confirm') is not True:return handler_json(self,400,errors.body('confirmation_required'))
+            return handler_json(self,200,self.server.preview_cleanup.clear())
+        if path in ('/api/library-health/start','/api/library-health/control',
+                    '/api/library-health/preview-reindex','/api/library-health/reindex'):
+            from meloshelf.application.library_health import HealthError
+            try:
+                if path.endswith('/start'):
+                    result=self.server.health.start(payload.get('root',''),deep=payload.get('deep') is True)
+                elif path.endswith('/control'):
+                    result=self.server.health.control(payload.get('action',''))
+                elif path.endswith('/preview-reindex'):
+                    result=self.server.health.preview_reindex(payload.get('path',''))
+                else:
+                    if payload.get('confirm') is not True:
+                        return handler_json(self,400,errors.body('confirmation_required'))
+                    result=self.server.health.apply_reindex(payload.get('path',''),payload.get('size'),
+                                                             payload.get('mtime_ns'))
+                return handler_json(self,200,result)
+            except (HealthError, OSError) as exc:
+                return handler_json(self,409,{'error':str(exc)})
+        if path in ('/api/library-backup/create','/api/library-backup/validate','/api/library-backup/restore-isolated',
+                    '/api/library-backup/preview-current','/api/library-backup/restore-current'):
+            from meloshelf.application.library_backup import (BackupError, create_backup, validate_backup,
+                                                                restore_isolated, preview_current_restore,
+                                                                prepare_current_restore)
+            archive=payload.get('archive')
+            if not isinstance(archive,str) or not archive.strip():
+                return handler_json(self,400,{'error':'Choose a backup file.'})
+            try:
+                if path.endswith('/create'):
+                    result=create_backup(self.server.database,archive)
+                elif path.endswith('/validate'):
+                    result=validate_backup(archive)
+                elif path.endswith('/preview-current'):
+                    result=preview_current_restore(self.server.database,archive)
+                elif path.endswith('/restore-current'):
+                    if payload.get('confirm') is not True:
+                        return handler_json(self,400,errors.body('confirmation_required'))
+                    result=prepare_current_restore(self.server.database,archive,payload.get('archive_sha256',''))
+                else:
+                    destination=payload.get('destination')
+                    if not isinstance(destination,str) or not destination.strip():
+                        return handler_json(self,400,{'error':'Choose a new profile folder.'})
+                    result=restore_isolated(archive,destination)
+                return handler_json(self,200,{'backup':result})
+            except BackupError as exc:
+                return handler_json(self,409,{'error':str(exc)})
         if path=='/api/scan':
             folder=payload.get('folder')
             if not isinstance(folder,str) or not folder.strip() or not Path(folder).expanduser().is_dir():
@@ -618,6 +749,12 @@ class ApiHandler(BaseHTTPRequestHandler):
             try:reevaluated=self.server.store.update_automation_settings(payload)
             except ValueError as exc:return handler_json(self,400,errors.from_text(exc))
             return handler_json(self,200,{'settings':self.server.store.automation_settings(),'reevaluated':reevaluated})
+        if path=='/api/config/setup-dismiss':
+            issue=payload.get('issue')
+            if issue not in ('fpcalc','acoustid','fpcalc|acoustid'):
+                return handler_json(self,400,errors.body('invalid_json'))
+            self.server.store.set_setting('setup_dismissed_issue',issue)
+            return handler_json(self,200,{'dismissed':issue})
         if path=='/api/config':
             try:
                 for name,value in payload.items():
@@ -658,9 +795,11 @@ class ApiHandler(BaseHTTPRequestHandler):
             from meloshelf.application import album_cover_api
             handler={'manual':album_cover_api.manual,'clear':album_cover_api.clear,'undo':album_cover_api.undo}[path.rsplit('/',1)[1]]
             return handler_json(self,*handler(self.server,payload))
-        if path in ('/api/artist-images/fetch','/api/artist-images/manual','/api/artist-images/clear','/api/artist-images/undo'):
+        if path in ('/api/artist-images/fetch','/api/artist-images/manual','/api/artist-images/clear','/api/artist-images/undo',
+                    '/api/artist-images/reject','/api/artist-images/reconsider'):
             from meloshelf.application import photo_api
-            handler={'fetch':photo_api.fetch,'manual':photo_api.manual,'clear':photo_api.clear,'undo':photo_api.undo}[path.rsplit('/',1)[1]]
+            handler={'fetch':photo_api.fetch,'manual':photo_api.manual,'clear':photo_api.clear,'undo':photo_api.undo,
+                     'reject':photo_api.reject,'reconsider':photo_api.reconsider}[path.rsplit('/',1)[1]]
             return handler_json(self,*handler(self.server,payload))
         if path=='/api/artist-links/lookup':
             from meloshelf.application.artist_lookup import ArtistLookup
@@ -895,5 +1034,7 @@ def _test_musicbrainz(config: AppConfig, *, transport=None) -> dict:
 
 def create_server(*, db_path: Path | None=None, html_path: Path | None=None, port=0, **options):
     db_path=Path(db_path) if db_path else Path.home()/'.meloshelf'/'library.sqlite3'
+    from meloshelf.application.library_backup import apply_pending_restore
+    apply_pending_restore(db_path)
     html_path=Path(html_path) if html_path else Path(__file__).parents[1]/'presentation'/'web'/'index.html'
     return MeloShelfServer(('127.0.0.1',port),db_path,html_path,**options)

@@ -19,6 +19,7 @@ from meloshelf.application.fallback_runner import read_duration
 from meloshelf.domain.fallback import METADATA_SUGGESTED, UNIDENTIFIED, evaluate_fallback, parse_filename
 from meloshelf.domain.name_learning import apply_spelling, clean_title
 from meloshelf.infrastructure.fallback_store import FallbackStore
+from meloshelf.infrastructure.match_store import MatchStore
 from meloshelf.infrastructure.name_lessons import NameLessons
 
 log = logging.getLogger(__name__)
@@ -72,6 +73,30 @@ def check_one(path: str, name: str, service, learned: dict, duration_of=None) ->
                                 'acoustically_verified': False}
 
 
+RELEASE_CACHE = 'musicbrainz-release:v1:'
+
+
+def suggestion_position(client, cache, chosen: dict) -> dict | None:
+    """{'release_id', 'release_title', 'date', 'disc', 'track', 'track_total', 'disc_total'} for a suggested recording that is on exactly
+    one release and appears there once; None otherwise (several editions, an unknown release, or a recording listed twice)."""
+    from meloshelf.domain.release_metadata import parse_release, positions_of
+    releases = [r for r in chosen.get('release_ids') or [] if isinstance(r, dict) and r.get('id')]
+    ids = list(dict.fromkeys(r['id'] for r in releases))
+    if len(ids) != 1 or not chosen.get('recording_id'):
+        return None
+    payload = cache.get_fresh(RELEASE_CACHE + ids[0])
+    if payload is None:
+        payload = client.lookup_release(ids[0])
+        cache.put_cache(RELEASE_CACHE + ids[0], payload)
+    release = parse_release(payload)
+    found = positions_of(release, chosen['recording_id']) if release else []
+    if len(found) != 1:
+        return None
+    place = found[0]
+    return {'release_id': release['id'], 'release_title': release['title'], 'date': release['date'], 'disc': place['disc'],
+            'track': place['track'], 'track_total': place['track_total'], 'disc_total': release['disc_total']}
+
+
 def _strong(duration, outcome) -> bool:
     remote = (outcome.chosen or {}).get('duration')
     return bool(duration and remote and abs(duration - remote) <= STRONG_SECONDS and not outcome.version_pending)
@@ -84,6 +109,7 @@ class NameCheck:
         self.client_factory = client_factory
         self.enabled = enabled
         self.store = FallbackStore(database)
+        self.store_cache = MatchStore(database)
         self._lock = threading.Lock()
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
@@ -131,6 +157,20 @@ class NameCheck:
         if thread is not None:
             thread.join(timeout)
 
+    def _with_position(self, answer, client):
+        """Where the suggested recording sits on its release, when that is knowable: only for a strong match found on exactly one
+        release, from that release's tracklist (cached, shared with the album facts). Nothing is guessed for several editions."""
+        level, data = answer
+        chosen = data.get('chosen') or {}
+        if level != METADATA_SUGGESTED or not data.get('strong'):
+            return answer
+        try:
+            position = suggestion_position(client, self.store_cache, chosen)
+        except Exception:                                    # a position is an extra; the suggestion stands without it
+            log.info('position of a suggestion could not be found', exc_info=True)
+            position = None
+        return (level, {**data, 'position': position}) if position else answer
+
     def _work(self, todo: list[dict], client) -> None:
         service = FallbackService(self.database, client)
         try:
@@ -142,6 +182,7 @@ class NameCheck:
                 if os.path.isfile(song['path']):
                     answer = check_one(song['path'], song['name'], service, learned)
                     if answer is not None:
+                        answer = self._with_position(answer, client)
                         self.store.put(song['path'], *answer)
                         failures = 0
                     elif service.last_error not in ('', 'offline'):

@@ -13,6 +13,8 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
+from meloshelf.domain.artist_credits import parse_artist_credits  # noqa: F401  (re-exported for the application layer)
+
 RETRYABLE_STATUS = frozenset({408, 429, 500, 502, 503, 504})
 
 
@@ -50,6 +52,29 @@ class RecordingCandidate:
     releases: tuple[str, ...] = ()
     duration: float | None = None
     release_details: tuple[dict, ...] = ()
+    # Each credited artist as MusicBrainz states it: {'name', 'artist_name', 'mb_artist_id', 'joinphrase'}. Filled by the
+    # recording lookup, never by AcoustID; empty for results stored before this field existed.
+    artist_credits: tuple[dict, ...] = ()
+
+
+SLEEP_SLICE = 0.25     # a cancellable wait is cut into pieces this long, so a cancel is noticed within a quarter of a second
+
+
+def sleep_interruptibly(sleeper, seconds: float, should_cancel=None) -> None:
+    """Sleep ``seconds``. With a cancel check the sleep is cut into short pieces and the check runs after each, so waiting out a
+    minute-long Retry-After never keeps a cancelled job alive. Without one it is a single sleep, as before."""
+    if seconds <= 0:
+        return
+    if not should_cancel or seconds <= SLEEP_SLICE:
+        sleeper(seconds)
+        return
+    remaining = seconds
+    while remaining > 0:
+        step = min(SLEEP_SLICE, remaining)
+        sleeper(step)
+        remaining -= step
+        if should_cancel():
+            raise OperationCancelled('Cancelled while waiting for the rate limit')
 
 
 class RateLimiter:
@@ -79,13 +104,16 @@ class RateLimiter:
 
     def wait(self, should_cancel: Callable[[], bool] | None = None) -> None:
         delay = self.reserve()  # the lock is released before sleeping
-        if delay > 0:
-            self.sleeper(delay)
+        sleep_interruptibly(self.sleeper, delay, should_cancel)
         if should_cancel and should_cancel():
             raise OperationCancelled('Cancelled while waiting for the rate limit')
 
 
-_PROVIDER_INTERVALS = {'acoustid': 1 / 3, 'musicbrainz': 1.1}
+# Seconds between two requests to one provider, for the whole process: every client of a provider and every worker shares it.
+# The optional art providers keep the spacing their own pages ask for (Fanart.tv none stated, TheAudioDB 30 a minute on the free
+# key); Cover Art Archive states no limit, so a polite quarter second is kept; Wikimedia Commons and Wikidata one a second.
+_PROVIDER_INTERVALS = {'acoustid': 1 / 3, 'musicbrainz': 1.1, 'fanart.tv': 0.5, 'theaudiodb': 2.1, 'wikimedia': 1.0,
+                       'coverartarchive': 0.25}
 _provider_limiters: dict[str, RateLimiter] = {}
 _provider_guard = Lock()
 
@@ -129,7 +157,7 @@ def call_with_retry(operation, policy: RetryPolicy, *, should_cancel=None, on_th
             delay = policy.delay_before(attempt, exc.retry_after)
             if exc.status == 429 and on_throttle:
                 on_throttle(delay)
-            policy.sleeper(delay)
+            sleep_interruptibly(policy.sleeper, delay, should_cancel)
     raise AssertionError('unreachable')
 
 
@@ -323,6 +351,8 @@ class MusicBrainzClient(_ProviderClient):
                 'search_score': int(item.get('score') or 0),
                 'duration': length / 1000 if isinstance(length, (int, float)) and length > 0 else None,
                 'releases': [r.get('title', '') for r in (item.get('releases') or []) if isinstance(r, dict)][:5],
+                'release_ids': [{'id': r['id'].lower(), 'title': str(r.get('title') or '')} for r in (item.get('releases') or [])
+                                if isinstance(r, dict) and isinstance(r.get('id'), str) and self.UUID.fullmatch(r['id'])][:5],
             })
         return results
 
@@ -365,6 +395,20 @@ class MusicBrainzClient(_ProviderClient):
                          'secondary_types': [str(s) for s in (item.get('secondary-types') or [])],
                          'first_release_date': str(item.get('first-release-date') or '')})
         return hits
+
+    RELEASE_ROOT = 'https://musicbrainz.org/ws/2/release/'
+    RELEASE_INC = 'recordings+artist-credits+isrcs+release-groups+media'
+
+    def lookup_release(self, release_id: str) -> dict:
+        """One release with its group, credits and full tracklist (positions per medium and each recording's ISRCs).
+        Raises APIError (status 404 when MusicBrainz has no such release); the answer must name the release asked for."""
+        if not self.UUID.fullmatch(release_id or ''):
+            raise ValueError('Invalid MusicBrainz release ID')
+        payload = self._send(self.RELEASE_ROOT + release_id.lower() + '?' + urlencode({'inc': self.RELEASE_INC, 'fmt': 'json'}),
+                             headers={'User-Agent': self.user_agent, 'Accept': 'application/json'})
+        if not isinstance(payload, dict) or str(payload.get('id', '')).lower() != release_id.lower():
+            raise APIError('MusicBrainz sent a release response MeloShelf cannot read.', kind='malformed')
+        return payload
 
     def lookup_recording(self, recording_id: str) -> dict:
         if not self.UUID.fullmatch(recording_id):

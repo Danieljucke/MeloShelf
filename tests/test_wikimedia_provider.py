@@ -67,6 +67,27 @@ def test_a_wikidata_item_without_an_image_has_no_photo():
     assert provider(get).find(MB)['status'] == 'none'
 
 
+def test_exact_wikidata_sitelink_page_image_is_used_when_p18_is_missing():
+    wd = {'entities': {'Q18000': {'claims': {}, 'sitelinks': {'enwiki': {'title': 'Adele (singer)'}}}}}
+    urls = []
+    base, _ = chain(wd=wd)
+    def get(url):
+        urls.append(url)
+        if 'en.wikipedia.org/w/api.php' in url:
+            return {'query': {'pages': [{'title': 'Adele (singer)', 'pageimage': 'Adele in 2016.jpg'}]}}
+        return base(url)
+    found = provider(get).find(MB)
+    assert found['status'] == 'found'
+    assert any('Adele+%28singer%29' in url for url in urls)
+    assert any('File%3AAdele+in+2016.jpg' in url for url in urls)
+
+
+def test_no_page_image_lookup_without_an_exact_entity_sitelink():
+    get, urls = chain(wd={'entities': {'Q18000': {'claims': {}}}})
+    assert provider(get).find(MB)['status'] == 'none'
+    assert all('wikipedia.org' not in url for url in urls)
+
+
 def test_missing_commons_information_has_no_photo():
     get, _ = chain(commons={'query': {'pages': [{'missing': True}]}})
     assert provider(get).find(MB)['status'] == 'none'
@@ -83,6 +104,22 @@ def test_a_provider_error_is_raised_not_swallowed():
         raise APIError('down', retryable=True)
     with pytest.raises(APIError):
         provider(failing).find(MB)
+
+
+def test_a_temporary_wikimedia_transport_failure_is_retried_within_the_shared_budget():
+    from meloshelf.infrastructure.music_api import RetryPolicy
+    get, _ = chain()
+    attempts = [0]
+    def flaky(url):
+        attempts[0] += 1
+        if attempts[0] == 1:
+            raise APIError('temporary connection', retryable=True, kind='connection')
+        return get(url)
+    mb = NoWait()
+    found = WikimediaPhotoProvider('MeloShelf/0.2.0 ( https://example.invalid/project )', json_get=flaky,
+                                   mb_limiter=mb, wiki_limiter=NoWait(),
+                                   retry=RetryPolicy(max_attempts=2, sleeper=lambda _: None)).find(MB)
+    assert found['status'] == 'found' and mb.waits == 2
 
 
 def test_only_wikimedia_hosts_are_downloaded():

@@ -1,5 +1,6 @@
 """The organizer through the real HTTP layer: validation, token protection, a full run, review and resolve."""
 import json
+import shutil
 import threading
 import time
 
@@ -73,6 +74,25 @@ def test_a_destination_inside_the_source_is_refused_with_a_stable_code(app):
     status, body = call(app, 'POST', '/api/organize/start', {'source': str(app['source']), 'dest': str(app['source'])})
     assert status == 400 and body['code'] == 'destination_is_source'
     assert not (app['source'] / 'Organized').exists()
+
+
+def test_preview_cleanup_then_new_folder_preview_keeps_sources_separate(app, tmp_path):
+    first = next(app['source'].rglob('*.mp3'))
+    original = first.read_bytes()
+    status, plan_a = call(app, 'POST', '/api/organize/preview',
+                          {'source': str(app['source']), 'dest': str(app['dest']), 'scan': True})
+    assert status == 200 and plan_a['total'] > 1
+    status, cleanup = call(app, 'GET', '/api/preview-work')
+    assert status == 200 and cleanup['obsolete_previews'] == 1
+    status, cleared = call(app, 'POST', '/api/preview-work/clear', {'confirm': True})
+    assert status == 200 and cleared['cleared_previews'] == 1
+    folder_b = tmp_path / 'folder-b'
+    folder_b.mkdir()
+    shutil.copy2(first, folder_b / first.name)
+    status, plan_b = call(app, 'POST', '/api/organize/preview',
+                          {'source': str(folder_b), 'dest': str(app['dest']), 'scan': True})
+    assert status == 200 and plan_b['total'] == 1
+    assert first.read_bytes() == original
 
 
 def test_starting_needs_the_session_token(app):
@@ -167,6 +187,27 @@ def test_the_library_labels_each_album_cover_honestly(app):
     assert album_of(view, 'Queen', 'A Night at the Opera')['art']['state'] == 'missing'
 
 
+def test_library_listing_uses_scanned_embedded_art_without_opening_audio(app, monkeypatch):
+    from mutagen.id3 import APIC, ID3
+    from meloshelf.application import album_art as album_art_module
+    begin(app)
+    copy = app['dest'] / 'Lecrae' / 'Anomaly' / '01 - Give In.mp3'
+    tags = ID3(copy)
+    tags.add(APIC(encoding=3, mime='image/jpeg', type=3, desc='front', data=JPEG))
+    tags.save(copy)
+    with app['server'].database.write() as db:
+        db.execute('UPDATE tracks SET embedded_art=1 WHERE path=?', (str(copy),))
+    monkeypatch.setattr(album_art_module, 'read_cover', lambda path: (_ for _ in ()).throw(AssertionError('listing opened audio')))
+    original = app['server'].covers.cover_origin
+    def no_repeated_cover_lookup(album, artist):
+        if (album, artist) == ('Anomaly', 'Lecrae'):
+            raise AssertionError('listing repeated album cover lookup')
+        return original(album, artist)
+    monkeypatch.setattr(app['server'].covers, 'cover_origin', no_repeated_cover_lookup)
+    _, view = call(app, 'GET', '/api/organize/library')
+    assert album_of(view, 'Lecrae', 'Anomaly')['art']['state'] == 'confirmed'
+
+
 def test_a_suggested_cover_can_be_previewed_then_accepted(app):
     begin(app)
     status, _, raw = request(app['base'], 'GET', '/api/organize/art/image?album=Anomaly&artist=Lecrae')
@@ -199,11 +240,14 @@ def test_a_cover_request_cannot_read_outside_the_organized_folder(app, tmp_path)
         assert status == 404, (album, artist)
 
 
-def test_an_accepted_cover_is_added_to_the_albums_copies(app):
+def test_an_accepted_cover_is_not_written_into_the_copies_unless_the_person_allows_it(app):
     from mutagen.id3 import ID3
     begin(app)
     copy = app['dest'] / 'Lecrae' / 'Anomaly' / '01 - Give In.mp3'
     assert not ID3(copy).getall('APIC')
+    status, body = call(app, 'POST', '/api/organize/art/accept', {'album': 'Anomaly', 'artist': 'Lecrae'})
+    assert status == 200 and body['covers_added'] == 0 and not ID3(copy).getall('APIC'), 'accepting is not a licence to write the image'
+    assert call(app, 'POST', '/api/settings', {'embed_covers': True})[0] == 200
     status, body = call(app, 'POST', '/api/organize/art/accept', {'album': 'Anomaly', 'artist': 'Lecrae'})
     assert status == 200 and body['covers_added'] >= 3
     assert all(ID3(app['dest'] / 'Lecrae' / 'Anomaly' / name).getall('APIC') for name in ('01 - Give In.mp3', '02 - Fear.mp3', '03 - Broken.mp3'))

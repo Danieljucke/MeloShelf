@@ -19,13 +19,19 @@ class FakeCovers:
 
     def __init__(self, found=None):
         self.found, self.accepted = found, []
+        self.origin, self.note = 'release', ''           # where the held cover comes from: a verified release, or the person
 
     def cover(self, album, artist):
         return self.found
 
+    def cover_origin(self, album, artist):
+        """What AlbumCoverService.cover_origin answers for a verified release's (or a person's) cover."""
+        return {'content_type': self.found[0], 'data': self.found[1], 'origin': self.origin, 'note': self.note} if self.found else None
+
     def set_manual(self, album, artist, content_type, data, note=''):
         self.accepted.append((album, artist, content_type, data, note))
         self.found = (content_type, data)
+        self.origin, self.note = 'user', note
         return 1
 
 
@@ -106,6 +112,27 @@ def test_the_catalogue_is_asked_once_per_album(tmp_path):
     assert searcher.calls == 1
 
 
+def test_old_negative_catalogue_answer_is_refreshed_for_existing_library(tmp_path):
+    searcher = Searcher([{'group_id': GROUP, 'title': 'Anomaly', 'artist': 'Lecrae', 'score': 100}])
+    svc = service(tmp_path, cache=FakeCache({GROUP: ('image/jpeg', JPEG)}), search=searcher, clock=lambda: 1000)
+    svc.store.set_setting('album_art_search:anomaly|lecrae', {'group_id': '', 'state': 'missing', 'at': 999, 'year': ''})
+    assert svc.lookup('Anomaly', 'Lecrae')['state'] == 'plausible'
+    assert searcher.calls == 1
+
+
+def test_same_title_album_is_preferred_to_single_but_remains_a_suggestion(tmp_path):
+    album_group = 'aaaaaaaa-2222-3333-4444-555555555555'
+    hits = [
+        {'group_id': GROUP, 'title': 'Dangerous Woman', 'artist': 'Ariana Grande', 'score': 100,
+         'primary_type': 'Single', 'first_release_date': '2016-03-11'},
+        {'group_id': album_group, 'title': 'Dangerous Woman', 'artist': 'Ariana Grande', 'score': 100,
+         'primary_type': 'Album', 'first_release_date': '2016-05-20'},
+    ]
+    svc = service(tmp_path, cache=FakeCache({album_group: ('image/jpeg', JPEG)}), search=Searcher(hits))
+    found = svc.lookup('Dangerous Woman', 'Ariana Grande', year='2016')
+    assert found['state'] == 'plausible' and found['group_id'] == album_group
+
+
 def test_accepting_a_suggestion_makes_it_the_persons_confirmed_choice(tmp_path):
     covers = FakeCovers()
     svc = service(tmp_path, covers=covers, cache=FakeCache({GROUP: ('image/jpeg', JPEG)}),
@@ -116,9 +143,12 @@ def test_accepting_a_suggestion_makes_it_the_persons_confirmed_choice(tmp_path):
     assert svc.lookup('Anomaly', 'Lecrae', [])['state'] == 'confirmed'
 
 
-def test_a_confirmed_cover_is_handed_to_the_copy_as_a_file(tmp_path):
+def test_a_confirmed_cover_is_handed_to_the_copy_as_a_file_only_when_the_person_switched_that_on(tmp_path):
     svc = service(tmp_path, covers=FakeCovers(('image/jpeg', JPEG)))
-    path = svc.cover_for(Decision('organize', artist='A', album='B', title='T'), {'paths': []})
+    wanted = Decision('organize', artist='A', album='B', title='T')
+    assert svc.cover_for(wanted, {'paths': []}) == '', 'a Cover Art Archive cover is shown but not written into files by default'
+    svc.store.set_setting('embed_covers', True)
+    path = svc.cover_for(wanted, {'paths': []})
     assert path and open(path, 'rb').read() == JPEG
 
 

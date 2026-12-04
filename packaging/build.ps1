@@ -13,7 +13,7 @@ function Invoke-Step([string]$name, [scriptblock]$step) {
 
 try {
   if (-not (Test-Path (Join-Path $venv 'Scripts\python.exe'))) { Invoke-Step 'Creating the build environment' { python -m venv $venv } }
-  Invoke-Step 'Installing build dependencies' { & "$venv\Scripts\python.exe" -m pip install --quiet pyinstaller "mutagen>=1.47,<2" "keyring>=25,<26" }
+  Invoke-Step 'Installing build dependencies' { & "$venv\Scripts\python.exe" -m pip install --quiet pyinstaller "mutagen>=1.47,<2" "keyring>=25,<26" "pywebview==6.2.1" }
   Push-Location $root
   try {
     Invoke-Step 'PyInstaller' { & "$venv\Scripts\python.exe" -m PyInstaller packaging\meloshelf.spec --noconfirm --distpath "$build\dist" --workpath "$build\work" }

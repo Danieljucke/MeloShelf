@@ -7,7 +7,9 @@ from meloshelf.domain.artist_identity import ArtistCandidate, decide_link
 from meloshelf.domain.organize import Decision
 from meloshelf.infrastructure.art_sources import SourceError
 from meloshelf.infrastructure.artist_identity_store import ArtistLinks
+from meloshelf.domain.models import Track
 from meloshelf.infrastructure.database import Database
+from meloshelf.infrastructure.repository import LibraryRepository
 from meloshelf.infrastructure.match_store import MatchStore
 from meloshelf.infrastructure.music_api import APIError
 from test_album_art import FakeCache, FakeCovers, Searcher, hit
@@ -53,6 +55,7 @@ class Extra:
 def db(tmp_path):
     database = Database(tmp_path / 'lib.sqlite3')
     database.initialize()
+    LibraryRepository(database).save_many([Track('/kygo.mp3', 1, '.mp3', 1, 'T', 'Kygo', 'A', '', 'tagged')])   # a verified artist of the library
     ArtistLinks(database).record('Kygo', decide_link('Kygo', [ArtistCandidate(MB, 'Kygo', 100)]), looked_up_at=1.0)
     return database
 
@@ -77,6 +80,23 @@ def test_a_fallback_supplies_the_photograph_when_commons_has_none_and_keeps_its_
     assert info['provenance'] == 'fanart.tv' and info['author'] == 'fanart.tv community' and 'personal use' in info['license']
     assert info['source_url'] == 'https://fanart.tv.example/page'
     assert service.image(MB) == ('image/jpeg', JPEG)
+
+
+def test_a_fallback_can_recover_a_transient_commons_failure_without_caching_a_missing_answer(db, tmp_path):
+    wiki = FakeProvider(fail=True)
+    fanart = Extra('fanart.tv')
+    service = photos(db, tmp_path, wiki, [fanart])
+    assert service.ensure(MB)['status'] == 'available'
+    assert service.info(MB)['provenance'] == 'fanart.tv'
+
+
+def test_fallback_recovers_when_commons_thumbnail_download_fails(db, tmp_path):
+    class BrokenThumbnail(FakeProvider):
+        def download(self, url):
+            raise APIError('temporary 503', status=503, retryable=True)
+    service = photos(db, tmp_path, BrokenThumbnail(), [Extra('fanart.tv')])
+    assert service.ensure(MB)['status'] == 'available'
+    assert service.info(MB)['provenance'] == 'fanart.tv'
 
 
 def test_commons_stays_primary_and_the_fallbacks_are_not_consulted_when_it_has_a_licensed_photo(db, tmp_path):
@@ -214,16 +234,20 @@ def test_a_different_image_the_person_chooses_later_carries_no_provider_attribut
     service = albums(tmp_path, extras=[Extra('fanart.tv')], covers=covers)
     service.lookup('Anomaly', 'Lecrae', [])
     service.accept('Anomaly', 'Lecrae')
-    covers.found = ('image/jpeg', OTHER_JPEG)                       # they upload their own image afterwards
+    covers.found, covers.origin, covers.note = ('image/jpeg', OTHER_JPEG), 'user', ''     # they upload their own image afterwards
     found = service.lookup('Anomaly', 'Lecrae', [])
     assert found['embeddable'] is True and not found.get('chosen') and not service.describe('Anomaly', 'Lecrae').get('chosen')
     assert service.cover_for(LECRAE, {'paths': []})
 
 
-def test_a_cover_art_archive_suggestion_accepted_by_the_person_is_still_embedded(tmp_path):
+def test_a_cover_art_archive_suggestion_accepted_by_the_person_is_shown_and_embedded_only_if_they_allow_it(tmp_path):
     covers = FakeCovers()
     service = albums(tmp_path, cache=FakeCache({GROUP: ('image/jpeg', OTHER_JPEG)}), hits=[hit(), hit(group='99999999-2222-3333-4444-555555555555', primary='EP')], covers=covers)
     assert service.lookup('Anomaly', 'Lecrae', [])['state'] == 'plausible' and service.accept('Anomaly', 'Lecrae')
+    found = service.lookup('Anomaly', 'Lecrae', [])
+    assert found['state'] == 'confirmed' and found['embeddable'] is False and service.cover_for(LECRAE, {'paths': []}) == '', \
+        'accepting an image is a choice of the person, not a licence to write it into files'
+    service.store.set_setting('embed_covers', True)
     assert service.lookup('Anomaly', 'Lecrae', [])['embeddable'] is True and service.cover_for(LECRAE, {'paths': []})
 
 

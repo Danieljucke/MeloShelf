@@ -15,6 +15,7 @@ Reconciliation is conservative:
 Duplicate copies are always separate instances. The registry only reads files and writes its own tables.
 """
 import hashlib
+import os
 import time
 import uuid
 
@@ -80,6 +81,15 @@ class FileRegistry:
         digest.update(tail)
         return digest.hexdigest()
 
+    @staticmethod
+    def _os_identity(path: str) -> str:
+        """Filesystem file ID, when provided; catches delete/recreate with preserved size and mtime."""
+        try:
+            info = os.stat(path, follow_symlinks=False)
+            return f'{info.st_dev}:{info.st_ino}' if info.st_ino else ''
+        except OSError:
+            return ''
+
     # ── reconciliation ───────────────────────────────────────────────────────────
 
     def reconcile(self, only: list[str] | None = None) -> dict:
@@ -109,15 +119,19 @@ class FileRegistry:
             return self._fingerprint(path, size)
 
         new_paths = []
+        os_ids = {}
         for path, (size, mtime) in tracks.items():
             inst = present.get(path)
+            os_ids[path] = self._os_identity(path)
             if inst is None:
                 new_paths.append(path)
                 continue
-            if inst['size'] == size and inst['mtime_ns'] == mtime:
+            replaced_identity = bool(inst['os_identity'] and os_ids[path] and
+                                     inst['os_identity'] != os_ids[path])
+            if not replaced_identity and inst['size'] == size and inst['mtime_ns'] == mtime:
                 summary['unchanged'] += 1
                 continue
-            if inst['size'] == size and inst['fingerprint'] is not None:
+            if not replaced_identity and inst['size'] == size and inst['fingerprint'] is not None:
                 fp = fingerprint(path, size, forced=True)
                 if fp is not None and fp == inst['fingerprint']:
                     updates.append(('touch', inst['instance_id'], path, size, mtime, fp))
@@ -199,13 +213,29 @@ class FileRegistry:
             for item in updates:
                 if item[0] == 'move':
                     _, instance_id, path, size, mtime, fp = item
+                    previous = db.execute('SELECT path FROM file_instances WHERE instance_id=?',
+                                          (instance_id,)).fetchone()['path']
                     db.execute("""UPDATE file_instances SET path=?, size=?, mtime_ns=?, fingerprint=?, state='present',
                                   last_seen=? WHERE instance_id=?""", (path, size, mtime, fp, now, instance_id))
+                    # The decision binder owns match transfers and their journal. A unique
+                    # fingerprint-backed move can also carry a path-bound manual identity.
+                    if previous != path and 'same size and fingerprint' in next(
+                            (reason for ident, new_path, reason in history if ident == instance_id and new_path == path), ''):
+                        manual = db.execute("""UPDATE manual_identities SET path=?, size=?, mtime_ns=?
+                            WHERE path=? AND size=? AND mtime_ns=? AND instance_id=?
+                              AND NOT EXISTS (SELECT 1 FROM manual_identities WHERE path=?)""",
+                                   (path, size, mtime, previous, size, mtime, instance_id, path))
+                        if manual.rowcount:
+                            db.execute("""UPDATE OR IGNORE metadata_facts SET entity_key=?
+                                WHERE entity_kind='track' AND provider='human' AND entity_key=?""", (path, previous))
             for instance_id, path, size, mtime, fp in inserts:
                 db.execute('''INSERT INTO file_instances(instance_id,path,size,mtime_ns,fingerprint,state,first_seen,last_seen)
                               VALUES(?,?,?,?,?,'present',?,?)''', (instance_id, path, size, mtime, fp, now, now))
             for fp, instance_id in backfill:
                 db.execute('UPDATE file_instances SET fingerprint=?, last_seen=? WHERE instance_id=?', (fp, now, instance_id))
+            db.executemany("""UPDATE file_instances SET os_identity=? WHERE path=? AND state='present'""",
+                           [(os_ids[path], path) for path in tracks if os_ids[path] and
+                            (path not in present or present[path]['os_identity'] != os_ids[path])])
             db.executemany('INSERT INTO file_instance_history(instance_id,path,at,reason) VALUES(?,?,?,?)',
                            [(i, p, now, r) for i, p, r in history])
         return summary

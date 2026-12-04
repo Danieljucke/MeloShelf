@@ -24,10 +24,45 @@ def license_acceptable(name: str) -> bool:
     return False
 
 
+MAX_EDGE = 16_384                 # pixels; no photograph or cover needs more
+MAX_PIXELS = 100_000_000          # a decoded image of this size is already about 400 MB in a browser
+
+
+def image_dimensions(data: bytes) -> tuple[int, int] | None:
+    """(width, height) read from the header of a PNG or JPEG without decoding it, or None when the header cannot be read."""
+    if data.startswith(IMAGE_TYPES['image/png'][0]):
+        if len(data) >= 24 and data[12:16] == b'IHDR':
+            return int.from_bytes(data[16:20], 'big'), int.from_bytes(data[20:24], 'big')
+        return None
+    if data.startswith(IMAGE_TYPES['image/jpeg'][0][:2]):
+        i, n = 2, len(data)
+        while i + 9 < n:
+            if data[i] != 0xFF:
+                i += 1
+                continue
+            marker = data[i + 1]
+            if marker == 0xFF:
+                i += 1
+                continue
+            if marker in (0xD8, 0x01) or 0xD0 <= marker <= 0xD7:       # markers without a length
+                i += 2
+                continue
+            length = int.from_bytes(data[i + 2:i + 4], 'big')
+            if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):       # a frame header
+                return int.from_bytes(data[i + 7:i + 9], 'big'), int.from_bytes(data[i + 5:i + 7], 'big')
+            i += 2 + max(length, 2)
+        return None
+    return None
+
+
 def sniff_image(data: bytes) -> str | None:
-    """The content type the bytes really are, or None."""
+    """The content type the bytes really are, or None. An image whose own header declares absurd dimensions (a decompression
+    bomb: a few kilobytes that decode to gigabytes) is not accepted either; an unreadable header is left to the viewer."""
     for content_type, signatures in IMAGE_TYPES.items():
         if any(data.startswith(sig) for sig in signatures):
+            size = image_dimensions(data)
+            if size and (size[0] > MAX_EDGE or size[1] > MAX_EDGE or size[0] * size[1] > MAX_PIXELS):
+                return None
             return content_type
     return None
 

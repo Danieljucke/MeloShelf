@@ -152,12 +152,34 @@ def test_no_photograph_is_remembered_and_not_requested_again(db, tmp_path):
     assert provider.find_calls == [MB]
 
 
+def test_expired_missing_photo_is_retried_without_reopening_a_human_choice(db, tmp_path):
+    now = [1_000_000.0]
+    provider = FakeProvider(found={'status': 'none', 'reason': 'no Wikidata image'})
+    svc = service(db, tmp_path, provider, clock=lambda: now[0])
+    assert svc.ensure(MB)['status'] == 'none'
+    now[0] += 31 * 86400
+    provider.found = FakeProvider().found
+    assert svc.ensure(MB)['status'] == 'available'
+    assert provider.find_calls == [MB, MB]
+
+
 def test_a_provider_failure_is_not_remembered_so_a_later_try_can_succeed(db, tmp_path):
     provider = FakeProvider(fail=True)
     svc = service(db, tmp_path, provider)
     assert svc.ensure(MB)['status'] == 'failed'
     provider.fail = False
     assert svc.ensure(MB)['status'] == 'available'
+
+
+def test_a_previous_missing_answer_is_rechecked_after_a_new_wikimedia_lookup_path(db, tmp_path):
+    import time
+    provider = FakeProvider()
+    svc = service(db, tmp_path, provider)
+    with db.write() as connection:
+        connection.execute('INSERT INTO artist_images(mb_artist_id,status,reason,fetched_at) VALUES(?,?,?,?)',
+                           (MB, 'none', 'the Wikidata item has no image', time.time()))
+    assert svc.ensure(MB)['status'] == 'available'
+    assert provider.find_calls == [MB]
 
 
 def test_bytes_that_are_not_an_image_are_refused(db, tmp_path):
@@ -173,6 +195,7 @@ def test_an_oversized_image_is_refused(db, tmp_path):
 
 def test_the_cache_stays_within_its_bound_by_evicting_the_oldest(db, tmp_path):
     ids = [f'00000000-0000-4000-8000-00000000000{n}' for n in range(4)]
+    LibraryRepository(db).save_many([Track(f'/{n}.mp3', 1, '.mp3', 1, 'T', f'Artist {n}', 'A', '', 'tagged') for n in range(4)])
     for n, mb in enumerate(ids):
         ArtistLinks(db).record(f'Artist {n}', LinkDecision('linked', mb_id=mb, name=f'Artist {n}', reason='fixture'),
                                looked_up_at=1.0)
@@ -308,7 +331,7 @@ def test_the_identities_endpoint_tells_the_page_which_artists_have_a_photo(tmp_p
         request(base, 'POST', '/api/artist-images/fetch', {'mb_artist_id': MB}, token=running.token)
         artists = json.loads(request(base, 'GET', '/api/artist-identities?limit=10')[2])['artists']
         adele = next(a for a in artists if a['name'] == 'Adele')
-        assert adele['image']['url'] == f'/api/artist-image?mb={MB}' and adele['image']['license'] == 'CC BY-SA 4.0'
+        assert adele['image']['url'].startswith(f'/api/artist-image?mb={MB}&v=') and adele['image']['license'] == 'CC BY-SA 4.0'
     finally:
         running.shutdown()
         running.server_close()
@@ -316,6 +339,7 @@ def test_the_identities_endpoint_tells_the_page_which_artists_have_a_photo(tmp_p
 
 def test_summaries_for_a_whole_page_use_a_fixed_number_of_queries_and_read_no_image_bytes(db, tmp_path):
     ids = [f'00000000-0000-4000-8000-{n:012d}' for n in range(300)]
+    LibraryRepository(db).save_many([Track(f'/{n}.mp3', 1, '.mp3', 1, 'T', f'Artist {n}', 'A', '', 'tagged') for n in range(300)])
     for n, mb in enumerate(ids):
         ArtistLinks(db).record(f'Artist {n}', LinkDecision('linked', mb_id=mb, name=f'Artist {n}', reason='fixture'),
                                looked_up_at=1.0)

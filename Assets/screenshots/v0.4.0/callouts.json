@@ -1,0 +1,78 @@
+{
+  "color": "#e91e63",
+  "description": "Documentation callouts; original native screenshots remain alongside the guide images. Coordinates are in original image pixels.",
+  "screens": {
+    "01-native-home": [
+      {"box":[286,193,734,82],"circle":[252,234],"tip":[283,234],"text":"Choose the incoming music folder with Change."},
+      {"box":[286,332,734,82],"circle":[252,373],"tip":[283,373],"text":"Choose the destination for the organized library."},
+      {"box":[286,429,734,65],"circle":[252,461],"tip":[283,461],"text":"Enable destination comparison when you want to review duplicate copies."},
+      {"box":[832,504,189,56],"circle":[798,532],"tip":[829,532],"text":"Organize my music opens the preview; this button does not confirm a move."}
+    ],
+    "02-source-destination": [
+      {"box":[286,193,734,82],"circle":[252,234],"tip":[283,234],"text":"Choose the incoming folder. Use disposable copies for an initial trial."},
+      {"box":[286,332,734,82],"circle":[252,373],"tip":[283,373],"text":"Choose the organized destination. Existing files can be indexed without moving them."},
+      {"box":[286,429,734,65],"circle":[252,461],"tip":[283,461],"text":"Turn on Compare with existing destination music to inspect duplicates."},
+      {"box":[832,504,189,56],"circle":[798,532],"tip":[829,532],"text":"Open the organization preview. Review and confirmation follow before any move."}
+    ],
+    "03-processing-progress": [
+      {"box":[284,158,739,240],"circle":[252,270],"tip":[281,270],"text":"Follow scanning, recognition, covers and organization in the progress panel."},
+      {"box":[871,411,77,49],"circle":[833,436],"tip":[868,436],"text":"Pause work when you need to stop and continue later."},
+      {"box":[956,411,64,49],"circle":[988,380],"tip":[988,408],"text":"Stop requests cancellation of the current run. It does not undo completed moves."}
+    ],
+    "04-organize-preview": [
+      {"box":[275,432,516,83],"circle":[238,474],"tip":[272,474],"text":"Expand See where each song goes to inspect proposed destination paths."},
+      {"box":[659,521,137,54],"circle":[831,548],"tip":[799,548],"text":"Confirm Move my files only after checking the proposal. Cancel leaves this plan unconfirmed."}
+    ],
+    "04-organize-confirmation": [
+      {"box":[275,359,516,55],"circle":[238,386],"tip":[272,386],"text":"Read the final counts for moves, retained sources, replacements and deferred sources."},
+      {"box":[275,417,516,48],"circle":[238,441],"tip":[272,441],"text":"Check the recovery and source-retention explanation before proceeding."},
+      {"box":[659,473,137,53],"circle":[831,499],"tip":[799,499],"text":"Move my files confirms the reviewed plan. Recommendations alone never authorize replacement."}
+    ],
+    "05-duplicate-comparison": [
+      {"box":[313,88,436,358],"circle":[276,270],"tip":[310,270],"text":"Compare the incoming and existing copies, including tags, encoding information and playback."},
+      {"box":[313,449,436,156],"circle":[276,520],"tip":[310,520],"text":"Read the recording evidence and quality recommendation. This demo has explicitly recorded synthetic lineage."},
+      {"box":[315,611,423,69],"circle":[276,645],"tip":[312,645],"text":"Choose a review action. An uncertain comparison does not automatically permit replacement."},
+      {"box":[703,725,77,55],"circle":[830,752],"tip":[783,752],"text":"Next opens a separate final confirmation before the plan can run."}
+    ],
+    "06-duplicate-review": [
+      {"box":[318,614,102,62],"circle":[369,708],"tip":[369,679],"text":"Keep existing retains the destination copy and leaves the skipped incoming source untouched."},
+      {"box":[423,614,102,62],"circle":[474,708],"tip":[474,679],"text":"Use incoming proposes replacement. The old copy is retained in recovery storage after confirmation."},
+      {"box":[527,614,102,62],"circle":[578,708],"tip":[578,679],"text":"Keep both preserves both copies using collision-safe handling."},
+      {"box":[631,614,104,62],"circle":[683,708],"tip":[683,679],"text":"Review later leaves the incoming source in place for a later decision."}
+    ],
+    "07-library": [
+      {"box":[262,318,567,46],"circle":[229,341],"tip":[259,341],"text":"Search artists, albums or songs in the organized library."},
+      {"box":[262,382,188,172],"circle":[229,468],"tip":[259,468],"text":"Open an artist card to browse albums and play songs. Initials are placeholders, not verified artist photos."}
+    ],
+    "07-artist-album": [
+      {"box":[285,245,107,107],"circle":[251,299],"tip":[282,299],"text":"Album artwork displays here. This demonstration uses the owned MeloShelf logo as its cover."},
+      {"box":[407,246,342,108],"circle":[578,210],"tip":[578,243],"text":"Browse the album title and its tracks."},
+      {"box":[782,310,161,47],"circle":[977,333],"tip":[946,333],"text":"Use the track player to listen inside MeloShelf."}
+    ],
+    "08-needs-review": [
+      {"box":[284,405,209,46],"circle":[250,428],"tip":[281,428],"text":"Listen to the unresolved recording before entering a correction."},
+      {"box":[499,374,434,51],"circle":[716,343],"tip":[716,371],"text":"Enter the title, artist and album you can establish. The screenshot shows an actually unresolved synthetic track."},
+      {"box":[899,569,122,52],"circle":[961,654],"tip":[961,624],"text":"Sorting remains disabled until songs are ready. Review the corrections before confirming."}
+    ],
+    "09-library-health": [
+      {"box":[285,549,718,48],"circle":[251,573],"tip":[282,573],"text":"Optionally choose a folder to include unindexed audio in the check."},
+      {"box":[285,635,124,51],"circle":[251,660],"tip":[282,660],"text":"Check library starts diagnostics without silently repairing music."},
+      {"box":[285,690,718,89],"circle":[251,734],"tip":[282,734],"text":"Inspect the status and findings. These real demo results include missing tags and one unindexed file."}
+    ],
+    "10-backup-restore": [
+      {"box":[285,176,718,49],"circle":[251,200],"tip":[282,200],"text":"Choose the local backup archive path."},
+      {"box":[285,288,298,51],"circle":[251,313],"tip":[282,313],"text":"Create a backup or validate an existing archive. Audio and secret keys are excluded."},
+      {"box":[285,429,550,55],"circle":[251,456],"tip":[282,456],"text":"Restore to a new profile, or preview a guarded replacement of this profile. Music files stay separate."}
+    ],
+    "10-guarded-restore-preview": [
+      {"box":[266,362,520,35],"circle":[230,379],"tip":[263,379],"text":"Compare the actual current and backup counts, cached pictures and schema."},
+      {"box":[266,404,520,54],"circle":[230,431],"tip":[263,431],"text":"Read the recovery-backup and restart requirements. Credentials and music remain in place."},
+      {"box":[606,462,186,59],"circle":[829,491],"tip":[795,491],"text":"Confirm only the intended profile replacement, or Cancel. Applying the restore requires a restart."}
+    ],
+    "11-settings": [
+      {"box":[283,443,723,82],"circle":[250,474],"tip":[280,474],"text":"Choose whether sufficiently supported recordings may be approved automatically; album editions are still protected."},
+      {"box":[283,579,723,53],"circle":[250,605],"tip":[280,605],"text":"Choose the certainty threshold. The selected option keeps the same internal spacing as its siblings."},
+      {"box":[283,675,723,120],"circle":[250,735],"tip":[280,735],"text":"Control automatic album-cover and artist-photo lookup. Provider requirements still apply."}
+    ]
+  }
+}

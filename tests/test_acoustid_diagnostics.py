@@ -238,10 +238,11 @@ def test_the_key_never_appears_in_a_logged_or_returned_message(caplog):
     assert KEY not in json.dumps(result) and KEY not in caplog.text
 
 
-def test_settings_page_offers_retry_and_explains_a_failed_fetch_instead_of_showing_it_raw():
+def test_settings_page_uses_one_test_action_and_explains_a_failed_fetch():
     from pathlib import Path
     page = (Path(__file__).parents[1] / 'src' / 'meloshelf' / 'presentation' / 'web' / 'index.html').read_text(encoding='utf-8')
-    assert 'id="retryAcoustid"' in page and "err instanceof TypeError" in page
+    assert page.count('id="testAcoustid"') == 1 and 'id="retryAcoustid"' not in page
+    assert "err instanceof TypeError" in page
     assert 'Connected to MeloShelf process' in page
 
 

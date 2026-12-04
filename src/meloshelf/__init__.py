@@ -1,2 +1,2 @@
 """MeloShelf: local-first music library inspection."""
-__version__ = '0.3.1'
+__version__ = '0.4.0'

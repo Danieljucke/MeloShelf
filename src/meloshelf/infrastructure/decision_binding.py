@@ -26,7 +26,10 @@ def bind_after_scan(database) -> dict:
         # 1. A decision whose indexed file changed in place is archived; the new content starts without it.
         changed = db.execute(f"""SELECT m.* FROM match_results m JOIN tracks t ON t.path=m.path
                                  WHERE m.decision IN ({','.join('?' * len(HUMAN))})
-                                   AND (m.file_size<>t.size OR m.file_mtime_ns<>t.mtime_ns)""", HUMAN).fetchall()
+                                   AND (m.file_size<>t.size OR m.file_mtime_ns<>t.mtime_ns
+                                        OR EXISTS (SELECT 1 FROM file_instances f WHERE f.path=t.path
+                                            AND f.state='present' AND (m.instance_id='' OR f.instance_id<>m.instance_id)))""",
+                             HUMAN).fetchall()
         for row in changed:
             archive_decision(db, row, 'file changed')
             db.execute('DELETE FROM match_results WHERE path=?', (row['path'],))

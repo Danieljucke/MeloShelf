@@ -16,7 +16,7 @@ import uuid
 from pathlib import Path
 
 from meloshelf.domain.artists import canonical_key
-from meloshelf.domain.classify import Recognized, decide, fields_to_write, needs_recognition
+from meloshelf.domain.classify import Recognized, decide, enriched_tags, fields_to_write, needs_recognition
 from meloshelf.domain.filename_order import OrderHints, recurring_sides
 from meloshelf.domain.models import is_unknown_name
 from meloshelf.domain.organize import LEGACY_REVIEW_FOLDERS, REVIEW_FOLDER, PlanEntry, canonical_spellings, plan_destinations, safe_component
@@ -25,6 +25,7 @@ from meloshelf.infrastructure.name_lessons import NameLessons, folder_key
 from meloshelf.infrastructure.organizer import DestinationError, Organizer, WorkItem, check_destination, file_sha256
 from meloshelf.infrastructure.path_registry import json_setting_names_under, legacy_records_under, rekey_folder, rekey_json_setting
 from meloshelf.infrastructure.repository import LibraryRepository
+from meloshelf.infrastructure.fact_store import FactStore
 from meloshelf.infrastructure.tag_writer import restore_tags
 from meloshelf.infrastructure.tags import read_tags, read_tags_or_none
 
@@ -115,7 +116,7 @@ def recognized_from_row(row: dict) -> Recognized | None:
 
 
 class OrganizeService:
-    def __init__(self, database, jobs, *, tagger=None, free_space=None, clock=time.time, covers=None, hooks=None, mode='move', same_volume=None):
+    def __init__(self, database, jobs, *, tagger=None, free_space=None, clock=time.time, covers=None, hooks=None, mode='move', same_volume=None, metadata=None):
         self.database = database
         self.jobs = jobs
         self.tagger = tagger
@@ -125,6 +126,7 @@ class OrganizeService:
         self.hooks = hooks                      # test seam: simulated crashes at chosen steps
         self._cover_cache: dict = {}            # (artist, album) -> cover file found during this run
         self.covers = covers                    # optional: cover_for(decision, entries) -> path or ''
+        self.metadata = metadata                # optional: metadata(should_cancel, offline) settles release facts before planning
         self.store = MatchStore(database)
         self.repo = LibraryRepository(database)
         self._lock = threading.RLock()
@@ -200,7 +202,8 @@ class OrganizeService:
 
     def _manual(self, paths) -> dict:
         with self.database.read() as db:
-            rows = db.execute('SELECT * FROM manual_identities').fetchall()
+            rows = db.execute("""SELECT m.* FROM manual_identities m JOIN file_instances fi
+                ON fi.path=m.path AND fi.state='present' AND fi.instance_id=m.instance_id""").fetchall()
         return {r['path']: dict(r) for r in rows}
 
     def decisions(self, source: str) -> list[dict]:
@@ -214,10 +217,13 @@ class OrganizeService:
         learned_order = NameLessons(self.database).active()['order']
         dest = (self.status().get('dest') or '') if learned_order else ''
         sources = self.source_folders(dest) if dest else {}
+        verified = FactStore(self.database).fill_facts({r['path'] for r in rows})   # what verified releases can add to a copy
+        accepted = self._accepted_positions({r['path'] for r in rows}, manual)
         result = []
         for row in rows:
             tags = {'title': row['title'] or '', 'artist': row['artist'] or '', 'album': row['album'] or '',
-                    'tracknumber': str(row['track_no']) if row['track_no'] else ''}
+                    'tracknumber': str(row['track_no']) if row['track_no'] else '',
+                    'discnumber': str(row.get('disc_no') or ''), 'year': row.get('year') or ''}
             name = os.path.basename(row['path'])
             identity = manual.get(row['path'])
             by_you = bool(identity and identity['size'] == row['size'] and identity['mtime_ns'] == row['mtime_ns'])
@@ -238,9 +244,31 @@ class OrganizeService:
                                   self._lesson_scope(row['path'], dest, sources), '') if learned_order else ''))
             if by_you and decision.status == 'organize':
                 decision = replace(decision, origin='manual')          # the person's own correction is not automatic recognition
-            result.append({'row': row, 'tags': tags, 'name': name, 'recognized': recognized, 'decision': decision})
+            result.append({'row': row, 'tags': tags, 'name': name, 'recognized': recognized, 'decision': decision,
+                           'facts': accepted.get(row['path']) or verified.get(row['path'], {})})
         self._unify_artist_spellings(result)
         return result
+
+    def _accepted_positions(self, paths: set, manual: dict) -> dict:
+        """{path: facts} for songs whose saved identity (title, artist, album) is exactly the catalogue suggestion the person accepted
+        for them, when that suggestion knew where the recording sits on its one release. The person confirmed the recording, so its
+        position may be filled in; any other correction of theirs brings nothing from a catalogue."""
+        from meloshelf.infrastructure.fallback_store import FallbackStore
+        mine = [p for p in manual if p in paths]
+        if not mine:
+            return {}
+        answers = FallbackStore(self.database).get_many(mine)
+        out = {}
+        for path in mine:
+            answer = answers.get(path) or {}
+            chosen, place, saved = answer.get('chosen') or {}, answer.get('position'), manual[path]
+            if not place or answer.get('rejected') or answer.get('level') != 'METADATA_SUGGESTED':
+                continue
+            if canonical_key(saved['title']) == canonical_key(chosen.get('title', ''))                     and canonical_key(saved['artist']) == canonical_key(chosen.get('artist', ''))                     and canonical_key(saved['album']) == canonical_key(place['release_title']):
+                out[path] = {'album': place['release_title'], 'tracknumber': str(place['track']), 'tracktotal': str(place['track_total']),
+                             'discnumber': str(place['disc']), 'disctotal': str(place['disc_total']), 'date': place.get('date') or '',
+                             'confirmed_by_person': True}
+        return out
 
     def _known_artists(self) -> dict:
         """Artists the library already knows well enough to trust as an artist: named on two or more tracks."""
@@ -430,13 +458,14 @@ class OrganizeService:
             item['decision'] = plan.decision
             decision = plan.decision
             work.append(WorkItem(source=plan.source, relative=plan.relative, kind=decision.status,
-                                 tags=fields_to_write(item['tags'], decision), cover='',
+                                 tags={**fields_to_write(item['tags'], decision), **enriched_tags(item['tags'], decision, item.get('facts'))},
+                                 cover='',
                                  reason=decision.origin if decision.status == 'organize' else decision.reason_code))
         return work
 
     # ── the read-only preview ────────────────────────────────────────────────────
 
-    def preview(self, source: str, dest: str, *, scan: bool = False) -> dict:
+    def preview(self, source: str, dest: str, *, scan: bool = False, merge: bool = False, merge_choices=None, merge_digest='') -> dict:
         """What would move where. Reads only; with ``scan`` it first indexes the folder (still read-only)."""
         source, dest = normalize_folder(source), normalize_folder(dest)
         try:
@@ -448,19 +477,27 @@ class OrganizeService:
                 return {'ok': False, 'code': 'organize_running'}
             if not os.path.isdir(source):
                 return {'ok': False, 'code': 'folder_not_found'}
-            started = self.jobs.start_scan(source)
+            started = self.jobs.start_scan(source, purpose='organize_preview')
             if started.get('job_id'):
                 self.jobs.wait(started['job_id'], 600)
         items = self.all_decisions(source, dest)
         work = self._work(source, dest, items)
+        merge_report = self._merge_plan(source, dest) if merge else None
+        if merge_report:
+            if merge_digest and merge_report['digest']!=merge_digest:
+                raise DestinationError('item_changed','Merge inputs changed; preview again')
+            work=self._merge_work(work,merge_report,merge_choices)
+            merge_report['expected_moves']=sum(not w.duplicate and os.path.normcase(os.path.realpath(w.source))!=os.path.normcase(os.path.realpath(os.path.join(dest,*w.relative.split('/')))) for w in work)
+            merge_report['expected_skips']=sum(bool(w.duplicate) for w in work)
         needed = set(self._needing_recognition(items))
         size = sum(i['row']['size'] for i in items)
         organizer = self._organizer()
         same_volume = organizer.same_volume
-        cross = sum(1 for w in work if not same_volume(w.source, os.path.dirname(os.path.join(dest, *w.relative.split('/')))))
+        cross = sum(1 for w in work if not w.duplicate and (w.replacement or not same_volume(w.source, os.path.dirname(os.path.join(dest, *w.relative.split('/'))))))
+        staging_bytes=sum(os.stat(w.source).st_size for w in work if not w.duplicate and (w.replacement or not same_volume(w.source,os.path.dirname(os.path.join(dest,*w.relative.split('/')))))) if merge else size
         in_place = sum(1 for w in work if os.path.normcase(os.path.realpath(w.source)) == os.path.normcase(os.path.realpath(os.path.join(dest, *w.relative.split('/')))))
         moves = [{'from': w.source, 'to': os.path.join(dest, *w.relative.split('/')), 'kind': w.kind}
-                 for w in work if w.source not in needed and not os.path.normcase(w.source) == os.path.normcase(os.path.join(dest, *w.relative.split('/')))][:200]
+                 for w in work if not w.duplicate and w.source not in needed and not os.path.normcase(w.source) == os.path.normcase(os.path.join(dest, *w.relative.split('/')))][:200]
         free = None
         try:
             from meloshelf.infrastructure.organizer import _nearest_existing
@@ -473,13 +510,79 @@ class OrganizeService:
                 'will_recognise': len(needed),
                 'review': sum(1 for i in items if i['decision'].status == 'review' and i['row']['path'] not in needed),
                 'already_organized': in_place, 'moves': moves, 'cross_volume': cross,
-                'bytes': size, 'free_bytes': free, 'enough_space': free is None or cross == 0 or free >= size,
-                'destination_exists': os.path.isdir(dest)}
+                'bytes': size, 'free_bytes': free, 'enough_space': free is None or cross == 0 or free >= staging_bytes,
+                'destination_exists': os.path.isdir(dest), 'merge': merge_report}
+
+    def _merge_plan(self, source: str, dest: str) -> dict:
+        from meloshelf.application.duplicate_merge import DuplicateEvidence
+        # Index an already organized destination even when the application starts with an empty DB.
+        if os.path.isdir(dest):
+            started = self.jobs.start_scan(dest, purpose='organize_preview')
+            if not started.get('job_id') or not self.jobs.wait(started['job_id'], 600):
+                raise DestinationError('scan_failed', 'Destination indexing did not complete')
+        return DuplicateEvidence(self.database).plan(source, dest)
+
+    @staticmethod
+    def _merge_work(work, report, choices):
+        from meloshelf.infrastructure.organizer import DestinationError
+        pairs={p['id']:p for p in report['comparisons']}
+        selected={}
+        for choice in choices or []:
+            if not isinstance(choice,dict) or choice.get('id') not in pairs or choice.get('action') not in (
+                    'keep_existing','use_incoming','keep_both','review_later'):
+                raise DestinationError('item_changed','Duplicate review choice is stale or invalid')
+            pair=pairs[choice['id']]
+            path=pair['incoming']['path']
+            if path in selected:
+                raise DestinationError('item_changed','Choose one destination alternative per incoming file')
+            selected[path]=(choice,pair)
+        result=[]
+        deferred=[]
+        replacement_targets=set()
+        for item in work:
+            if item.source in selected:
+                choice,pair=selected[item.source]
+                action=choice['action']
+            else:
+                candidates=[p for p in report['comparisons'] if p['incoming']['path']==item.source]
+                pair=next((p for p in candidates if p['action']=='skip_source'),None)
+                action='keep_existing' if pair else 'review_later' if any(p['same_album_occurrence'] and p['evidence'] in (
+                    'possible','confirmed_recording') for p in candidates) else 'keep_both'
+                choice={}
+            if action=='review_later':
+                deferred.append(item.source)
+                continue
+            if action=='keep_both':
+                result.append(replace(item,duplicate={}))
+                continue
+            data={'path':pair['existing']['path'],'sha256':pair['existing']['sha256'],
+                  'source_sha256':pair['incoming']['sha256'],
+                  'source_identity':pair['incoming'].get('file_identity'),
+                  'existing_identity':pair['existing'].get('file_identity')}
+            if action=='use_incoming':
+                if (choice.get('confirmed') is not True or pair['existing'].get('location')!='destination' or
+                        not pair['same_album_occurrence'] or pair['evidence']=='different_recording' or
+                        pair['incoming'].get('decodable') is not True):
+                    raise DestinationError('item_changed','Replacement needs confirmation, playable input and compatible album context')
+                target=os.path.normcase(os.path.realpath(data['path']))
+                if target in replacement_targets:
+                    raise DestinationError('item_changed','Only one incoming file can replace a destination file')
+                replacement_targets.add(target)
+                result.append(replace(item,replacement=data,duplicate={}))
+            elif item.reason not in ('manual','recognition') or choice:
+                result.append(replace(item,duplicate=data))
+            else:
+                result.append(item)
+        report['deferred_sources']=deferred
+        report['proposed_replacements']=sum(bool(w.replacement) for w in result)
+        return result
 
     # ── running ──────────────────────────────────────────────────────────────────
 
-    def start(self, source: str, dest: str, *, offline: bool = False) -> dict:
+    def start(self, source: str, dest: str, *, offline: bool = False, merge: bool = False, merge_digest: str = '', merge_choices=None) -> dict:
         source, dest = normalize_folder(source), normalize_folder(dest)
+        if merge and not merge_digest:
+            return {'started': False, 'code': 'item_changed'}
         with self._lock:
             if (self._thread and self._thread.is_alive()) or self._undoing:
                 return {'started': False, 'code': 'organize_running'}
@@ -494,12 +597,33 @@ class OrganizeService:
                                  'phases_seen': [], 'summary': {}, 'warnings': [], 'recognition_blocker': '', 'error_code': '',
                                  'scanned': 0, 'identify': {}, 'empty_reason': '', 'artwork': {},
                                  'started_at': self.clock(), 'phase': 'scanning'})   # never show the previous run's result
-            self._thread = threading.Thread(target=self._guarded, args=(source, dest, offline), name='organize', daemon=True)
+            self._thread = threading.Thread(target=self._guarded, args=(source, dest, offline, merge, merge_digest, merge_choices), name='organize', daemon=True)
             self._thread.start()
         return {'started': True}
 
     def pause(self) -> None:
         self._control = 'pause'
+
+    def resume_merge(self):
+        with self._lock:
+            run_id=self._status.get('run_id')
+            if self._thread and self._thread.is_alive():
+                return {'started':False,'code':'organize_running'}
+            if not run_id or not self._status.get('merge') or not self._organizer().run(run_id):
+                return {'started':False,'code':'item_changed'}
+            self._control=None
+            def resume():
+                try:
+                    self._phase('moving')
+                    state=self._organizer().execute(run_id,control=self._signal)
+                    self._status['summary']=self.summary(run_id)
+                    self._phase(state)
+                except Exception:
+                    log.exception('confirmed merge recovery failed')
+                    self._fail('organize_failed')
+            self._thread=threading.Thread(target=resume,name='merge-recovery',daemon=True)
+            self._thread.start()
+        return {'started':True}
 
     def cancel(self) -> None:
         with self._lock:
@@ -512,9 +636,9 @@ class OrganizeService:
     def _signal(self):
         return self._control
 
-    def _guarded(self, source: str, dest: str, offline: bool) -> None:
+    def _guarded(self, source: str, dest: str, offline: bool, merge: bool = False, merge_digest: str = '', merge_choices=None) -> None:
         try:
-            self.run(source, dest, offline=offline)
+            self.run(source, dest, offline=offline, merge=merge, merge_digest=merge_digest, merge_choices=merge_choices)
         except DestinationError as exc:
             self._fail(exc.code)
         except Exception as exc:  # the worker must always end in a recorded state; detail goes to the log
@@ -541,9 +665,11 @@ class OrganizeService:
                 return False
         return True
 
-    def run(self, source: str, dest: str, *, offline: bool = False) -> dict:
+    def run(self, source: str, dest: str, *, offline: bool = False, merge: bool = False, merge_digest: str = '', merge_choices=None) -> dict:
         """The whole workflow, synchronously. Returns the summary."""
         source, dest = normalize_folder(source), normalize_folder(dest)
+        if not merge:
+            self._status.pop('merge',None)
         with self._lock:
             self._status.update({'source': source, 'dest': dest, 'scanned': 0, 'identify': {}, 'empty_reason': '',
                                  'offline': bool(offline)})      # an offline run means nothing is sent afterwards either
@@ -592,19 +718,30 @@ class OrganizeService:
             elif not identify.get('nothing_to_do'):
                 self._status['recognition_blocker'] = 'recognition_not_started'     # e.g. another identification is running
 
+        if not self._enrich(offline):
+            return self._stopped()
         self._phase('planning')
         items = self.all_decisions(source, dest)
         work = self._work(source, dest, items)
+        if merge:
+            merge_report = self._merge_plan(source, dest)
+            if merge_digest and merge_report['digest'] != merge_digest:
+                raise DestinationError('item_changed', 'Merge files changed since confirmation; preview again')
+            self._status['merge'] = merge_report
+            work = self._merge_work(work,merge_report,merge_choices)
         if not work:                                  # say WHY nothing happened instead of claiming an organized library
             reason = 'already_organized' if self._previously_organized(source, dest) else 'no_audio_files'
             with self._lock:
                 self._status['empty_reason'] = reason
                 self._status['summary'] = self._empty_summary(dest)
+                if merge and merge_report.get('deferred_sources'):
+                    self._status['empty_reason']=''
+                    self._status['summary']['deferred_sources']=merge_report['deferred_sources']
             self._cover_cache = {}
             self._phase('completed')
             return self._status['summary']
 
-        if self.covers is not None:
+        if self.covers is not None and not (merge and offline):
             self._phase('artwork')
             found = self._artwork(work, items)
             if found is None:
@@ -625,11 +762,24 @@ class OrganizeService:
             self._status['error_code'] = organizer.run(run_id)['message'] or 'organize_failed'
         if summary['total'] and summary['moved'] == 0 and summary['skipped'] == summary['total'] and summary['failed'] == 0:
             self._status['empty_reason'] = 'already_in_place'
-        if result in ('completed', 'completed_with_errors'):
+        if result in ('completed', 'completed_with_errors') and not (merge and offline):
             self._embed_covers(source, dest)       # files moved by earlier runs get covers confirmed since
         self._cover_cache = {}                     # what a run found is only valid for that run
         self._phase(phase)
         return summary
+
+    def _enrich(self, offline: bool) -> bool:
+        """Settle the release facts (positions, dates, album artist) of what recognition approved, before the plan reads them. It is
+        a help: a failure is logged and the run goes on, and pause and cancel are honoured. False when the person stopped the run."""
+        if self.metadata is None:
+            return True
+        try:
+            result = self.metadata(lambda: self._control in ('pause', 'cancel'), bool(offline))
+            with self._lock:
+                self._status['metadata'] = {k: result.get(k, 0) for k in ('albums_processed', 'albums_unchanged', 'requests', 'failed', 'tracks_enriched')}
+        except Exception:                          # never lose a run to an enrichment problem
+            log.warning('release facts could not be settled', exc_info=True)
+        return self._control not in ('pause', 'cancel')
 
     def _artwork(self, work: list[WorkItem], items: list[dict]):
         """One cover lookup per album, between albums so pause and cancel are honoured.
@@ -722,6 +872,15 @@ class OrganizeService:
         organizer = self._organizer()
         items = organizer.items(run_id)
         run = organizer.run(run_id)
+        from meloshelf.infrastructure.replacement import payload
+        recovery=[]
+        for item in items:
+            replacement=payload(item)
+            if replacement and run:
+                dest=Path(run['dest_root'])
+                backup=dest.parent/('.'+dest.name+'-meloshelf-recovery')/run_id/str(item['seq'])/Path(replacement['path']).name
+                if backup.is_file():
+                    recovery.append(str(backup))
         placed = [i for i in items if i['state'] in ('done', 'skipped')]
         return {'run_id': run_id, 'state': run['state'] if run else '', 'total': len(items),
                 'moved': sum(1 for i in items if i['state'] == 'done'),
@@ -732,8 +891,12 @@ class OrganizeService:
                 'recognized': sum(1 for i in placed if i['kind'] == 'organize' and i['reason'] == 'recognition'),
                 'by_you': sum(1 for i in placed if i['kind'] == 'organize' and i['reason'] == 'manual'),
                 'skipped': sum(1 for i in items if i['state'] == 'skipped'),
+                'duplicate_sources_retained': [i['source_path'] for i in items if i['reason'] == 'duplicate_source_retained'],
+                'deferred_sources': self._status.get('merge',{}).get('deferred_sources',[]),
+                'replaced': sum(i['state']=='done' and i['reason'].startswith('duplicate_replacement:') for i in items),
+                'replacement_recovery': recovery,
                 'failed': sum(1 for i in items if i['state'] == 'failed'),
-                'needs_recovery': sum(1 for i in items if i['state'] == 'failed' and i['error'] in ('source_not_removed', 'recovery_required', 'destination_unverified')),
+                'needs_recovery': sum(1 for i in items if i['state'] == 'failed' and i['error'] in ('source_not_removed', 'recovery_required', 'destination_unverified','replacement_required')),
                 'tags_not_written': sum(1 for i in items if i['warning'] == 'tags_not_written'),
                 'dest': run['dest_root'] if run else ''}
 
@@ -913,10 +1076,12 @@ class OrganizeService:
         with self.database.write() as db:
             for r in usable:
                 stat = os.stat(r['path'])
-                db.execute("""INSERT INTO manual_identities(path,size,mtime_ns,title,artist,album,created_at) VALUES(?,?,?,?,?,?,?)
+                instance = db.execute("SELECT instance_id FROM file_instances WHERE path=? AND state='present'", (r['path'],)).fetchone()
+                db.execute("""INSERT INTO manual_identities(path,size,mtime_ns,title,artist,album,created_at,instance_id) VALUES(?,?,?,?,?,?,?,?)
                               ON CONFLICT(path) DO UPDATE SET size=excluded.size, mtime_ns=excluded.mtime_ns, title=excluded.title,
-                              artist=excluded.artist, album=excluded.album, created_at=excluded.created_at""",
-                           (r['path'], stat.st_size, stat.st_mtime_ns, r['title'], r['artist'], r['album'], now))
+                              artist=excluded.artist, album=excluded.album, created_at=excluded.created_at, instance_id=excluded.instance_id""",
+                           (r['path'], stat.st_size, stat.st_mtime_ns, r['title'], r['artist'], r['album'], now,
+                            instance['instance_id'] if instance else ''))
 
     def source_folders(self, dest: str) -> dict:
         """{destination-relative path: the folder the song was taken from}. The latest run wins. Moves inside the library
@@ -1147,7 +1312,9 @@ class OrganizeService:
             raise ValueError('A title and an artist are required.')
         stat = os.stat(path)
         with self.database.write() as db:
-            db.execute("""INSERT INTO manual_identities(path,size,mtime_ns,title,artist,album,created_at) VALUES(?,?,?,?,?,?,?)
+            instance = db.execute("SELECT instance_id FROM file_instances WHERE path=? AND state='present'", (path,)).fetchone()
+            db.execute("""INSERT INTO manual_identities(path,size,mtime_ns,title,artist,album,created_at,instance_id) VALUES(?,?,?,?,?,?,?,?)
                           ON CONFLICT(path) DO UPDATE SET size=excluded.size, mtime_ns=excluded.mtime_ns, title=excluded.title,
-                          artist=excluded.artist, album=excluded.album, created_at=excluded.created_at""",
-                       (path, stat.st_size, stat.st_mtime_ns, title, artist, album, self.clock()))
+                          artist=excluded.artist, album=excluded.album, created_at=excluded.created_at, instance_id=excluded.instance_id""",
+                       (path, stat.st_size, stat.st_mtime_ns, title, artist, album, self.clock(),
+                        instance['instance_id'] if instance else ''))

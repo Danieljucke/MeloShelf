@@ -9,6 +9,7 @@ from meloshelf.domain.decisions import DEFAULT_THRESHOLD, status_for
 from meloshelf.domain.matching import Evidence, assess_candidate, assess_match
 from meloshelf.infrastructure.match_store import THRESHOLD_KEY
 from meloshelf.infrastructure.fingerprint import Fingerprint, FingerprintError, FingerprintUnavailable
+from meloshelf.domain.artist_credits import parse_artist_credits
 from meloshelf.infrastructure.music_api import APIError, OperationCancelled, RecordingCandidate
 
 log = logging.getLogger(__name__)
@@ -121,33 +122,46 @@ class RecognitionService:
     def _lookup(self, fingerprint) -> list[RecordingCandidate] | None:
         """Cached AcoustID candidates; None when a lookup is needed but not possible offline."""
         key='acoustid:v1:'+hashlib.sha256(f'{fingerprint.duration}:{fingerprint.value}'.encode()).hexdigest()
-        data=self.store.get_cache(key)
-        if data is None:
-            if self.offline or self.acoustid is None:
+        if self.offline or self.acoustid is None:
+            data=self.store.get_cache(key)          # offline: any stored answer, however old
+            if data is None:
                 return None
-            data=[asdict(m) for m in self.acoustid.lookup(fingerprint.value, fingerprint.duration)]
-            self.store.put_cache(key,data)
+        else:
+            data=self.store.get_fresh(key)
+            if data is None:
+                try:
+                    data=[asdict(m) for m in self.acoustid.lookup(fingerprint.value, fingerprint.duration)]
+                except APIError:
+                    data=self.store.get_cache(key)  # a failed refresh falls back to the expired answer; nothing is stored
+                    if data is None:
+                        raise
+                else:
+                    self.store.put_cache(key,data)
         return [RecordingCandidate(recording_id=d['recording_id'],title=d['title'],artist=d['artist'],
                                    acoustid_score=float(d['acoustid_score']),releases=tuple(d.get('releases') or ()),
                                    duration=d.get('duration')) for d in data]
 
     def _enrich(self, candidate: RecordingCandidate, warnings: list[str]) -> RecordingCandidate:
         key='musicbrainz:v1:'+candidate.recording_id
-        payload=self.store.get_cache(key)
+        payload=self.store.get_fresh(key)
         if payload is None:
             try:
                 payload=self.musicbrainz.lookup_recording(candidate.recording_id)
             except (APIError,ValueError) as exc:
                 log.warning('metadata lookup failed recording=%s detail=%s',candidate.recording_id,exc)
-                if 'metadata_lookup_failed' not in warnings:
-                    warnings.append('metadata_lookup_failed')
-                return candidate
-            self.store.put_cache(key,payload)
+                payload=self.store.get_cache(key)   # a failed refresh keeps the expired answer; nothing new is stored
+                if payload is None:
+                    if 'metadata_lookup_failed' not in warnings:
+                        warnings.append('metadata_lookup_failed')
+                    return candidate
+            else:
+                self.store.put_cache(key,payload)
         details=_release_details(payload)
         length=payload.get('length')
         return replace(candidate,title=payload.get('title') or candidate.title,
                        artist=_artist_credit(payload) or candidate.artist,
                        releases=tuple(dict.fromkeys(d['title'] for d in details)),release_details=details,
+                       artist_credits=parse_artist_credits(payload),
                        duration=length/1000 if isinstance(length,(int,float)) and length>0 else candidate.duration)
 
     def _identify(self, path, tags, stage, failed) -> RecognitionReport:

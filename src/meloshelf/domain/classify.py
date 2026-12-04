@@ -150,3 +150,36 @@ def fields_to_write(tags: dict, decision: Decision) -> dict:
             continue
         changes[key] = value
     return changes
+
+
+def enriched_tags(tags: dict, decision: Decision, facts: dict | None) -> dict:
+    """Tag fields a VERIFIED release can add to the copy, written fill-only ("+field"): the file keeps anything it already says.
+
+    ``facts`` holds the current facts of level 3 or stronger for this file (see FactStore.fill_facts), or the position of a catalogue
+    suggestion the person accepted (``confirmed_by_person``). Nothing is offered for a file that goes to review, for a person's
+    own correction that is not such an acceptance, when the release is not the album the file is filed under, or when
+    a fact is missing; an uncertain edition, a version mismatch or a conflict never reach this function because their facts
+    are not current."""
+    if not facts or decision.status != 'organize' or not decision.album:
+        return {}
+    if decision.origin == 'manual' and not facts.get('confirmed_by_person'):
+        return {}                 # a person's own correction is theirs: only the suggestion they accepted may bring its position
+    if canonical_key(facts.get('album', '')) != canonical_key(decision.album):
+        return {}
+    out = {}
+
+    def have(*names):
+        return any(_text(tags, n) for n in names)
+    number, total = facts.get('tracknumber', ''), facts.get('tracktotal', '')
+    if number and not have('tracknumber'):
+        out['+tracknumber'] = f'{number}/{total}' if total else number
+    disc, disc_total = facts.get('discnumber', ''), facts.get('disctotal', '')
+    if disc and not have('discnumber'):
+        out['+discnumber'] = f'{disc}/{disc_total}' if disc_total and disc_total != '1' else disc
+    if facts.get('date') and not have('date', 'year'):
+        out['+date'] = facts['date']
+    if facts.get('albumartist') and not have('albumartist'):
+        out['+albumartist'] = facts['albumartist']
+    if facts.get('isrc') and not have('isrc'):
+        out['+isrc'] = facts['isrc']
+    return out
