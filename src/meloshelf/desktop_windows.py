@@ -18,6 +18,24 @@ def icon_path():
     return Path(__file__).parent/'presentation'/'web'/'brand'/'MeloShelf.ico'
 
 
+def set_splash_frame(window, splash):
+    """Change only the startup sheet's chrome, retaining normal placement and state."""
+    from System.Windows.Forms import FormBorderStyle, FormWindowState
+    form = window.native
+    style = getattr(FormBorderStyle, 'None') if splash else FormBorderStyle.Sizable
+    if form.FormBorderStyle == style:
+        return
+    state = form.WindowState
+    bounds = form.RestoreBounds if state != FormWindowState.Normal else form.Bounds
+    if state != FormWindowState.Normal:
+        form.WindowState = FormWindowState.Normal
+    form.FormBorderStyle = style
+    form.ShowIcon = not splash
+    form.Bounds = bounds
+    form.WindowState = state
+    form.frameless = window.frameless = splash
+
+
 def runtime_recovery(folder, theme='dark'):
     """The renderer is unavailable: a full native recovery window, never an automatic browser fallback."""
     import tkinter as tk
@@ -171,8 +189,15 @@ class NativePanel:
     def hide(self):
         self.invoke(lambda: setattr(self.panel, 'Visible', False))
 
+    def show_main(self):
+        def show():
+            set_splash_frame(self.host.window, False)
+            self.panel.Visible = False
+        self.invoke(show)
+
     def recovery(self, message):
         def show():
+            set_splash_frame(self.host.window, False)
             self.panel.Visible = True
             self.panel.BringToFront()
             self.message.Text = message
@@ -185,6 +210,7 @@ class NativePanel:
         self.invoke(lambda: [setattr(button, 'Enabled', False) for button in self.buttons])
 
     def retry(self):
+        set_splash_frame(self.host.window, True)
         self.message.Visible = self.actions.Visible = False
         self.layout()
         self.host.begin()
@@ -213,10 +239,11 @@ def run_window(host, instance, *, debug_port=None):
     splash, host.bootstrap_url = bootstrap_document(host.theme)
     host.window = webview.create_window('MeloShelf', html=splash, width=1280, height=820, min_size=(320, 400),
                                        background_color='#151115' if host.theme=='dark' else '#f6f3f5', text_select=True,
-                                       zoomable=True)
+                                       zoomable=True, frameless=True, easy_drag=False, shadow=False)
     handlers = []  # Keep .NET delegate targets alive for the lifetime of the window.
     def setup():
         form = host.window.native
+        form.ShowIcon = False
         def pick_dialog(kind):
             # Show the OS dialog on the owning STA UI thread. No extra launcher,
             # stdout protocol, or script-visible filesystem bridge is needed.

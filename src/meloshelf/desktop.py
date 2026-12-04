@@ -301,7 +301,7 @@ class Desktop:
                     state = self.window.evaluate_js('({ready:window.__meloshelfUsable===true,failed:window.__meloshelfStartupError===true})')
                     if state and state.get('ready'):
                         self.ready = True
-                        self.panel.hide()
+                        self.panel.show_main()
                         log.info('Native interface is ready')
                         return
                     if state and state.get('failed'):

@@ -156,3 +156,44 @@ def test_missing_host_dependency_has_native_recovery_and_releases_instance(tmp_p
     assert desktop.run_desktop(tmp_path/'library.sqlite3', tmp_path) == 5
     recover.assert_called_once()
     owner.close.assert_called_once()
+
+
+@pytest.mark.parametrize('state', ['normal', 'maximized', 'minimized'])
+def test_splash_frame_transition_preserves_normal_placement_and_window_state(monkeypatch, state):
+    from meloshelf.desktop_windows import set_splash_frame
+    styles = SimpleNamespace(Sizable='sizable', **{'None':'none'})
+    states = SimpleNamespace(Normal='normal')
+    monkeypatch.setitem(sys.modules, 'System.Windows.Forms', SimpleNamespace(FormBorderStyle=styles, FormWindowState=states))
+    normal = (-1500, 80, 1280, 820)
+    form = SimpleNamespace(FormBorderStyle='none', WindowState=state, Bounds=normal if state=='normal' else (-1920,0,1920,1040),
+                           RestoreBounds=normal, frameless=True)
+    window = SimpleNamespace(native=form, frameless=True)
+    set_splash_frame(window, False)
+    assert form.FormBorderStyle == 'sizable' and form.WindowState == state and form.Bounds == normal
+    assert not window.frameless and not form.frameless
+    assert form.ShowIcon
+    set_splash_frame(window, True)
+    assert form.FormBorderStyle == 'none' and form.WindowState == state and form.Bounds == normal
+    assert window.frameless and form.frameless
+    assert not form.ShowIcon
+
+
+def test_only_usable_main_content_restores_window_controls(tmp_path):
+    host = Desktop(tmp_path/'library.sqlite3', tmp_path)
+    host.origin = 'http://127.0.0.1:53124/'
+    restored = threading.Event()
+    host.window = SimpleNamespace(get_current_url=lambda:host.origin, evaluate_js=lambda _: {'ready':True,'failed':False})
+    host.panel = SimpleNamespace(show_main=restored.set, hide=Mock())
+    host.loaded()
+    assert restored.wait(2) and host.ready
+    host.panel.hide.assert_not_called()
+
+
+def test_initial_splash_paint_does_not_restore_title_bar_controls(tmp_path):
+    host = Desktop(tmp_path/'library.sqlite3', tmp_path)
+    painted = threading.Event()
+    host.window = SimpleNamespace(get_current_url=lambda:'about:blank', evaluate_js=lambda _:True)
+    host.panel = SimpleNamespace(hide=painted.set, show_main=Mock())
+    host.loaded()
+    assert painted.wait(2) and not host.ready
+    host.panel.show_main.assert_not_called()
