@@ -817,5 +817,8 @@
   "merge.safety": "Usar entrante conserva el archivo anterior para recuperación. El elegido mantiene sus etiquetas y decisiones. Revisar después deja la fuente en su lugar.",
   "merge.internal": "Grupos duplicados en destino: {n}. Solo se informa.",
   "merge.retained": "{n} archivos fuente permanecen en su lugar. No se movieron ni eliminaron.",
-  "merge.plan": "{moves} movimientos, {skips} fuentes duplicadas conservadas, {replacements} sustituciones, {deferred} fuentes para revisar después."
+  "merge.plan": "{moves} movimientos, {skips} fuentes duplicadas conservadas, {replacements} sustituciones, {deferred} fuentes para revisar después.",
+  "set.backup.choose_open": "Elegir una copia de seguridad…",
+  "set.backup.choose_folder": "Elegir carpeta de restauración…",
+  "set.backup.choose_location": "Elegir dónde guardar…"
 }

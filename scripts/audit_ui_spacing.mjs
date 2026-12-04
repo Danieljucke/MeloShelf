@@ -50,8 +50,19 @@ for (const width of [320, 375, 390, 768, 1280]) {
   for (const theme of ['light', 'dark']) {
     await evaluate(`document.documentElement.dataset.theme=${JSON.stringify(theme)}`);
     for (const view of ['home', 'library', 'artist', 'needs', 'settings', 'sorting', 'backup']) {
-      await evaluate(`location.hash=${JSON.stringify('#' + (view === 'backup' || view === 'sorting' ? 'settings' : view))}`);
+      const route = view === 'artist' ? 'artist/'+encodeURIComponent(process.env.MELOSHELF_UI_ARTIST || '') :
+        view === 'backup' || view === 'sorting' ? 'settings' : view;
+      await evaluate(`location.hash=${JSON.stringify('#' + route)}`);
       await new Promise(resolve => setTimeout(resolve, 350));
+      if(view==='artist' && process.env.MELOSHELF_UI_ARTIST) {
+        let loaded=false;
+        for(let attempt=0;attempt<300;attempt++) {
+          loaded=await evaluate("!document.querySelector('#artistAlbums .artist-skeleton') && !!document.querySelector('#artistAlbums .trk')");
+          if(loaded)break;
+          await new Promise(resolve=>setTimeout(resolve,200));
+        }
+        if(!loaded)throw Error('The populated artist fixture did not finish loading');
+      }
       if (view === 'library') await evaluate("document.getElementById('libraryHealth').open=true");
       if (view === 'settings') await evaluate("document.getElementById('previewWorkTitle').scrollIntoView({block:'center'})");
       if (view === 'sorting') await evaluate("document.getElementById('certainty').scrollIntoView({block:'center'})");
@@ -108,6 +119,9 @@ for(const width of [320,375,390,768]) {
     const shot=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
     fs.writeFileSync(`${outputDir}/${filename}`,Buffer.from(shot.data,'base64'));
     zoomReports.push({width,theme,filename,...metrics});
+    if(new Set(metrics.buttons.map(b=>b.height)).size!==1) {
+      throw Error('Wrapped segmented options must keep equal heights: '+JSON.stringify({width,theme,buttons:metrics.buttons}));
+    }
   }
 }
 fs.writeFileSync(`${outputDir}/zoom-audit.json`,JSON.stringify(zoomReports,null,2));

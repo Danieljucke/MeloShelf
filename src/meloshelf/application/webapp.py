@@ -5,6 +5,7 @@ import os
 import re
 import secrets
 import sqlite3
+import subprocess
 import threading
 from pathlib import Path
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
@@ -384,12 +385,21 @@ class ApiHandler(BaseHTTPRequestHandler):
             self.close_connection=True
 
     def do_GET(self):return self._guarded(self._get)
-    def do_POST(self):return self._guarded(self._post)
+    def do_POST(self):
+        desktop = getattr(self.server, 'desktop_host', None)
+        admitted = desktop.post_started() if desktop else False
+        try:
+            return self._guarded(self._post)
+        finally:
+            if desktop and admitted:
+                desktop.post_finished()
 
     # ── GET ──────────────────────────────────────────────────────────────────
 
     def _page(self):
         html=self.server.html_path.read_text(encoding='utf-8')
+        if getattr(self.server, 'desktop_splash', None):
+            html=html.replace('<body>', '<body>'+self.server.desktop_splash, 1)
         raw=DEMO_BLOCK.sub('',html).replace('__MELOSHELF_TOKEN__',self.server.token).encode('utf-8')
         self.send_response(200);self.send_header('Content-Type','text/html; charset=utf-8');self.send_header('Cache-Control','no-store')
         self.send_header('X-Content-Type-Options','nosniff');self.send_header('Content-Length',str(len(raw)))
@@ -648,6 +658,19 @@ class ApiHandler(BaseHTTPRequestHandler):
         except PayloadTooLarge:return handler_json(self,413,errors.body('payload_too_large'))
         if not isinstance(payload,dict):return handler_json(self,400,errors.body('invalid_json'))
         path=urlparse(self.path).path;jobs=self.server.jobs
+        desktop = getattr(self.server, 'desktop_host', None)
+        if desktop and (desktop.closing or desktop.closed.is_set()):
+            return handler_json(self,409,{'error':'MeloShelf is closing safely. Reopen it to start new work.'})
+        if path == '/api/library-backup/pick':
+            from meloshelf.application.organize_api import pick_file
+            kind = payload.get('kind')
+            if kind not in ('open', 'save', 'folder'):
+                return handler_json(self,400,{'error':'Choose a supported file dialog.'})
+            try:
+                return handler_json(self,200,{'path':getattr(self.server, 'file_picker', pick_file)(kind)})
+            except (OSError, subprocess.SubprocessError):
+                log.exception('Native backup chooser failed')
+                return handler_json(self,409,{'error':'The file chooser could not open. You can enter the path instead.'})
         if path.startswith('/api/organize/'):
             from meloshelf.application import organize_api
             return handler_json(self,*organize_api.post(self.server,path,payload))

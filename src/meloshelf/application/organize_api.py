@@ -17,6 +17,7 @@ from meloshelf.infrastructure.organizer import DestinationError
 from meloshelf.domain.name_learning import apply_spelling, clean_title
 from meloshelf.domain.organize import LEGACY_REVIEW_FOLDERS, REVIEW_FOLDER
 from meloshelf.domain.outcomes import describe
+from meloshelf.infrastructure.fingerprint import no_console_options
 from meloshelf.domain.review_groups import group_review_items, is_generic_name
 
 _STATUS = {'organize_running': 409, 'folder_not_found': 400}
@@ -83,9 +84,36 @@ def picker_command(title: str) -> list:
 def pick_folder(kind: str) -> str:
     """A native folder chooser, run in its own process so it cannot disturb the server. '' when cancelled."""
     title = 'Choose the folder with your music' if kind == 'source' else 'Choose where the organized music goes'
-    result = subprocess.run(picker_command(title), capture_output=True, text=True, timeout=300)
+    result = subprocess.run(picker_command(title), capture_output=True, text=True, timeout=300, **no_console_options())
     if result.returncode != 0:
         raise OSError('the folder chooser could not open')
+    return result.stdout.strip()
+
+
+def choose_file_dialog(kind: str) -> str:
+    import tkinter
+    from tkinter import filedialog
+    root = tkinter.Tk()
+    root.withdraw()
+    root.attributes('-topmost', True)
+    try:
+        if kind == 'save':
+            return filedialog.asksaveasfilename(title='Save library backup', defaultextension='.zip', filetypes=[('MeloShelf backup', '*.zip')]) or ''
+        if kind == 'folder':
+            return filedialog.askdirectory(title='Choose a new restore profile folder', mustexist=False) or ''
+        return filedialog.askopenfilename(title='Choose library backup', filetypes=[('MeloShelf backup', '*.zip')]) or ''
+    finally:
+        root.destroy()
+
+
+def pick_file(kind: str) -> str:
+    if kind not in ('save', 'open', 'folder'):
+        raise ValueError('Unsupported file dialog')
+    command = ([sys.executable, '--pick-file', kind] if getattr(sys, 'frozen', False) else
+               [sys.executable, '-c', 'from meloshelf.application.organize_api import choose_file_dialog;print(choose_file_dialog(%r),end="")' % kind])
+    result = subprocess.run(command, capture_output=True, text=True, timeout=300, **no_console_options())
+    if result.returncode:
+        raise OSError('The file chooser could not open')
     return result.stdout.strip()
 
 

@@ -817,5 +817,8 @@
   "merge.safety": "使用传入文件会将旧文件保存在恢复存储中。所选文件保留自己的标签和决定。稍后检查会将源文件留在原处。",
   "merge.internal": "目标重复组：{n}。仅报告，不清理。",
   "merge.retained": "{n} 个源文件保留在原处，未移动或删除。",
-  "merge.plan": "移动 {moves} 个，保留重复源文件 {skips} 个，替换 {replacements} 个，稍后检查的源文件 {deferred} 个。"
+  "merge.plan": "移动 {moves} 个，保留重复源文件 {skips} 个，替换 {replacements} 个，稍后检查的源文件 {deferred} 个。",
+  "set.backup.choose_open": "选择现有备份…",
+  "set.backup.choose_folder": "选择恢复文件夹…",
+  "set.backup.choose_location": "选择保存位置…"
 }

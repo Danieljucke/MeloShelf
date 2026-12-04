@@ -817,5 +817,8 @@
   "merge.safety": "取り込み元を使用すると古いファイルは復旧用に保存されます。選んだファイルのタグと判断は保持されます。後で確認を選ぶと元の場所に残ります。",
   "merge.internal": "移動先の重複グループ: {n}。報告のみです。",
   "merge.retained": "元ファイル {n} 件をそのまま残しました。移動や削除はしていません。",
-  "merge.plan": "移動 {moves} 件、重複した元ファイルの保持 {skips} 件、置き換え {replacements} 件、後で確認 {deferred} 件。"
+  "merge.plan": "移動 {moves} 件、重複した元ファイルの保持 {skips} 件、置き換え {replacements} 件、後で確認 {deferred} 件。",
+  "set.backup.choose_open": "バックアップを選択…",
+  "set.backup.choose_folder": "復元先フォルダーを選択…",
+  "set.backup.choose_location": "保存先を選択…"
 }

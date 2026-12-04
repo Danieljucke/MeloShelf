@@ -817,5 +817,8 @@
   "merge.safety": "들어오는 파일을 사용하면 이전 파일을 복구용으로 보관합니다. 선택한 파일은 자체 태그와 결정을 유지합니다. 나중에 검토하면 원본이 그대로 남습니다.",
   "merge.internal": "대상의 중복 그룹: {n}. 보고만 합니다.",
   "merge.retained": "원본 파일 {n}개를 그대로 두었습니다. 이동하거나 삭제하지 않았습니다.",
-  "merge.plan": "이동 {moves}개, 중복 원본 유지 {skips}개, 교체 {replacements}개, 나중에 검토할 원본 {deferred}개."
+  "merge.plan": "이동 {moves}개, 중복 원본 유지 {skips}개, 교체 {replacements}개, 나중에 검토할 원본 {deferred}개.",
+  "set.backup.choose_open": "기존 백업 선택…",
+  "set.backup.choose_folder": "복원 폴더 선택…",
+  "set.backup.choose_location": "저장 위치 선택…"
 }

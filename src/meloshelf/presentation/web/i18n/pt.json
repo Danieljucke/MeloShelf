@@ -817,5 +817,8 @@
   "merge.safety": "Usar recebido preserva o ficheiro anterior para recuperação. O escolhido mantém as suas etiquetas e decisões. Rever depois deixa a origem no lugar.",
   "merge.internal": "Grupos duplicados no destino: {n}. Apenas informação.",
   "merge.retained": "{n} ficheiros de origem permaneceram no lugar. Não foram movidos nem eliminados.",
-  "merge.plan": "{moves} movimentos, {skips} origens duplicadas mantidas, {replacements} substituições, {deferred} origens para rever depois."
+  "merge.plan": "{moves} movimentos, {skips} origens duplicadas mantidas, {replacements} substituições, {deferred} origens para rever depois.",
+  "set.backup.choose_open": "Escolher um backup…",
+  "set.backup.choose_folder": "Escolher pasta de restauração…",
+  "set.backup.choose_location": "Escolher onde salvar…"
 }

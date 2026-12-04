@@ -4,10 +4,12 @@
 
 The public Windows installer and portable package remain version 0.3.1. Their published source is the `v0.3.1` tag.
 
-## 0.4.0 — local release candidate, READY with documented limits
+## 0.4.0 — local release candidate, native installation qualification
 
 Scope covers stale metadata protection, Library Health, Library Backup & Restore, safe duplicate merging, recovery
-regression, Windows packaging, documentation and translations. A feature is complete only after its acceptance checks pass.
+regression, the native WebView2 desktop, Windows packaging, documentation and translations. A feature is complete only
+after its acceptance checks pass. Native per-user installation and reinstall passed; the all-users upgrade remains gated
+by Windows administrator approval. No native all-users pass is claimed until that supported installer run succeeds.
 
 | Gate | Status |
 |---|---|
@@ -17,7 +19,9 @@ regression, Windows packaging, documentation and translations. A feature is comp
 | Replace the current profile from Settings | Passed preview, recovery checkpoint, staged startup swap and rollback tests; passed installed-build disposable-profile acceptance |
 | Organizer journal and move recovery regression | Passed automated tests, three-artist packaged MOVE/repeat acceptance, forced replacement terminations and actual Windows lock/cross-drive recovery |
 | Portable Windows build and startup | Built, checksummed, extracted and cold-started |
-| Windows installer build and installation cycle | 0.3.1 removed; 0.4.0 systemwide install, uninstall and reinstall passed; final active schema 32 profile is empty and healthy |
+| Native WebView2 host, splash and safe close | Passed the embedded renderer, native dialog, muted audio, navigation isolation, kernel instance and paused-work shutdown checks; no automatic browser or floating launcher |
+| Native installed duplicate acceptance | 39 disposable-copy cases and two sharing-lock/termination recoveries passed; original music is unchanged |
+| Windows installer build and installation cycle | Earlier browser-hosted 0.4.0 systemwide acceptance passed. Native per-user upgrade, uninstall and reinstall passed; native all-users upgrade still requires administrator approval. Existing schema 32 profile records remain unchanged |
 | Full regression, migration and artwork preservation | 2,121 passed, 6 skipped; prior isolated schema 29→32 integrity and 349/847 cached-photo preservation remain recorded |
 | Responsive UI spacing and header consistency | 70 local screenshots across five widths and two themes, plus eight 200% long-label checks; no measured overflow, clipping or route header variation |
 
@@ -25,7 +29,8 @@ The quick Health check took 0.238 s for 5,000 files, 0.526 s for 10,000, and 2.4
 present-file libraries. These measurements exclude file creation and do not establish performance on slow or removable
 drives. Automatic repair remains limited to previewed one-file reindexing; missing-file reconnection and derived-data
 rebuilds are not provided. The existing installed build passed its earlier isolated MOVE smoke; the completed duplicate
-extension was qualified in separate Windows packages without changing that installation.
+extension was qualified in Windows packages, and the native per-user candidate was subsequently installed and reinstalled
+without changing any existing profile records.
 
 Outside 0.4.0: whole-run Undo UI, watched folders, a full metadata conflict editor,
 album edition picker, playlists, lyrics, new artwork providers, native macOS/Linux packages and broad UI redesign.

@@ -817,5 +817,8 @@
   "merge.safety": "Use incoming preserves the old file in recovery storage. The selected file keeps its own tags and decisions. Review later leaves the source in place.",
   "merge.internal": "Destination duplicate groups: {n}. These are reported only.",
   "merge.retained": "{n} source files were left in place. They were not moved or deleted.",
-  "merge.plan": "{moves} moves, {skips} retained duplicate sources, {replacements} replacements, {deferred} sources for later review."
+  "merge.plan": "{moves} moves, {skips} retained duplicate sources, {replacements} replacements, {deferred} sources for later review.",
+  "set.backup.choose_open": "Choose existing backup…",
+  "set.backup.choose_folder": "Choose restore folder…",
+  "set.backup.choose_location": "Choose backup location…"
 }

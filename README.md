@@ -16,8 +16,9 @@ own metadata. Files with missing or doubtful tags are identified from their soun
 `Artist/Album/NN - Title.ext`. Songs MeloShelf cannot identify with confidence wait in a folder called `Songs to check`,
 and you sort them from the Needs Review screen.
 
-It runs on your own computer. The interface opens in your web browser and is served only to your machine
-(`127.0.0.1`). Your audio is never uploaded.
+It runs on your own computer. The local 0.4.0 candidate hosts the interface in a native Windows WebView2 window,
+backed by a service bound only to `127.0.0.1`. Your audio is never uploaded. The published 0.3.1 downloads retain
+their earlier browser-based launcher.
 
 ## Key features
 
@@ -80,15 +81,16 @@ of the published 0.3.1 download. See [release status](docs/ROADMAP.md) and the [
 git clone https://github.com/Danieljucke/MeloShelf.git
 cd MeloShelf
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e .
+.\.venv\Scripts\python.exe -m pip install -e ".[desktop]"
 .\.venv\Scripts\python.exe -m meloshelf
 ```
 
-MeloShelf prints its address and opens it in your browser.
+On Windows, MeloShelf opens its native application window. Install the Microsoft Edge WebView2 Evergreen Runtime if
+requested. For a diagnostic service without a window, use `python -m meloshelf --no-browser`.
 
 ## Quick start
 
-1. Start MeloShelf. The Home screen opens in your browser.
+1. Start MeloShelf. The centered logo splash gives way to Home in the native application window.
 2. Check the two folder cards. MeloShelf takes music from your Music folder and puts sorted music in an
    **Organized music** folder next to it. Click **Change** on either card to pick other folders.
 3. Click **Organize my music**, read the confirmation, then click **Move my files**.
@@ -107,9 +109,17 @@ that wait for you) and **Settings**. On a small window the menu opens from a but
 
 ### 1. Install and launch
 
-Run the installer and start **MeloShelf** from the Start menu, or run `python -m meloshelf` from source. A small window
-with **Open MeloShelf** and **Quit** appears and the interface opens in your browser. Starting MeloShelf a second time
-reopens the running instance instead of starting another.
+Run the local 0.4.0 installer and start **MeloShelf** from the Start menu, or run `python -m meloshelf` from source.
+The main application uses WebView2 with standard Windows controls, a remembered visible window position and a centered
+MeloShelf splash on each cold launch. It opens no browser tab or floating control panel. Starting it again focuses the
+existing window. Closing during work pauses at a safe boundary and waits for current backup or restore requests to finish.
+
+The native window needs the [Microsoft Edge WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/),
+normally present on supported Windows systems. MeloShelf checks for it and offers installation guidance, Retry, diagnostic
+logs and Exit if startup cannot finish. It does not fall back to the old browser launcher. The system browser is used only
+when you deliberately open an approved external documentation/provider link. Background fingerprinting, decoding and native
+file choosers suppress console windows; their diagnostic failures go to the sanitized local log. Chromaprint and FFmpeg
+remain separate tools. No fixed WebView2 browser runtime, Electron or Qt runtime is bundled.
 
 ### 2. Set up song recognition
 
@@ -371,7 +381,7 @@ A value saved in MeloShelf takes precedence over the environment variable. Comma
 
 | Option | Effect |
 | --- | --- |
-| `--no-browser` | Do not open a browser |
+| `--no-browser` | Run an explicit headless diagnostic service |
 | `--port N` | Use a fixed loopback port |
 | `--db PATH` | Use another library file |
 
@@ -384,7 +394,7 @@ The score is a ranking heuristic, not a probability.
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv\Scripts\python.exe -m pip install -e ".[dev,desktop]"
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
@@ -416,7 +426,7 @@ Commits follow Conventional Commits, and the branches are `main`, `dev`, `test`,
 - Several artists in one tag are split reliably only on commas, semicolons, `feat.`, `&`-style joiners and, between
   multi-word names, the ID3 slash. A hyphen-joined credit stays whole and can be merged later.
 - The page requests its fonts from Google Fonts and falls back to system fonts when offline.
-- Duplicate review is available in the local 0.4.0 source only. Uncertain matches require review and quality superiority
+- Duplicate review is available in local 0.4.0 candidates. Uncertain matches require review and quality superiority
   often remains unproven without source provenance. Recognition accuracy still needs human-labelled natural recordings.
 - Track, disc, date, album artist and ISRC are filled in only for songs recognised by sound whose album sits on a single release;
   songs whose album has several editions get nothing until you confirm one. At most 300 new release lookups run per organize run.

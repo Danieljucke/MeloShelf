@@ -2,12 +2,32 @@
 
 This document describes local development work. No 0.4.0 package has been published.
 
+The Windows candidate opens the existing interface in one native WinForms window using WebView2 through pywebview
+6.2.1. It requires Microsoft's Evergreen WebView2 Runtime; a missing runtime opens a native recovery screen with an
+explicit Microsoft download link, diagnostic log and Retry. There is no automatic browser fallback or floating launcher.
+The existing loopback authentication remains in place, foreign/file/data navigation is blocked, and page scripts receive
+no filesystem bridge. File and folder dialogs are owned by the main window and run on its UI thread.
+
+Each cold launch shows the original MeloShelf logo and name centered independently of the bottom signature,
+"by Mélo Technology". Backend readiness and the first usable interface paint release the splash without an artificial
+delay. Startup errors remain in the same window. A per-profile Windows mutex prevents duplicate services and focuses the
+existing window. Saved bounds are clamped to available working areas. Closing during work asks first, pauses or cancels
+cooperatively and waits for outstanding file and backup operations.
+
+Native qualification passed 2,141 regression tests (6 skipped), a 39-case installed duplicate matrix and two actual
+Windows sharing-lock/termination/recovery cases. The matrix separates disposable real music, derived recordings and
+controlled synthetic quality references; these results do not establish general recognition or perceptual accuracy.
+The shared segmented grid now keeps wrapped sibling options equally tall. Narrow artist album and track layouts also
+adapt around their audio controls. Browser checks cover five widths, both themes, long labels and 200% text size.
+Physical multi-monitor and additional Windows display-scale configurations remain outside the available hardware checks;
+larger viewport and raster-scale measurements use the embedded WebView2's test emulation.
+
 The duplicate-merging extension adds an opt-in Home control, four explicit review choices, conservative cross-encoding
 recommendations and journaled recoverable replacement. Recommendations never authorize replacement. Existing destination
 music is indexed even in an empty profile; distinct albums and versions are preserved, and internal byte duplicates are
 reported without cleanup. Retained source files and recovery locations appear in the result.
 
-The completed regression suite passes 2,121 tests (6 skipped). Replacement tests cover every critical journal boundary,
+The earlier duplicate-merging qualification passed 2,121 tests (6 skipped). Replacement tests cover every critical journal boundary,
 partial-copy disk-full, permission and unavailable-device failures, database failure on either side of commit, stale
 inputs, output collisions and repeated recovery. Three forced Windows terminations recovered in the packaged application,
 preserving both files, file identities and human annotations. A real Windows sharing lock followed by C:→F: recovery also
@@ -17,7 +37,7 @@ its audio manifests and screenshots are excluded from the published source.
 Controlled quality tests use an explicitly generated PCM master with recorded encoder commands, lineage and hashes.
 The WAV and direct FLAC decode to identical PCM. A FLAC derived from MP3 is never promoted as an original lossless source.
 These controls demonstrate mechanics, not perceptual superiority or general natural-recording accuracy. Existing library
-FLAC ancestry remains unverified. The installed application has not been replaced by these local development packages.
+FLAC ancestry remains unverified. The per-user installation has been upgraded and reinstalled with its existing profile preserved.
 
 **Prior reliability qualification: READY WITH LIMITATIONS.** Guarded current-profile Restore passed installed-build acceptance on
 disposable data; the full regression passed (2,076 passed, 6 skipped); and the systemwide install, uninstall and reinstall
@@ -47,4 +67,6 @@ Third-party album art is shown where permitted and is not embedded into audio wi
 appropriate permission. The installer passed systemwide install, uninstall and reinstall acceptance; the portable ZIP
 passed extraction and cold-start checks.
 The installed build was checked for clean startup, Settings, Health, backup, isolated restore, and guarded current-profile
-restore. An end-to-end installed-build organization using disposable audio was not exercised; automated organizer tests passed.
+restore. The subsequent native installed-build qualification added the 39-case disposable-copy matrix, two forced
+replacement recoveries and a controlled replacement through the actual WebView2 review interface. Final systemwide native
+installation sign-off remains blocked until Windows administrator approval permits the all-users upgrade.
