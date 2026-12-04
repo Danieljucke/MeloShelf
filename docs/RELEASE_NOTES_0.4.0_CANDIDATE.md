@@ -2,8 +2,9 @@
 
 This document describes local development work. No 0.4.0 package has been published.
 
-**Qualification verdict: NOT READY pending installed-build acceptance.** Guarded current-profile Restore is implemented
-and the full regression passes (2,076 passed, 6 skipped); the installer cycle remains. Library Health reports changed files
+**Qualification verdict: READY WITH LIMITATIONS.** Guarded current-profile Restore passed installed-build acceptance on
+disposable data; the full regression passed (2,076 passed, 6 skipped); and the systemwide install, uninstall and reinstall
+cycle passed. Library Health reports changed files
 conservatively; it does not always distinguish a metadata-only edit from
 different audio without a deeper recording-level check.
 
@@ -26,4 +27,7 @@ different audio without a deeper recording-level check.
 Existing limits remain: photo coverage depends on providers; recognition accuracy lacks sufficient labelled ground truth;
 some album editions are ambiguous; non-English translations need native review; installer signing may be unavailable.
 Third-party album art is shown where permitted and is not embedded into audio without the user's explicit choice and
-appropriate permission. The 0.4.0 installer and portable application remain subject to real Windows acceptance.
+appropriate permission. The installer passed systemwide install, uninstall and reinstall acceptance; the portable ZIP
+passed extraction and cold-start checks.
+The installed build was checked for clean startup, Settings, Health, backup, isolated restore, and guarded current-profile
+restore. An end-to-end installed-build organization using disposable audio was not exercised; automated organizer tests passed.
