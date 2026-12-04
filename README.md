@@ -2,10 +2,6 @@
 <h1 align="center">MeloShelf</h1>
 <p align="center">A local-first Windows music organizer. Identify recordings, review uncertain matches,<br>and move music into Artist and Album folders with recoverable file operations.</p>
 
-> **0.4.0 owner-review preview — release draft.** This page describes the release-candidate source on main; the binary release awaits final approval.
-> The public download remains [v0.3.1](https://github.com/Danieljucke/MeloShelf/releases/tag/v0.3.1).
-> [Publication-ready README](README_PUBLICATION.md): future download links, clearly staged for owner review.
-
 ![MeloShelf 0.4.0 in its native Windows window — numbered guide](Assets/screenshots/v0.4.0/guides/01-native-home-guide.png)
 
 MeloShelf takes an incoming folder and an organized destination. It keeps reliable tags, uses acoustic identification
