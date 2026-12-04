@@ -678,9 +678,11 @@ class ApiHandler(BaseHTTPRequestHandler):
                 return handler_json(self,200,result)
             except (HealthError, OSError) as exc:
                 return handler_json(self,409,{'error':str(exc)})
-        if path in ('/api/library-backup/create','/api/library-backup/validate','/api/library-backup/restore-isolated'):
+        if path in ('/api/library-backup/create','/api/library-backup/validate','/api/library-backup/restore-isolated',
+                    '/api/library-backup/preview-current','/api/library-backup/restore-current'):
             from meloshelf.application.library_backup import (BackupError, create_backup, validate_backup,
-                                                                restore_isolated)
+                                                                restore_isolated, preview_current_restore,
+                                                                prepare_current_restore)
             archive=payload.get('archive')
             if not isinstance(archive,str) or not archive.strip():
                 return handler_json(self,400,{'error':'Choose a backup file.'})
@@ -689,6 +691,12 @@ class ApiHandler(BaseHTTPRequestHandler):
                     result=create_backup(self.server.database,archive)
                 elif path.endswith('/validate'):
                     result=validate_backup(archive)
+                elif path.endswith('/preview-current'):
+                    result=preview_current_restore(self.server.database,archive)
+                elif path.endswith('/restore-current'):
+                    if payload.get('confirm') is not True:
+                        return handler_json(self,400,errors.body('confirmation_required'))
+                    result=prepare_current_restore(self.server.database,archive,payload.get('archive_sha256',''))
                 else:
                     destination=payload.get('destination')
                     if not isinstance(destination,str) or not destination.strip():
@@ -1003,5 +1011,7 @@ def _test_musicbrainz(config: AppConfig, *, transport=None) -> dict:
 
 def create_server(*, db_path: Path | None=None, html_path: Path | None=None, port=0, **options):
     db_path=Path(db_path) if db_path else Path.home()/'.meloshelf'/'library.sqlite3'
+    from meloshelf.application.library_backup import apply_pending_restore
+    apply_pending_restore(db_path)
     html_path=Path(html_path) if html_path else Path(__file__).parents[1]/'presentation'/'web'/'index.html'
     return MeloShelfServer(('127.0.0.1',port),db_path,html_path,**options)

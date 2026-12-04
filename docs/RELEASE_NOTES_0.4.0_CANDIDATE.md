@@ -2,9 +2,9 @@
 
 This document describes local development work. No 0.4.0 package has been published.
 
-**Qualification verdict: NOT READY.** The local candidate passes 2,073 tests (6 skipped) and builds on Windows, but it
-does not yet offer a guarded current-profile restore, and the installer has not completed an isolated install/uninstall
-cycle. Library Health reports changed files conservatively; it does not always distinguish a metadata-only edit from
+**Qualification verdict: NOT READY pending installed-build acceptance.** Guarded current-profile Restore is implemented
+and the full regression passes (2,076 passed, 6 skipped); the installer cycle remains. Library Health reports changed files
+conservatively; it does not always distinguish a metadata-only edit from
 different audio without a deeper recording-level check.
 
 - Release metadata tied to an approved recording is retired when the file at its path changes. Path-bound manual identity
@@ -14,8 +14,9 @@ different audio without a deeper recording-level check.
 - Library → Health checks indexed paths and metadata in the background. An optional folder check finds unindexed audio.
   Reindexing one changed file requires a preview and confirmation and refuses an unresolved organizer journal.
 - Settings → Library Backup & Restore creates a consistent SQLite snapshot using SQLite's online backup API, includes
-  locally cached pictures, verifies checksums and integrity, and restores only to a new profile. It contains no audio
-  files or Windows Credential Manager secrets. Saved source paths may need reconciliation after restore.
+  locally cached pictures, verifies checksums and integrity, and restores to a new profile or stages a guarded replacement
+  of the current profile at the next startup. The latter first saves a verified recovery backup and rolls back a failed
+  swap. It contains no audio files or Windows Credential Manager secrets. Saved source paths may need reconciliation.
 - Shared 4 px spacing tokens and card group rules align Health, Settings and Backup controls. Segmented options have
   44 px minimum touch targets and grow for long labels; the mobile grid keeps one stable shared header row. The local
   browser audit captures Home, Library, Artist, Needs Review, Settings, Sorting and Backup/Restore at 320, 375, 390,
